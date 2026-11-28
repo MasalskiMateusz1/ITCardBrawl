@@ -305,9 +305,14 @@ class MatchControllerTests {
 		// The start response carries no move of its own: a computer turn played first is in the replay.
 		Map<String, Object> view = match.read("$");
 		assertThat(view).containsOnlyKeys("matchId", "status", "turn", "player", "opponent", "result", "log", "replay",
-				"actions");
+				"actions", "fxMs");
 		List<?> actions = match.read("$.actions");
 		assertThat(actions).isEmpty();
+		assertThat((Integer) match.read("$.fxMs")).isZero();
+		// The turn starts without a card-play bonus.
+		Map<String, Object> turnView = match.read("$.turn");
+		assertThat(turnView).containsOnlyKeys("number", "active", "timeLimitSeconds", "bonusSeconds")
+			.containsEntry("bonusSeconds", 0);
 		assertThat((Integer) match.read("$.player.budget.current")).isEqualTo(1);
 		assertThat((Integer) match.read("$.player.budget.max")).isEqualTo(1);
 		int turn = match.read("$.turn.number");
@@ -842,14 +847,18 @@ class MatchControllerTests {
 		.containsOnlyKeys("type", "side", "instanceId", "durationMs")
 		.containsEntry("instanceId", null);
 
-	// The opponent's hand is only dev-stackoverflow (DRAW 2), the boards are empty: its one useful move is that event.
+	// The opponent's hand is only dev-stackoverflow (DRAW 2, cost 3), the boards are empty and its deck holds only
+	// cards it cannot afford next to it (the shuffle depends on the shared random): its one move is that event.
 	private Match withOpponentDrawEvent(Match m) {
 		MatchSide p = m.player();
 		MatchSide o = m.opponent();
 		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
 				List.of(), p.graveyard(), List.of());
-		MatchSide opponent = new MatchSide(o.faction(), o.deck(), List.of(instance(950, "dev-stackoverflow")), o.hp(),
-				MatchRules.BUDGET_CAP - 1, MatchRules.BUDGET_CAP - 1, List.of(), o.graveyard(), List.of());
+		List<CardInstance> deck = java.util.stream.IntStream.range(0, o.deck().size())
+			.mapToObj(i -> instance(2000 + i, "dev-tech-lead"))
+			.toList();
+		MatchSide opponent = new MatchSide(o.faction(), deck, List.of(instance(950, "dev-stackoverflow")), o.hp(), 2, 2,
+				List.of(), o.graveyard(), List.of());
 		return new Match(m.id(), m.turnNumber(), m.activeSide(), player, opponent, m.status(), m.result(), m.log());
 	}
 
@@ -870,7 +879,8 @@ class MatchControllerTests {
 		assertThat((String) after.read("$.replay[0].turn.active")).isEqualTo("OPPONENT");
 		for (Map<String, Object> step : steps) {
 			assertThat(step).containsOnlyKeys("turn", "status", "result", "player", "opponent", "logSize", "reason",
-					"actions");
+					"actions", "fxMs");
+			assertThat((Integer) step.get("fxMs")).isGreaterThanOrEqualTo((int) MatchRules.REPLAY_STEP.toMillis());
 			@SuppressWarnings("unchecked")
 			Map<String, Object> opponent = (Map<String, Object>) step.get("opponent");
 			assertThat(opponent).containsKeys("handCount", "hp").containsEntry("maxHp", MatchRules.MAX_HP)
@@ -964,8 +974,44 @@ class MatchControllerTests {
 			assertThat((Integer) match.read("$.turn.timeLimitSeconds")).isEqualTo(45);
 		}
 		assertThat((Integer) match.read("$.replay[0].turn.timeLimitSeconds")).isNull();
+		assertThat((Integer) match.read("$.replay[0].turn.bonusSeconds")).isZero();
+		assertThat((Integer) match.read("$.turn.bonusSeconds")).isZero();
 		assertThat((Integer) current(player, "pl").read("$.turn.timeLimitSeconds"))
 			.isEqualTo("IN_PROGRESS".equals(match.read("$.status")) ? 45 : null);
+	}
+
+	// The deadline allows exactly the playback the view reports: the fxMs of every step but the last.
+	@Test
+	void deadlineAllowsTheReportedReplayFxMs() throws Exception {
+		String sub = "fx-" + UUID.randomUUID();
+		DocumentContext started = start(player(sub), "developers");
+		Instant now = clock.instant();
+
+		DocumentContext after = endTurn(player(sub), started);
+
+		if ("IN_PROGRESS".equals(after.read("$.status"))) {
+			List<Integer> stepFxMs = after.read("$.replay[*].fxMs");
+			long replayMs = stepFxMs.subList(0, stepFxMs.size() - 1).stream().mapToLong(Integer::longValue).sum();
+			assertThat(store.find("github:" + sub).orElseThrow().playerTurnDeadline())
+				.isEqualTo(now.plusMillis(replayMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
+		}
+	}
+
+	// Every card played adds playing time; the response reports the bonus so far, and fxMs sums its actions.
+	@Test
+	void playAddsTheCardPlayBonusToTheTurn() throws Exception {
+		String sub = "seed-" + UUID.randomUUID();
+		DocumentContext match = seededTable(sub);
+		assertThat((Integer) current(player(sub), "pl").read("$.turn.bonusSeconds")).isZero();
+
+		DocumentContext played = move(player(sub), match.read("$.matchId"), "play", playBody(match, UNTARGETED_EVENT));
+
+		assertThat((Integer) played.read("$.turn.bonusSeconds")).isEqualTo(7);
+		assertThat((Integer) played.read("$.turn.timeLimitSeconds")).isEqualTo(45);
+		List<Integer> durations = played.read("$.actions[*].durationMs");
+		assertThat((Integer) played.read("$.fxMs")).isEqualTo(durations.stream().mapToInt(Integer::intValue).sum())
+			.isGreaterThan(0);
+		assertThat((Integer) current(player(sub), "pl").read("$.turn.bonusSeconds")).isEqualTo(7);
 	}
 
 	@Test

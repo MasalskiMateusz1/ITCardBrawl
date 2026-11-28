@@ -606,24 +606,24 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 
 #### Automated
 
-- [x] 1.1 Backend tests pass: `./mvnw -B verify`
-- [x] 1.2 MatchViewTests covers every action type incl. area hits, trap, no-op heal, ability
-- [x] 1.3 Opponent DRAW actions never reveal the card (extended viewDoesNotRevealOpponentHandOrDraws)
-- [x] 1.4 Existing log text, logSize and LOG_LIMIT tests stay green unchanged
-- [x] 1.5 Field-set assertions updated for actions
+- [x] 1.1 Backend tests pass: `./mvnw -B verify` — 241cfbf
+- [x] 1.2 MatchViewTests covers every action type incl. area hits, trap, no-op heal, ability — 241cfbf
+- [x] 1.3 Opponent DRAW actions never reveal the card (extended viewDoesNotRevealOpponentHandOrDraws) — 241cfbf
+- [x] 1.4 Existing log text, logSize and LOG_LIMIT tests stay green unchanged — 241cfbf
+- [x] 1.5 Field-set assertions updated for actions — 241cfbf
 
 #### Manual
 
-- [x] 1.6 Network tab shows readable actions for a computer turn with an event and an attack
+- [x] 1.6 Network tab shows readable actions for a computer turn with an event and an attack — 241cfbf
 
 ### Phase 2: Server — timing, replay allowance and card-play bonus
 
 #### Automated
 
-- [ ] 2.1 Backend tests pass: `./mvnw -B verify`
-- [ ] 2.2 MatchServiceTests: deadline = Σ fxMs + limit + grace; bonus 7 s per card play, none for attack/end turn, cap 45 s, reset per turn
-- [ ] 2.3 MatchViewTests: durationMs per timing table and step fxMs = max(700, Σ)
-- [ ] 2.4 MatchControllerTests: turn.bonusSeconds 0 at turn start, 7 after one play
+- [x] 2.1 Backend tests pass: `./mvnw -B verify`
+- [x] 2.2 MatchServiceTests: deadline = Σ fxMs + limit + grace; bonus 7 s per card play, none for attack/end turn, cap 45 s, reset per turn
+- [x] 2.3 MatchViewTests: durationMs per timing table and step fxMs = max(700, Σ)
+- [x] 2.4 MatchControllerTests: turn.bonusSeconds 0 at turn start, 7 after one play
 
 ### Phase 3: SPA — FX layer, attacks for both sides, waiting replay, countdown bonus
 

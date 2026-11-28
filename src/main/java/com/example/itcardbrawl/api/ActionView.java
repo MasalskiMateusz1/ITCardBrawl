@@ -9,6 +9,7 @@ import com.example.itcardbrawl.game.CardInstance;
 import com.example.itcardbrawl.game.CardType;
 import com.example.itcardbrawl.game.EffectKind;
 import com.example.itcardbrawl.game.EffectScope;
+import com.example.itcardbrawl.game.FxTimings;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.Match.Side;
@@ -20,7 +21,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
  * One step of what a move did, in log order, for the SPA to animate without diffing states. Projected from the
  * move's log fragment; it reveals nothing the battle log does not: the opponent's drawn cards stay hidden
  * ({@link Draw#instanceId()} is {@code null} for the opponent, burned cards produce no action). {@code durationMs} is
- * how long the SPA shows the action.
+ * how long the SPA shows the action ({@link FxTimings}).
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 @JsonSubTypes({ @JsonSubTypes.Type(value = ActionView.Play.class, name = "PLAY"),
@@ -108,7 +109,10 @@ public sealed interface ActionView {
 		ActionView open = null;
 		int openIndex = -1;
 		List<Hit> hits = new ArrayList<>();
-		for (MatchEvent event : log.subList(Math.min(Math.max(from, 0), log.size()), log.size())) {
+		int[] durations = FxTimings.durations(log);
+		for (int i = Math.min(Math.max(from, 0), log.size()); i < log.size(); i++) {
+			MatchEvent event = log.get(i);
+			int ms = durations[i];
 			if (event instanceof MatchEvent.CharacterHealthChanged changed) {
 				if (open != null) {
 					hits.add(new Hit(changed.card().instanceId(), changed.owner(), changed.delta()));
@@ -131,25 +135,24 @@ public sealed interface ActionView {
 			}
 			ActionView action = switch (event) {
 				case MatchEvent.CardPlayed e -> new Play(e.side(), e.card().instanceId(),
-						CardFaceView.of(e.card(), language), 0);
+						CardFaceView.of(e.card(), language), ms);
 				case MatchEvent.EffectApplied e -> {
 					if (e.effect().kind() == EffectKind.TRAP && e.targetCharacter() != null) {
 						hits.add(new Hit(e.targetCharacter().instanceId(), owner(match, e.targetCharacter()), 0));
 					}
 					yield new Effect(e.side(), e.card().instanceId(), e.effect().kind(), e.effect().scope(),
-							e.effect().amount(), List.of(), 0);
+							e.effect().amount(), List.of(), ms);
 				}
-				case MatchEvent.AbilityTriggered e -> e.keyword() == AbilityKeyword.ON_PLAY_DAMAGE
-						|| e.keyword() == AbilityKeyword.HEAL || e.keyword() == AbilityKeyword.OVERTIME
-								? new Ability(e.side(), e.card().instanceId(), e.keyword(), List.of(), 0) : null;
+				case MatchEvent.AbilityTriggered e -> FxTimings.shownAbility(e.keyword())
+						? new Ability(e.side(), e.card().instanceId(), e.keyword(), List.of(), ms) : null;
 				case MatchEvent.Attacked e -> new Attack(e.side(), e.attacker().instanceId(),
-						e.target() == null ? null : e.target().instanceId(), e.damageDealt(), e.damageTaken(), 0);
+						e.target() == null ? null : e.target().instanceId(), e.damageDealt(), e.damageTaken(), ms);
 				case MatchEvent.CardDrawn e -> new Draw(e.side(), e.side() == Side.PLAYER ? e.card().instanceId() : null,
-						0);
-				case MatchEvent.CharacterDefeated e -> new Defeated(e.side(), e.card().instanceId(), 0);
-				case MatchEvent.BudgetChanged e -> new Budget(e.affected(), e.current(), e.max(), 0);
+						ms);
+				case MatchEvent.CharacterDefeated e -> new Defeated(e.side(), e.card().instanceId(), ms);
+				case MatchEvent.BudgetChanged e -> new Budget(e.affected(), e.current(), e.max(), ms);
 				case MatchEvent.EventExpired e -> new Expired(e.side(), e.card().instanceId(),
-						eventTarget(log, e.card()), isTrap(e.card()), 0);
+						eventTarget(log, e.card()), isTrap(e.card()), ms);
 				case MatchEvent.MoveExplained e -> null;
 				case MatchEvent.TurnStarted e -> null;
 				case MatchEvent.TurnEnded e -> null;

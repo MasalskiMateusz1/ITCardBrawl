@@ -73,9 +73,10 @@ public sealed interface MatchEvent {
 
 	/**
 	 * FX-only (not in the battle log): the {@code affected} side's budget after a change (turn-start growth,
-	 * BUDGET_GAIN, BUDGET_MAX), already clamped.
+	 * BUDGET_GAIN, BUDGET_MAX), already clamped; {@code previousCurrent} is the current budget before it.
 	 */
-	record BudgetChanged(Match.Side side, Match.Side affected, int current, int max) implements MatchEvent {
+	record BudgetChanged(Match.Side side, Match.Side affected, int previousCurrent, int current, int max)
+			implements MatchEvent {
 	}
 
 	/**

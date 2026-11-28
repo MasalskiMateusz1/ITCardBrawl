@@ -27,28 +27,39 @@ public class MatchStore {
 	 * next read shows it once; empty when there is nothing to show
 	 * @param pendingReplayBaseLogSize the log size before the first step of {@code pendingReplay} (0 when nothing is
 	 * pending)
+	 * @param bonusSeconds the card-play bonus ({@link MatchRules#CARD_PLAY_BONUS}) already added to the deadline of
+	 * the player's current turn; 0 at the start of a turn
 	 */
 	public record Entry(Match match, Instant playerTurnDeadline, List<Match> pendingReplay,
-			int pendingReplayBaseLogSize) {
+			int pendingReplayBaseLogSize, int bonusSeconds) {
 
 		public Entry {
 			Objects.requireNonNull(match, "match");
 			pendingReplay = List.copyOf(Objects.requireNonNull(pendingReplay, "pendingReplay"));
 		}
 
-		/** An entry with nothing pending to replay. */
+		/** An entry at the start of a turn: nothing pending to replay, no bonus yet. */
 		public Entry(Match match, Instant playerTurnDeadline) {
-			this(match, playerTurnDeadline, List.of(), 0);
+			this(match, playerTurnDeadline, List.of(), 0, 0);
 		}
 
-		/** The same deadline with a different match state (e.g. a move within the same turn); nothing pending. */
+		/**
+		 * The same deadline and bonus with a different match state (e.g. a move within the same turn); nothing
+		 * pending.
+		 */
 		public Entry withMatch(Match next) {
-			return new Entry(next, playerTurnDeadline);
+			return new Entry(next, playerTurnDeadline, List.of(), 0, bonusSeconds);
 		}
 
 		/** The same state with the given computer turn (and the log size before it) kept for the next read. */
 		public Entry withPendingReplay(List<Match> replay, int replayBaseLogSize) {
-			return new Entry(match, playerTurnDeadline, replay, replayBaseLogSize);
+			return new Entry(match, playerTurnDeadline, replay, replayBaseLogSize, bonusSeconds);
+		}
+
+		/** The deadline extended by {@code seconds}, which are added to the bonus as well. */
+		public Entry withBonus(int seconds) {
+			return new Entry(match, playerTurnDeadline == null ? null : playerTurnDeadline.plusSeconds(seconds),
+					pendingReplay, pendingReplayBaseLogSize, bonusSeconds + seconds);
 		}
 
 	}

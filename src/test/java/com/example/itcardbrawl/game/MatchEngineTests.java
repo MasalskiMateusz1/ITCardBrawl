@@ -718,7 +718,7 @@ class MatchEngineTests {
 		assertThat(after.log()).containsExactly(new TurnStarted(Side.PLAYER, 1), new CardPlayed(Side.PLAYER, rusher),
 				new Attacked(Side.PLAYER, rusher, null, 3, 0), new HpChanged(Side.PLAYER, Side.OPPONENT, 30, 27),
 				new TurnEnded(Side.PLAYER), new TurnStarted(Side.OPPONENT, 2), new CardDrawn(Side.OPPONENT, top),
-				new MatchEvent.BudgetChanged(Side.OPPONENT, Side.OPPONENT, 1, 1));
+				new MatchEvent.BudgetChanged(Side.OPPONENT, Side.OPPONENT, 0, 1, 1));
 	}
 
 	@Test

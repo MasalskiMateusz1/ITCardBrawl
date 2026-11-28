@@ -20,10 +20,11 @@ import org.springframework.stereotype.Component;
  * Orchestration of a player's match: start, player moves, the computer turn and the player's turn time limit. Every
  * move, together with any resulting computer turn, runs in a single atomic update {@link MatchStore#update}.
  *
- * <p>The player's turn deadline is set when their turn starts: now + {@link MatchRules#TURN_LIMIT} + the replay steps
- * of the computer turn shown first × {@link MatchRules#REPLAY_STEP} + {@link MatchRules#TURN_GRACE}. It is checked
- * lazily: every {@link #move} and {@link #current} first ends an expired player turn (with the computer turn), in the
- * same atomic update.
+ * <p>The player's turn deadline is set when their turn starts: now + the playback of the computer turn shown first
+ * ({@link FxTimings#replayMs}) + {@link MatchRules#TURN_LIMIT} + {@link MatchRules#TURN_GRACE}. Every card the player
+ * plays extends it by {@link MatchRules#CARD_PLAY_BONUS}, until the playable turn reaches {@link MatchRules#TURN_CAP}.
+ * It is checked lazily: every {@link #move} and {@link #current} first ends an expired player turn (with the computer
+ * turn), in the same atomic update.
  */
 @Component
 public class MatchService {
@@ -63,10 +64,10 @@ public class MatchService {
 			replay = withFirst(match, steps);
 			match = steps.isEmpty() ? match : steps.getLast();
 		}
-		Instant deadline = deadline(match, replay.size(), clock.instant());
-		store.save(playerKey, new Entry(match, deadline));
 		// The starting step is the factory match: its actions start at the beginning of the log.
-		return new MatchOutcome(match, replay, deadline, 0, match.log().size());
+		Instant deadline = deadline(match, replay, 0, clock.instant());
+		store.save(playerKey, new Entry(match, deadline));
+		return new MatchOutcome(match, replay, deadline, 0, match.log().size(), 0);
 	}
 
 	/**
@@ -114,7 +115,11 @@ public class MatchService {
 			}
 			moveBase.set(match.log().size());
 			Match after = engine.apply(match, Side.PLAYER, move);
-			return after.isPlayerTurn() ? current.withMatch(after) : new Entry(after, null);
+			if (!after.isPlayerTurn()) {
+				return new Entry(after, null);
+			}
+			Entry next = current.withMatch(after);
+			return move instanceof Move.PlayCard ? next.withBonus(cardPlayBonus(next.bonusSeconds())) : next;
 		});
 		if (timedOut.get()) {
 			throw new StaleMoveException("Tura zakończyła się automatycznie po upływie limitu czasu");
@@ -157,7 +162,7 @@ public class MatchService {
 			replay.set(withFirst(after, steps));
 			after = steps.isEmpty() ? after : steps.getLast();
 		}
-		return new Entry(after, deadline(after, replay.get().size(), now));
+		return new Entry(after, deadline(after, replay.get(), replayBase.get(), now));
 	}
 
 	private static boolean expired(Entry entry, Instant now) {
@@ -165,20 +170,28 @@ public class MatchService {
 				&& now.isAfter(entry.playerTurnDeadline());
 	}
 
-	// The SPA starts counting the turn limit after the replay, so the server allows for it and for a grace period.
-	private static Instant deadline(Match match, int replaySteps, Instant now) {
+	// The SPA starts counting the turn limit after the replay, so the server allows for its playback (the same
+	// FxTimings the view reports) and for a grace period.
+	private static Instant deadline(Match match, List<Match> replay, int replayBase, Instant now) {
 		if (!match.isPlayerTurn()) {
 			return null;
 		}
-		return now.plus(MatchRules.TURN_LIMIT)
-			.plus(MatchRules.REPLAY_STEP.multipliedBy(replaySteps))
+		return now.plusMillis(FxTimings.replayMs(replay, replayBase))
+			.plus(MatchRules.TURN_LIMIT)
 			.plus(MatchRules.TURN_GRACE);
+	}
+
+	// The bonus for one card play: CARD_PLAY_BONUS, but the playable turn never exceeds TURN_CAP.
+	private static int cardPlayBonus(int bonusSeconds) {
+		long room = MatchRules.TURN_CAP.minus(MatchRules.TURN_LIMIT).toSeconds() - bonusSeconds;
+		return (int) Math.max(0, Math.min(MatchRules.CARD_PLAY_BONUS.toSeconds(), room));
 	}
 
 	// moveBase == NO_MOVE: the outcome carries no in-turn move, so its action fragment is empty.
 	private static MatchOutcome outcome(Entry entry, List<Match> replay, int replayBase, int moveBase) {
 		return new MatchOutcome(entry.match(), replay, entry.playerTurnDeadline(), replay.isEmpty() ? 0 : replayBase,
-				moveBase == NO_MOVE ? entry.match().log().size() : moveBase);
+				moveBase == NO_MOVE ? entry.match().log().size() : moveBase,
+				entry.match().isPlayerTurn() ? entry.bonusSeconds() : 0);
 	}
 
 	private static List<Match> withFirst(Match first, List<Match> rest) {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
@@ -200,10 +201,25 @@ class MatchServiceTests {
 
 	// --- Turn time limit ---
 
-	private static Instant deadlineAfter(int replaySteps) {
-		return NOW.plus(MatchRules.TURN_LIMIT)
-			.plus(MatchRules.REPLAY_STEP.multipliedBy(replaySteps))
-			.plus(MatchRules.TURN_GRACE);
+	// The replay shown before the player's turn: Σ step fxMs (each at least REPLAY_STEP), the last step excluded.
+	private static long replayMs(MatchOutcome outcome) {
+		List<Match> replay = outcome.replay();
+		long sum = 0;
+		for (int i = 0; i < replay.size() - 1; i++) {
+			int base = i == 0 ? outcome.replayBaseLogSize() : replay.get(i - 1).log().size();
+			int stepMs = FxTimings.stepMs(replay.get(i), base);
+			assertThat(stepMs).isGreaterThanOrEqualTo((int) MatchRules.REPLAY_STEP.toMillis());
+			sum += stepMs;
+		}
+		return sum;
+	}
+
+	private static Instant deadlineAfter(Instant now, long replayMs) {
+		return now.plusMillis(replayMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE);
+	}
+
+	private static Instant deadlineAfter(int replayMs) {
+		return deadlineAfter(NOW, replayMs);
 	}
 
 	@Test
@@ -212,6 +228,7 @@ class MatchServiceTests {
 
 		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(0));
 		assertThat(store.find(KEY).orElseThrow().playerTurnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(outcome.bonusSeconds()).isZero();
 	}
 
 	@Test
@@ -219,26 +236,111 @@ class MatchServiceTests {
 		MatchOutcome started = service(false).start(KEY, "developers");
 
 		assertThat(started.replay()).hasSizeGreaterThanOrEqualTo(2);
-		assertThat(started.playerTurnDeadline()).isEqualTo(deadlineAfter(started.replay().size()));
+		assertThat(started.playerTurnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(started)));
 
 		MatchService service = service(true);
 		Match match = service.start(KEY, "developers").match();
 		MatchOutcome ended = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
-		assertThat(ended.playerTurnDeadline()).isEqualTo(deadlineAfter(ended.replay().size()));
+		assertThat(ended.playerTurnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(ended)));
+	}
+
+	// --- Card-play bonus ---
+
+	private static final int HOTFIX = 1000; // dev-friday-hotfix: cost 4, an ATTACK modifier with no FX or draws
+
+	private static final int READY_CHARACTER = 1100;
+
+	// The player's turn 1 with a known hand, board and budget in place of the dealt ones.
+	private Match seed(MatchService service, int hotfixes) {
+		Match started = service.start(KEY, "developers").match();
+		List<CardInstance> hand = java.util.stream.IntStream.range(0, hotfixes)
+			.mapToObj(i -> new CardInstance(HOTFIX + i, CATALOG.card("dev-friday-hotfix").orElseThrow()))
+			.toList();
+		MatchSide p = started.player();
+		MatchSide player = new MatchSide(p.faction(), p.deck(), hand, p.hp(), 4 * hotfixes, MatchRules.BUDGET_CAP,
+				List.of(new BoardCharacter(new CardInstance(READY_CHARACTER, CATALOG.card("dev-fullstack").orElseThrow()),
+						0, false, false)),
+				p.graveyard(), List.of());
+		Match seeded = new Match(started.id(), started.turnNumber(), started.activeSide(), player, started.opponent(),
+				started.status(), started.result(), started.log());
+		store.update(KEY, entry -> entry.withMatch(seeded));
+		return seeded;
+	}
+
+	private MatchOutcome playHotfix(MatchService service, Match match, int index) {
+		return service.move(KEY, match.id(), match.turnNumber(), new Move.PlayCard(HOTFIX + index)).orElseThrow();
 	}
 
 	@Test
-	void moveWithinTheTurnKeepsTheDeadline() {
+	void cardPlayAddsTheBonusToTheDeadline() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
-		while (playCard(match) == null) {
-			match = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow().match();
-		}
+		Match match = seed(service, 1);
+
+		MatchOutcome outcome = playHotfix(service, match, 0);
+
+		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(0).plus(MatchRules.CARD_PLAY_BONUS));
+		assertThat(outcome.bonusSeconds()).isEqualTo(7);
+		MatchStore.Entry stored = store.find(KEY).orElseThrow();
+		assertThat(stored.playerTurnDeadline()).isEqualTo(outcome.playerTurnDeadline());
+		assertThat(stored.bonusSeconds()).isEqualTo(7);
+	}
+
+	@Test
+	void attackAddsNoBonus() {
+		MatchService service = service(true);
+		Match match = seed(service, 0);
 		Instant deadline = store.find(KEY).orElseThrow().playerTurnDeadline();
 
-		MatchOutcome outcome = service.move(KEY, match.id(), match.turnNumber(), playCard(match)).orElseThrow();
+		MatchOutcome outcome = service.move(KEY, match.id(), match.turnNumber(), new Move.Attack(READY_CHARACTER, null))
+			.orElseThrow();
 
+		assertThat(outcome.match().opponent().hp()).isLessThan(MatchRules.MAX_HP);
 		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadline);
+		assertThat(outcome.bonusSeconds()).isZero();
+	}
+
+	@Test
+	void endTurnAddsNoBonus() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+
+		MatchOutcome outcome = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
+
+		assertThat(outcome.bonusSeconds()).isZero();
+		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(outcome)));
+	}
+
+	// The playable turn stops at TURN_CAP: 7 plays give 42 s, the 8th the last 3 s, the 9th nothing.
+	@Test
+	void bonusStopsAtTheTurnCap() {
+		MatchService service = service(true);
+		Match match = seed(service, 9);
+		int[] expected = { 7, 14, 21, 28, 35, 42, 45, 45, 45 };
+
+		for (int i = 0; i < 9; i++) {
+			MatchOutcome outcome = playHotfix(service, match, i);
+			match = outcome.match();
+
+			assertThat(outcome.bonusSeconds()).as("zagranie %d", i + 1).isEqualTo(expected[i]);
+			assertThat(outcome.playerTurnDeadline()).as("zagranie %d", i + 1)
+				.isEqualTo(deadlineAfter(0).plusSeconds(expected[i]));
+		}
+		assertThat(MatchRules.TURN_LIMIT.plusSeconds(expected[8])).isEqualTo(MatchRules.TURN_CAP);
+	}
+
+	@Test
+	void newTurnResetsTheBonus() {
+		MatchService service = service(true);
+		Match match = seed(service, 1);
+		match = playHotfix(service, match, 0).match();
+		clock.advance(Duration.ofSeconds(20));
+
+		MatchOutcome ended = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+
+		assertThat(ended.match().isPlayerTurn()).isTrue();
+		assertThat(ended.bonusSeconds()).isZero();
+		assertThat(store.find(KEY).orElseThrow().bonusSeconds()).isZero();
+		assertThat(ended.playerTurnDeadline()).isEqualTo(deadlineAfter(clock.instant(), replayMs(ended)));
 	}
 
 	@Test
@@ -269,10 +371,7 @@ class MatchServiceTests {
 				new TurnEnded(Side.OPPONENT), new TurnStarted(Side.PLAYER, 3));
 		assertThat(outcome.replay()).hasSizeGreaterThanOrEqualTo(2);
 		assertThat(outcome.replay().getLast()).isSameAs(after);
-		assertThat(outcome.playerTurnDeadline())
-			.isEqualTo(clock.instant().plus(MatchRules.TURN_LIMIT)
-				.plus(MatchRules.REPLAY_STEP.multipliedBy(outcome.replay().size()))
-				.plus(MatchRules.TURN_GRACE));
+		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(clock.instant(), replayMs(outcome)));
 		assertThat(store.findCurrent(KEY)).containsSame(after);
 
 		// A second read within the new deadline has nothing more to replay.
