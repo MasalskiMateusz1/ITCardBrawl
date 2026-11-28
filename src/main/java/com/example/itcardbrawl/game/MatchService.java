@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.example.itcardbrawl.game.Match.Side;
@@ -26,6 +27,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MatchService {
+
+	private static final int NO_MOVE = -1;
 
 	private final MatchFactory factory;
 
@@ -62,7 +65,8 @@ public class MatchService {
 		}
 		Instant deadline = deadline(match, replay.size(), clock.instant());
 		store.save(playerKey, new Entry(match, deadline));
-		return new MatchOutcome(match, replay, deadline);
+		// The starting step is the factory match: its actions start at the beginning of the log.
+		return new MatchOutcome(match, replay, deadline, 0, match.log().size());
 	}
 
 	/**
@@ -82,16 +86,21 @@ public class MatchService {
 		// so we carry them out of the lambda through local holders. The store may invoke the lambda again (write
 		// conflict), so every attempt starts with empty steps.
 		AtomicReference<List<Match>> replay = new AtomicReference<>(List.of());
+		AtomicInteger replayBase = new AtomicInteger();
+		AtomicInteger moveBase = new AtomicInteger(NO_MOVE);
 		AtomicBoolean timedOut = new AtomicBoolean();
 		Optional<Entry> updated = store.update(playerKey, current -> {
 			replay.set(List.of());
+			replayBase.set(0);
+			moveBase.set(NO_MOVE);
 			timedOut.set(false);
 			Instant now = clock.instant();
 			if (expired(current, now)) {
 				// The expired turn is ended and stored with its computer turn for the next read (the SPA reloads
 				// after the 409); the move itself is stale (thrown after the update).
 				timedOut.set(true);
-				return endPlayerTurn(current.match(), now, replay).withPendingReplay(replay.get());
+				return endPlayerTurn(current.match(), now, replay, replayBase).withPendingReplay(replay.get(),
+						replayBase.get());
 			}
 			Match match = current.match();
 			if (!match.id().equals(matchId)) {
@@ -101,15 +110,16 @@ public class MatchService {
 				throw new StaleMoveException("Ruch dotyczy innej tury niż bieżąca");
 			}
 			if (move instanceof Move.EndTurn) {
-				return endPlayerTurn(match, now, replay);
+				return endPlayerTurn(match, now, replay, replayBase);
 			}
+			moveBase.set(match.log().size());
 			Match after = engine.apply(match, Side.PLAYER, move);
 			return after.isPlayerTurn() ? current.withMatch(after) : new Entry(after, null);
 		});
 		if (timedOut.get()) {
 			throw new StaleMoveException("Tura zakończyła się automatycznie po upływie limitu czasu");
 		}
-		return updated.map(entry -> outcome(entry, replay.get()));
+		return updated.map(entry -> outcome(entry, replay.get(), replayBase.get(), moveBase.get()));
 	}
 
 	/**
@@ -119,22 +129,28 @@ public class MatchService {
 	 */
 	public Optional<MatchOutcome> current(String playerKey) {
 		AtomicReference<List<Match>> replay = new AtomicReference<>(List.of());
+		AtomicInteger replayBase = new AtomicInteger();
 		return store.update(playerKey, current -> {
 			replay.set(List.of());
+			replayBase.set(0);
 			Instant now = clock.instant();
 			if (expired(current, now)) {
-				return endPlayerTurn(current.match(), now, replay);
+				return endPlayerTurn(current.match(), now, replay, replayBase);
 			}
 			if (!current.pendingReplay().isEmpty()) {
 				replay.set(current.pendingReplay());
-				return current.withPendingReplay(List.of());
+				replayBase.set(current.pendingReplayBaseLogSize());
+				return current.withPendingReplay(List.of(), 0);
 			}
 			return current;
-		}).map(entry -> outcome(entry, replay.get()));
+		}).map(entry -> outcome(entry, replay.get(), replayBase.get(), NO_MOVE));
 	}
 
-	// Ends the player's turn and plays the computer turn; the steps go to replay, the new deadline into the entry.
-	private Entry endPlayerTurn(Match match, Instant now, AtomicReference<List<Match>> replay) {
+	// Ends the player's turn and plays the computer turn; the steps go to replay, the log size before the end of the
+	// turn to replayBase, the new deadline into the entry.
+	private Entry endPlayerTurn(Match match, Instant now, AtomicReference<List<Match>> replay,
+			AtomicInteger replayBase) {
+		replayBase.set(match.log().size());
 		Match after = engine.apply(match, Side.PLAYER, new Move.EndTurn());
 		if (after.status() == Status.IN_PROGRESS) {
 			List<Match> steps = opponent.playTurnSteps(after);
@@ -159,8 +175,10 @@ public class MatchService {
 			.plus(MatchRules.TURN_GRACE);
 	}
 
-	private static MatchOutcome outcome(Entry entry, List<Match> replay) {
-		return new MatchOutcome(entry.match(), replay, entry.playerTurnDeadline());
+	// moveBase == NO_MOVE: the outcome carries no in-turn move, so its action fragment is empty.
+	private static MatchOutcome outcome(Entry entry, List<Match> replay, int replayBase, int moveBase) {
+		return new MatchOutcome(entry.match(), replay, entry.playerTurnDeadline(), replay.isEmpty() ? 0 : replayBase,
+				moveBase == NO_MOVE ? entry.match().log().size() : moveBase);
 	}
 
 	private static List<Match> withFirst(Match first, List<Match> rest) {

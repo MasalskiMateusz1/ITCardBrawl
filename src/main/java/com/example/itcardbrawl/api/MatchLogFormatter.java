@@ -6,10 +6,12 @@ import com.example.itcardbrawl.game.Match.Side;
 import com.example.itcardbrawl.game.MatchEvent;
 import com.example.itcardbrawl.game.MatchEvent.AbilityTriggered;
 import com.example.itcardbrawl.game.MatchEvent.Attacked;
+import com.example.itcardbrawl.game.MatchEvent.BudgetChanged;
 import com.example.itcardbrawl.game.MatchEvent.CardBurned;
 import com.example.itcardbrawl.game.MatchEvent.CardDrawn;
 import com.example.itcardbrawl.game.MatchEvent.CardPlayed;
 import com.example.itcardbrawl.game.MatchEvent.CharacterDefeated;
+import com.example.itcardbrawl.game.MatchEvent.CharacterHealthChanged;
 import com.example.itcardbrawl.game.MatchEvent.EventExpired;
 import com.example.itcardbrawl.game.MatchEvent.EffectApplied;
 import com.example.itcardbrawl.game.MatchEvent.HpChanged;
@@ -71,6 +73,9 @@ public class MatchLogFormatter {
 					: text(language, "Przeciwnik kończy turę", "Opponent ends their turn");
 			case MatchEnded e -> matchEnded(e.result(), language);
 			case MoveExplained e -> moveExplained(e, language);
+			// FX-only events are filtered out by MatchEvent.visibleInLog before formatting and never reach here.
+			case CharacterHealthChanged e -> throw new IllegalArgumentException("Zdarzenie poza dziennikiem: " + e);
+			case BudgetChanged e -> throw new IllegalArgumentException("Zdarzenie poza dziennikiem: " + e);
 		};
 	}
 

@@ -25,8 +25,11 @@ public class MatchStore {
 	 * not the player's turn (or the match is finished)
 	 * @param pendingReplay the computer turn of a turn ended automatically by a rejected (stale) move, kept until the
 	 * next read shows it once; empty when there is nothing to show
+	 * @param pendingReplayBaseLogSize the log size before the first step of {@code pendingReplay} (0 when nothing is
+	 * pending)
 	 */
-	public record Entry(Match match, Instant playerTurnDeadline, List<Match> pendingReplay) {
+	public record Entry(Match match, Instant playerTurnDeadline, List<Match> pendingReplay,
+			int pendingReplayBaseLogSize) {
 
 		public Entry {
 			Objects.requireNonNull(match, "match");
@@ -35,7 +38,7 @@ public class MatchStore {
 
 		/** An entry with nothing pending to replay. */
 		public Entry(Match match, Instant playerTurnDeadline) {
-			this(match, playerTurnDeadline, List.of());
+			this(match, playerTurnDeadline, List.of(), 0);
 		}
 
 		/** The same deadline with a different match state (e.g. a move within the same turn); nothing pending. */
@@ -43,9 +46,9 @@ public class MatchStore {
 			return new Entry(next, playerTurnDeadline);
 		}
 
-		/** The same state with the given computer turn kept for the next read. */
-		public Entry withPendingReplay(List<Match> replay) {
-			return new Entry(match, playerTurnDeadline, replay);
+		/** The same state with the given computer turn (and the log size before it) kept for the next read. */
+		public Entry withPendingReplay(List<Match> replay, int replayBaseLogSize) {
+			return new Entry(match, playerTurnDeadline, replay, replayBaseLogSize);
 		}
 
 	}

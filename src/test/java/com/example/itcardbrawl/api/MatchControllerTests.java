@@ -302,6 +302,12 @@ class MatchControllerTests {
 		Map<String, Object> opponent = match.read("$.opponent");
 		assertThat(opponent).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "handCount", "board",
 				"activeEvents", "graveyardCount", "lastEvent", "graveyard");
+		// The start response carries no move of its own: a computer turn played first is in the replay.
+		Map<String, Object> view = match.read("$");
+		assertThat(view).containsOnlyKeys("matchId", "status", "turn", "player", "opponent", "result", "log", "replay",
+				"actions");
+		List<?> actions = match.read("$.actions");
+		assertThat(actions).isEmpty();
 		assertThat((Integer) match.read("$.player.budget.current")).isEqualTo(1);
 		assertThat((Integer) match.read("$.player.budget.max")).isEqualTo(1);
 		int turn = match.read("$.turn.number");
@@ -811,6 +817,40 @@ class MatchControllerTests {
 		assertThat(opponentTexts).noneMatch(text -> text.startsWith("Dobierasz"));
 		assertThat(opponentTexts).filteredOn(text -> text.contains("dobiera"))
 			.containsOnly("Przeciwnik dobiera kartę");
+		// The actions of the computer's turn: its draw (turn start) is shown without the card.
+		List<Map<String, Object>> opponentDraws = after
+			.read("$.replay[*].actions[?(@.type == 'DRAW' && @.side == 'OPPONENT')]");
+		assertThat(opponentDraws).isNotEmpty().allSatisfy(OPPONENT_DRAW_HIDDEN);
+
+		// After an opponent DRAW event (its only card in hand), the cards it draws stay hidden too.
+		String sub = "draw-" + UUID.randomUUID();
+		DocumentContext started = start(player(sub), "developers");
+		store.update("github:" + sub, entry -> entry.withMatch(withOpponentDrawEvent(entry.match())));
+		DocumentContext afterDrawEvent = endTurn(player(sub), started);
+
+		List<Map<String, Object>> drawEffects = afterDrawEvent
+			.read("$.replay[*].actions[?(@.type == 'EFFECT' && @.kind == 'DRAW' && @.side == 'OPPONENT')]");
+		assertThat(drawEffects).as("the computer plays its draw event").isNotEmpty();
+		List<Map<String, Object>> drawsAfterEvent = afterDrawEvent
+			.read("$.replay[*].actions[?(@.type == 'DRAW' && @.side == 'OPPONENT')]");
+		assertThat(drawsAfterEvent).hasSizeGreaterThanOrEqualTo(3).allSatisfy(OPPONENT_DRAW_HIDDEN);
+		List<Map<String, Object>> responseActions = afterDrawEvent.read("$.actions");
+		assertThat(responseActions).isEmpty();
+	}
+
+	private static final java.util.function.Consumer<Map<String, Object>> OPPONENT_DRAW_HIDDEN = draw -> assertThat(draw)
+		.containsOnlyKeys("type", "side", "instanceId", "durationMs")
+		.containsEntry("instanceId", null);
+
+	// The opponent's hand is only dev-stackoverflow (DRAW 2), the boards are empty: its one useful move is that event.
+	private Match withOpponentDrawEvent(Match m) {
+		MatchSide p = m.player();
+		MatchSide o = m.opponent();
+		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
+				List.of(), p.graveyard(), List.of());
+		MatchSide opponent = new MatchSide(o.faction(), o.deck(), List.of(instance(950, "dev-stackoverflow")), o.hp(),
+				MatchRules.BUDGET_CAP - 1, MatchRules.BUDGET_CAP - 1, List.of(), o.graveyard(), List.of());
+		return new Match(m.id(), m.turnNumber(), m.activeSide(), player, opponent, m.status(), m.result(), m.log());
 	}
 
 	// Computer turn steps: lightweight states without a log, with a growing number of visible entries and no
@@ -829,8 +869,8 @@ class MatchControllerTests {
 		assertThat(logSizes.getLast()).isLessThanOrEqualTo(log.size());
 		assertThat((String) after.read("$.replay[0].turn.active")).isEqualTo("OPPONENT");
 		for (Map<String, Object> step : steps) {
-			assertThat(step).containsKeys("turn", "status", "result", "player", "opponent", "logSize", "reason")
-				.doesNotContainKeys("log", "replay", "matchId");
+			assertThat(step).containsOnlyKeys("turn", "status", "result", "player", "opponent", "logSize", "reason",
+					"actions");
 			@SuppressWarnings("unchecked")
 			Map<String, Object> opponent = (Map<String, Object>) step.get("opponent");
 			assertThat(opponent).containsKeys("handCount", "hp").containsEntry("maxHp", MatchRules.MAX_HP)

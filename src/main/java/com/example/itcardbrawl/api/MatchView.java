@@ -32,37 +32,56 @@ import com.example.itcardbrawl.game.Target;
  * in the request language; match and card identifiers do not depend on the language.
  */
 public record MatchView(UUID matchId, Match.Status status, TurnView turn, PlayerView player, OpponentView opponent,
-		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay) {
+		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions) {
 
+	/** The number of visible log entries sent (FX-only events do not count). */
 	static final int LOG_LIMIT = 100;
 
+	/** A view without actions: an empty move fragment and an empty fragment for the first replay step. */
 	public static MatchView of(Match match, List<Match> replay, CardCatalog catalog, MatchLogFormatter formatter,
 			Language language, List<Move> legalMoves) {
-		List<MatchEvent> fullLog = match.log();
-		int dropped = Math.max(0, fullLog.size() - LOG_LIMIT);
+		return of(match, replay, replay.isEmpty() ? 0 : replay.getFirst().log().size(), match.log().size(), catalog,
+				formatter, language, legalMoves);
+	}
+
+	/**
+	 * @param replayBaseLogSize the log size before the first replay step (its actions start there)
+	 * @param moveBaseLogSize the log size before the player's in-turn move ({@code actions} start there); the final
+	 * log size when the response carries no such move
+	 */
+	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
+			CardCatalog catalog, MatchLogFormatter formatter, Language language, List<Move> legalMoves) {
+		List<MatchEvent> visibleLog = match.log().stream().filter(MatchEvent::visibleInLog).toList();
+		int dropped = Math.max(0, visibleLog.size() - LOG_LIMIT);
 		return new MatchView(match.id(), match.status(), TurnView.of(match),
 				PlayerView.of(match, catalog, language, legalMoves), OpponentView.of(match, language, legalMoves),
-				ResultView.of(match.result()), fullLog.subList(dropped, fullLog.size()).stream()
+				ResultView.of(match.result()), visibleLog.subList(dropped, visibleLog.size()).stream()
 					.map(event -> LogEntryView.of(event, formatter, language)).toList(),
 				IntStream.range(0, replay.size())
-					.mapToObj(i -> ReplayStepView.of(replay.get(i), i == 0 ? null : replay.get(i - 1), dropped, catalog,
-							formatter, language))
-					.toList());
+					.mapToObj(i -> ReplayStepView.of(replay.get(i), i == 0 ? null : replay.get(i - 1),
+							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, catalog, formatter,
+							language))
+					.toList(),
+				ActionView.fromLog(match, moveBaseLogSize, language));
 	}
 
 	/**
 	 * The board state after one computer move. {@code reason} is the reason for the move that led to this step
 	 * (the {@code MoveExplained} entry from the log fragment added in this step), or {@code null} for the starting
-	 * step — its log ends at the previous turn, so it contains no reason for the current move.
+	 * step — its log ends at the previous turn, so it contains no reason for the current move. {@code logSize} counts
+	 * visible log entries only. {@code actions} are the log fragment added in this step (for the starting step: since
+	 * the log size before the end of the player's turn).
 	 */
 	public record ReplayStepView(TurnView turn, Match.Status status, ResultView result, PlayerView player,
-			OpponentView opponent, int logSize, String reason) {
+			OpponentView opponent, int logSize, String reason, List<ActionView> actions) {
 
-		static ReplayStepView of(Match step, Match previous, int droppedLog, CardCatalog catalog,
+		static ReplayStepView of(Match step, Match previous, int baseLogSize, int droppedLog, CardCatalog catalog,
 				MatchLogFormatter formatter, Language language) {
+			int visible = (int) step.log().stream().filter(MatchEvent::visibleInLog).count();
 			return new ReplayStepView(TurnView.of(step), step.status(), ResultView.of(step.result()),
 					PlayerView.of(step, catalog, language, List.of()), OpponentView.of(step, language, List.of()),
-						Math.max(0, step.log().size() - droppedLog), reason(step, previous, formatter, language));
+						Math.max(0, visible - droppedLog), reason(step, previous, formatter, language),
+						ActionView.fromLog(step, baseLogSize, language));
 		}
 
 		private static String reason(Match step, Match previous, MatchLogFormatter formatter, Language language) {
