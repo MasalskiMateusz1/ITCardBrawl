@@ -5,7 +5,7 @@ import { Box, Point, arcPath } from './geometry';
 
 /**
  * A played card shown face-up: it flies from `from` (an offset from `at`, screen px) to `at` (the
- * board centre) in `travelMs`, holds, and hands off at the end of its slot (`ms`).
+ * board centre) in `travelMs`, holds, and hands off after `ms` (its slot, or while its effects fly from it).
  */
 export type RevealSprite = {
   key: string;

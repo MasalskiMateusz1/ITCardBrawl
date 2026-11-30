@@ -182,6 +182,27 @@ describe('FxLayer', () => {
       expect(fx.revealing('PLAYER', 7)).toBe(false);
     });
 
+    it('keeps the revealed card at the centre while its effect flies from it', () => {
+      play([
+        { type: 'PLAY', side: 'PLAYER', instanceId: 7, card: FACE, durationMs: 1150 },
+        effect('DAMAGE', 'TARGET', [{ instanceId: 2, side: 'OPPONENT', delta: -3 }], 750),
+      ]);
+
+      advance(1150);
+      expect(overlay().querySelector('path.bolt')).not.toBeNull();
+      expect(overlay().querySelector('.reveal')).not.toBeNull();
+      expect(overlay().querySelector<HTMLElement>('.reveal')!.style.getPropertyValue('--ms')).toBe(
+        '1900ms',
+      );
+
+      advance(420);
+      expect(floats()).toEqual(['damage −3']);
+      expect(overlay().querySelector('.reveal')).not.toBeNull();
+
+      advance(330);
+      expect(overlay().querySelector('.reveal')).toBeNull();
+    });
+
     it('flies a damage bolt to the Hit, then hits it and shows the damage', () => {
       play([effect('DAMAGE', 'TARGET', [{ instanceId: 2, side: 'OPPONENT', delta: -3 }], 750)]);
 

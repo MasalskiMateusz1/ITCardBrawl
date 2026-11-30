@@ -43,7 +43,8 @@ export function fxHandKey(instanceId: number): string {
 const RING_MARGIN = 12;
 
 /** An action placed in the sequence: when its slot starts and when its impact lands (ms). */
-type Slot = { action: Action; start: number; impact: number | null };
+/** `hold`: how long the action's sprites stay; longer than its slot for a reveal its effects follow. */
+type Slot = { action: Action; start: number; impact: number | null; hold: number };
 
 /**
  * The table's one owner of animations. Given the actions of a move (as sent by the backend), it
@@ -218,7 +219,7 @@ export class FxPlayer {
     const impact = slot.impact === null ? 0 : slot.impact - slot.start;
     switch (action.type) {
       case 'PLAY':
-        this.reveal(action, options.rects);
+        this.reveal(action, options.rects, slot.hold);
         break;
       case 'EFFECT':
       case 'ABILITY':
@@ -238,9 +239,10 @@ export class FxPlayer {
 
   /**
    * The played card, face-up, flies from its hand (the slot captured before the request for the
-   * player's own play) to the board centre, holds there and hands off at the end of its slot.
+   * player's own play) to the board centre and holds there for `hold`: to the end of its slot, or
+   * while the card's effects fly from it, then hands off.
    */
-  private reveal(action: PlayAction, rects: FxRects | undefined): void {
+  private reveal(action: PlayAction, rects: FxRects | undefined, hold: number): void {
     const at = this.boardCentre();
     const origin = rects?.get(fxHandKey(action.instanceId)) ?? this.handRect(action.side);
     const from = origin === null ? at : centre(origin);
@@ -255,10 +257,10 @@ export class FxPlayer {
           at,
           from: { x: from.x - at.x, y: from.y - at.y },
           travelMs: revealTravelMs(action.durationMs),
-          ms: action.durationMs,
+          ms: hold,
         },
       ],
-      action.durationMs,
+      hold,
     );
   }
 
@@ -498,7 +500,8 @@ function schedule(actions: Action[]): Slot[] {
   let start = 0;
   return actions.map((action, index) => {
     const offset = impactOffset(actions, index);
-    const slot = { action, start, impact: offset === null ? null : start + offset };
+    const impact = offset === null ? null : start + offset;
+    const slot = { action, start, impact, hold: holdMs(actions, index) };
     start += action.durationMs;
     return slot;
   });
@@ -526,6 +529,31 @@ function impactOffset(actions: Action[], index: number): number | null {
     default:
       return null;
   }
+}
+
+/**
+ * How long the sprites of `actions[index]` stay (ms): its slot, and for a PLAY also the slots of
+ * the card's effects and abilities that follow it, up to the last one with a visual, so the
+ * revealed card stays at the centre while they fly from it.
+ */
+function holdMs(actions: Action[], index: number): number {
+  const action = actions[index];
+  let hold = action.durationMs;
+  if (action.type !== 'PLAY') {
+    return hold;
+  }
+  let pending = 0;
+  for (const next of actions.slice(index + 1)) {
+    if (next.type === 'PLAY' || next.type === 'ATTACK' || next.type === 'EXPIRED') {
+      break;
+    }
+    pending += next.durationMs;
+    if ((next.type === 'EFFECT' || next.type === 'ABILITY') && effectLook(next) !== null) {
+      hold += pending;
+      pending = 0;
+    }
+  }
+  return hold;
 }
 
 /** An effect or ability of the card played at `actions[index]` lands (they follow its PLAY). */

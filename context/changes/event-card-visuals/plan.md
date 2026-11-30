@@ -644,17 +644,17 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 
 #### Automated
 
-- [x] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 4.2 Production build passes: `cd frontend && npm run build`
-- [x] 4.3 fx-layer.spec renders reveal, bolt, orb, beam, sweeps per zone, no float for 0-delta heal
-- [x] 4.4 match-table.spec: trap chain marker, break-free cue, reveal for own and computer plays
-- [x] 4.5 No hex literals in fx component CSS
+- [x] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — c2654a2
+- [x] 4.2 Production build passes: `cd frontend && npm run build` — c2654a2
+- [x] 4.3 fx-layer.spec renders reveal, bolt, orb, beam, sweeps per zone, no float for 0-delta heal — c2654a2
+- [x] 4.4 match-table.spec: trap chain marker, break-free cue, reveal for own and computer plays — c2654a2
+- [x] 4.5 No hex literals in fx component CSS — c2654a2
 
 #### Manual
 
-- [x] 4.6 Damage, trap, heal, sweep and hero bolt look distinct for both sides
-- [x] 4.7 Trap marker stays until expiry, then breaks free
-- [x] 4.8 Reduced-motion look is acceptable
+- [x] 4.6 Damage, trap, heal, sweep and hero bolt look distinct for both sides — c2654a2
+- [x] 4.7 Trap marker stays until expiry, then breaks free — c2654a2
+- [x] 4.8 Reduced-motion look is acceptable — c2654a2
 
 ### Phase 5: SPA — opponent hand at the top edge, opponent draws, budget cue
 
