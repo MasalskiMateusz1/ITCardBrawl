@@ -674,13 +674,13 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 
 #### Automated
 
-- [x] 6.1 Backend tests pass: `./mvnw -B verify`
-- [x] 6.2 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 6.3 Production build passes: `cd frontend && npm run build`
-- [x] 6.4 E2E suite passes against regenerated baselines: `cd frontend && npm run e2e:linux`
+- [x] 6.1 Backend tests pass: `./mvnw -B verify` — e451910
+- [x] 6.2 Frontend tests pass: `cd frontend && npx ng test --watch=false` — e451910
+- [x] 6.3 Production build passes: `cd frontend && npm run build` — e451910
+- [x] 6.4 E2E suite passes against regenerated baselines: `cd frontend && npm run e2e:linux` — e451910
 
 #### Manual
 
-- [x] 6.5 Full match: every play is noticed and the computer turn does not feel sluggish
-- [x] 6.6 Three card plays show +21 s and the server does not end the turn early
-- [x] 6.7 No FX left over after language change, reload mid-replay or game over
+- [x] 6.5 Full match: every play is noticed and the computer turn does not feel sluggish — e451910
+- [x] 6.6 Three card plays show +21 s and the server does not end the turn early — e451910
+- [x] 6.7 No FX left over after language change, reload mid-replay or game over — e451910
