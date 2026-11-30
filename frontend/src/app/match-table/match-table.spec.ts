@@ -1567,6 +1567,9 @@ describe('MatchTable', () => {
       const shown = ghost(element)!;
       expect(shown.getAttribute('aria-hidden')).toBe('true');
       expect(text(shown.querySelector('.name'))).toBe('Junior Dev');
+      // A card that needs no target follows the pointer: nothing parks at the centre or aims.
+      expect(element.querySelector('.lifted')).toBeNull();
+      expect(element.querySelector('app-aim-arrow')).toBeNull();
       expect(shown.querySelector('app-card')?.classList).toContain('compact');
       expect(element.querySelector('main.main')?.classList).toContain('dragging');
       expect(card.querySelector('app-hand-slot')?.classList).toContain('dragged');
@@ -1696,6 +1699,70 @@ describe('MatchTable', () => {
       });
       request.flush(boardView());
       await fixture.whenStable();
+    });
+
+    it('parks a dragged targeted event at the board centre and aims the arrow from it', async () => {
+      const fixture = await renderFixture(targetView());
+      const element = fixture.nativeElement as HTMLElement;
+      const legal = element.querySelectorAll('.zone.opponent .board .character')[1];
+      pointAt(legal.querySelector('.name'));
+
+      await dragBy(fixture, handCards(element)[2]);
+
+      // No ghost under the pointer: the card is lifted at the centre and the arrow locks on.
+      expect(ghost(element)).toBeNull();
+      expect(text(element.querySelector('.turn-bar .lifted .name'))).toBe('Hotfix');
+      expect(element.querySelector('app-aim-arrow')?.getAttribute('aria-hidden')).toBe('true');
+      expect(element.querySelector('app-aim-arrow .reticle.locked')).not.toBeNull();
+      expect(handCards(element)[2].querySelector('app-hand-slot')?.classList).toContain('dragged');
+      expect(element.querySelector('main.main')?.classList).toContain('dragging');
+      expect(playButtons(element)[2].style.cursor).toBe('var(--cursor-target)');
+
+      // Off any legal target the arrow follows the pointer, unlocked; the card stays at the centre.
+      pointAt(element.querySelector('.zone.opponent .label'));
+      pointer(document, 'pointermove', 160, 120);
+      await nextFrame();
+      await fixture.whenStable();
+      expect(element.querySelector('app-aim-arrow')).not.toBeNull();
+      expect(element.querySelector('app-aim-arrow .reticle.locked')).toBeNull();
+      expect(text(element.querySelector('.turn-bar .lifted .name'))).toBe('Hotfix');
+      expect(ghost(element)).toBeNull();
+
+      pointAt(legal.querySelector('.name'));
+      await release(fixture);
+
+      const request = httpTesting.expectOne({
+        method: 'POST',
+        url: `/api/matches/${MATCH_ID}/play`,
+      });
+      expect(request.request.body).toEqual({
+        turn: 5,
+        instanceId: 3,
+        target: { kind: 'CHARACTER', instanceId: 21 },
+      });
+      expect(element.querySelector('app-aim-arrow')).toBeNull();
+      expect(element.querySelector('.lifted')).toBeNull();
+      request.flush(boardView());
+      await fixture.whenStable();
+    });
+
+    it('drops the parked targeted event and its arrow on Escape without a move', async () => {
+      const fixture = await renderFixture(targetView());
+      const element = fixture.nativeElement as HTMLElement;
+      pointAt(
+        element.querySelectorAll('.zone.opponent .board .character')[1].querySelector('.name'),
+      );
+
+      await dragBy(fixture, handCards(element)[2]);
+      expect(element.querySelector('.lifted')).not.toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await fixture.whenStable();
+
+      expect(element.querySelector('.lifted')).toBeNull();
+      expect(element.querySelector('app-aim-arrow')).toBeNull();
+      await release(fixture);
+      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      expect(element.querySelector('.choose-target')).toBeNull();
     });
 
     it('plays a targeted event dragged onto the opponent status panel on the opponent', async () => {

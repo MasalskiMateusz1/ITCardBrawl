@@ -1067,4 +1067,43 @@ class MatchControllerTests {
 		assertThat((List<?>) current(player, "pl").read("$.replay")).isEmpty();
 	}
 
+	@Test
+	@SuppressWarnings("unchecked")
+	void endTurnWhoseOvertimeFinishesTheMatchReturnsItsActions() throws Exception {
+		String sub = "player-" + UUID.randomUUID();
+		RequestPostProcessor player = player(sub);
+		DocumentContext started = start(player, "developers");
+		store.update("github:" + sub, entry -> entry.withMatch(withPlayerOvertimeAndOpponentAtOneHp(entry.match())));
+
+		DocumentContext after = endTurn(player, started);
+
+		assertThat((String) after.read("$.status")).isEqualTo("FINISHED");
+		assertThat((String) after.read("$.result.winner")).isEqualTo("PLAYER");
+		assertThat((List<?>) after.read("$.replay")).isEmpty();
+		List<Map<String, Object>> abilities = after.read("$.actions[?(@.type == 'ABILITY')]");
+		assertThat(abilities).singleElement().satisfies(ability -> {
+			assertThat(ability).containsEntry("side", "PLAYER")
+				.containsEntry("sourceInstanceId", OWN_CHARACTER)
+				.containsEntry("keyword", "OVERTIME");
+			// The opponent's hero (instanceId null) loses its last HP.
+			assertThat((List<Map<String, Object>>) ability.get("targets")).singleElement()
+				.satisfies(hit -> assertThat(hit).containsEntry("instanceId", null)
+					.containsEntry("side", "OPPONENT")
+					.containsEntry("delta", -1));
+		});
+		assertThat((Integer) after.read("$.fxMs")).isPositive();
+		assertThat((Object) after.read("$.turn.timeLimitSeconds")).isNull();
+	}
+
+	private Match withPlayerOvertimeAndOpponentAtOneHp(Match m) {
+		MatchSide p = m.player();
+		MatchSide o = m.opponent();
+		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
+				List.of(new BoardCharacter(instance(OWN_CHARACTER, "neu-devops"), 0, false, false)), p.graveyard(),
+				p.activeEvents());
+		MatchSide opponent = new MatchSide(o.faction(), o.deck(), o.hand(), 1, o.budgetCurrent(), o.budgetMax(),
+				o.board(), o.graveyard(), o.activeEvents());
+		return new Match(m.id(), m.turnNumber(), m.activeSide(), player, opponent, m.status(), m.result(), m.log());
+	}
+
 }

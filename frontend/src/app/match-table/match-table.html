@@ -32,7 +32,11 @@
       [class.targeting-hover]="targeting() && targetingHover()"
       [class.dragging]="dragged() !== null || draggedAttacker() !== null"
       [style.cursor]="
-        dragged() !== null ? 'grabbing' : draggedAttacker() !== null ? 'var(--cursor-target)' : null
+        draggedEvent() !== null || draggedAttacker() !== null
+          ? 'var(--cursor-target)'
+          : dragged() !== null
+            ? 'grabbing'
+            : null
       "
     >
       @if (m.result; as result) {
@@ -435,7 +439,7 @@
       <app-aim-arrow [from]="a.from" [to]="a.to" [locked]="a.locked" />
     }
 
-    @if (dragged(); as d) {
+    @if (ghost(); as d) {
       @if (dropZone(); as zone) {
         <app-drop-zone [anchor]="zone" [over]="dragOverZone()" />
       }

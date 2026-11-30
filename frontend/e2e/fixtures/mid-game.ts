@@ -2,13 +2,13 @@ import type { MatchView } from '../../src/app/game/match';
 
 /**
  * Turn 5, the player's turn (Developers vs Testers): characters on both boards, a hand of five,
- * an active event per side, cards in both graveyards and a few log entries. Card ids, names and
+ * an active event per side, cards in both graveyards and a few log entries; no actions, so no FX play. Card ids, names and
  * stats come from src/main/resources/game/factions.json; texts are the backend's Polish ones.
  */
 export const midGame: MatchView = {
   matchId: 'e2e-mid-game',
   status: 'IN_PROGRESS',
-  turn: { number: 5, active: 'PLAYER', timeLimitSeconds: 45 },
+  turn: { number: 5, active: 'PLAYER', timeLimitSeconds: 45, bonusSeconds: 0 },
   player: {
     faction: { id: 'developers', name: 'Developerzy' },
     hp: 24,
@@ -379,4 +379,7 @@ export const midGame: MatchView = {
     { side: 'PLAYER', text: 'HP przeciwnika: 25 → 19/30', reason: false },
   ],
   replay: [],
+  // No FX: the static shots stay deterministic.
+  actions: [],
+  fxMs: 0,
 };

@@ -427,4 +427,56 @@ class MatchServiceTests {
 		assertThat(current.turnNumber()).isEqualTo(1);
 	}
 
+	// The player's turn 1 with an OVERTIME character on the board and the opponent at 1 HP.
+	private Match seedOvertimeKill(MatchService service) {
+		Match started = service.start(KEY, "developers").match();
+		MatchSide p = started.player();
+		MatchSide o = started.opponent();
+		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
+				List.of(new BoardCharacter(new CardInstance(READY_CHARACTER, CATALOG.card("neu-devops").orElseThrow()),
+						0, false, false)),
+				p.graveyard(), p.activeEvents());
+		MatchSide opponent = new MatchSide(o.faction(), o.deck(), o.hand(), 1, o.budgetCurrent(), o.budgetMax(),
+				o.board(), o.graveyard(), o.activeEvents());
+		Match seeded = new Match(started.id(), started.turnNumber(), started.activeSide(), player, opponent,
+				started.status(), started.result(), started.log());
+		store.update(KEY, entry -> entry.withMatch(seeded));
+		return seeded;
+	}
+
+	@Test
+	void endTurnFinishingTheMatchCarriesTheEndOfTurnFragmentAsTheMove() {
+		MatchService service = service(true);
+		Match match = seedOvertimeKill(service);
+
+		MatchOutcome outcome = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+
+		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
+		assertThat(outcome.replay()).isEmpty();
+		assertThat(outcome.playerTurnDeadline()).isNull();
+		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
+		assertThat(outcome.match().log().subList(outcome.moveBaseLogSize(), outcome.match().log().size()))
+			.contains(new MatchEvent.AbilityTriggered(Side.PLAYER, match.player().board().getFirst().instance(),
+					AbilityKeyword.OVERTIME, 1));
+		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
+	}
+
+	@Test
+	void currentAfterDeadlineFinishingTheMatchCarriesTheEndOfTurnFragment() {
+		MatchService service = service(true);
+		Match match = seedOvertimeKill(service);
+		clock.advance(Duration.ofMinutes(10));
+
+		MatchOutcome outcome = service.current(KEY).orElseThrow();
+
+		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
+		assertThat(outcome.replay()).isEmpty();
+		assertThat(outcome.playerTurnDeadline()).isNull();
+		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
+		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
+		// A later read carries no move.
+		MatchOutcome again = service.current(KEY).orElseThrow();
+		assertThat(again.moveBaseLogSize()).isEqualTo(again.match().log().size());
+	}
+
 }

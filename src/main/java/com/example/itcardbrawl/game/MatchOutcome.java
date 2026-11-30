@@ -14,8 +14,8 @@ import java.util.List;
  * player's turn
  * @param replayBaseLogSize the log size before the first replay step (before the end of the player's turn; 0 when the
  * computer starts the match); 0 when there is no replay
- * @param moveBaseLogSize the log size before the player's in-turn move (play, attack); the final log size when the
- * outcome carries no such move
+ * @param moveBaseLogSize the log size before the player's in-turn move (play, attack, or an end of turn that finished
+ * the match); the final log size when the outcome carries no such move
  * @param bonusSeconds the card-play bonus granted so far in the player's current turn (0 when it is not the player's
  * turn)
  */

@@ -157,7 +157,10 @@ type DropTarget = { instanceId: number | null; side: Side; element: Element };
 /** A point on screen (px). */
 type Point = { x: number; y: number };
 
-/** The aim arrow: from the attacker's card to the pointer, or to the legal target it is over. */
+/**
+ * The aim arrow: from the attacker's card (or the dragged event card parked at the board centre) to
+ * the pointer, or to the legal target it is over.
+ */
 type Aim = { from: Point; to: Point; locked: boolean };
 
 @Component({
@@ -308,9 +311,22 @@ export class MatchTable {
         : undefined;
     return item !== undefined && isAttackerAction(item.action) ? item.item.instanceId : null;
   });
+  /**
+   * The dragged hand card that needs a target: it does not follow the pointer but parks at the
+   * board centre (as the lifted card) and aims the arrow from there.
+   */
+  protected readonly draggedEvent = computed(() => {
+    const dragged = this.dragged();
+    return dragged?.item.requiresTarget ? dragged : null;
+  });
+  /** The dragged hand card that follows the pointer as a ghost: one that needs no target. */
+  protected readonly ghost = computed(() => {
+    const dragged = this.dragged();
+    return dragged?.item.requiresTarget === false ? dragged : null;
+  });
   /** Where a dragged card that needs no target can be dropped: the player's zone. */
   protected readonly dropZone = computed(() =>
-    this.dragged()?.item.requiresTarget === false ? this.dropZoneRect() : null,
+    this.ghost() !== null ? this.dropZoneRect() : null,
   );
   /**
    * The attacker whose targets are offered: the dragged one, else the selected one. Dragging
@@ -408,19 +424,29 @@ export class MatchTable {
     return event === undefined ? null : handProps(event, this.texts());
   });
   /**
-   * The selected card lifted into the board centre while aiming; hidden while busy and while the
-   * aim arrow (pointer aiming) already shows the attack, so the two never cross.
+   * The card lifted into the board centre while aiming: a dragged targeted event (the aim arrow
+   * starts at it), else the selected card; hidden while busy and while the aim arrow of an attacker
+   * already shows the attack, so the two never cross.
    */
-  protected readonly liftedProps = computed(() =>
-    this.busy() || this.shownAim() !== null ? null : this.selectionProps(),
-  );
+  protected readonly liftedProps = computed(() => {
+    if (this.busy()) {
+      return null;
+    }
+    const dragged = this.draggedEvent();
+    if (dragged !== null) {
+      return dragged.props;
+    }
+    return this.shownAim() !== null ? null : this.selectionProps();
+  });
 
   /** Where the lifted card starts its flight, relative to the board centre (screen px). */
   protected readonly liftFrom = signal({ x: 0, y: 0 });
 
-  /** Changes with the selection, so switching cards replays the fly-in. */
+  /** Changes with the selection (or the dragged event), so switching cards replays the fly-in. */
   protected readonly liftKey = computed(
-    () => `${this.selectedAttacker() ?? ''}:${this.selectedEvent() ?? ''}`,
+    () =>
+      `${this.draggedEvent()?.item.instanceId ?? ''}|` +
+      `${this.selectedAttacker() ?? ''}:${this.selectedEvent() ?? ''}`,
   );
   /**
    * The enlarged card for the hovered/focused card: its props, where it opens (below the
@@ -560,11 +586,14 @@ export class MatchTable {
     this.playOn(eventId, instanceId, side);
   }
 
-  /** Plays the event on a character (`instanceId`) or on the player of `side`. */
-  private playOn(eventId: number, instanceId: number | null, side: Side): void {
+  /**
+   * Plays the event on a character (`instanceId`) or on the player of `side`. `fromCentre`: the
+   * card is already at the board centre (dragged there), so its reveal starts there.
+   */
+  private playOn(eventId: number, instanceId: number | null, side: Side, fromCentre = false): void {
     const target: Target =
       instanceId === null ? { kind: 'PLAYER', side } : { kind: 'CHARACTER', instanceId };
-    this.sendPlay(eventId, target);
+    this.sendPlay(eventId, target, fromCentre);
   }
 
   protected cancelTarget(): void {
@@ -723,6 +752,9 @@ export class MatchTable {
     if (zone === 'PLAYER') {
       return this.draggedAttacker() === c.item.instanceId ? 'var(--cursor-target)' : 'grab';
     }
+    if (this.draggedEvent()?.item.instanceId === c.item.instanceId) {
+      return 'var(--cursor-target)';
+    }
     return this.dragged()?.item.instanceId === c.item.instanceId ? 'grabbing' : 'grab';
   }
 
@@ -734,7 +766,8 @@ export class MatchTable {
   /**
    * A primary-button (or touch) press on a hand card the player can play, or on an own character
    * that can attack, arms a drag. Below `DRAG_THRESHOLD_PX` of travel it stays a click; past it a
-   * hand card follows the pointer, an attacker aims the arrow, and the release drops it (see
+   * hand card follows the pointer (a targeted event parks at the board centre and aims the arrow),
+   * an attacker aims the arrow, and the release drops it (see
    * `dropCard` / `dropAttack`). Click and keyboard flows are untouched.
    */
   protected onCardPointerDown(
@@ -799,6 +832,11 @@ export class MatchTable {
       this.aimAt(press.instanceId, event.clientX, event.clientY);
       return;
     }
+    const aimed = this.draggedEvent();
+    if (aimed !== null) {
+      this.aimEventAt(aimed.item, event.clientX, event.clientY);
+      return;
+    }
     const dx = event.clientX - press.lastX;
     press.lastX = event.clientX;
     const tilt = Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, dx * DRAG_TILT_PER_PX));
@@ -852,8 +890,9 @@ export class MatchTable {
   };
 
   /**
-   * The press travelled past the threshold: a hand card leaves its slot and follows the pointer;
-   * an attacker stays in its slot and aims the arrow.
+   * The press travelled past the threshold: a hand card leaves its slot and follows the pointer (a
+   * targeted event flies to the board centre instead, the arrow aims from there); an attacker stays
+   * in its slot and aims the arrow.
    */
   private startDrag(press: DragPress): void {
     press.state = 'dragging';
@@ -863,7 +902,9 @@ export class MatchTable {
     } catch {
       // Not an active pointer (e.g. a synthetic event); the document listeners still follow it.
     }
-    if (press.zone === 'HAND') {
+    if (press.zone === 'HAND' && this.handCard(press.instanceId)?.requiresTarget) {
+      this.recordLiftOrigin(press.source);
+    } else if (press.zone === 'HAND') {
       const zone = this.host.nativeElement.querySelector('section.zone.player');
       const rect = zone?.getBoundingClientRect();
       this.dropZoneRect.set(
@@ -885,27 +926,46 @@ export class MatchTable {
 
   /**
    * Drops a dragged card on the element under the pointer. A targeted event on one of its legal
-   * targets (a character or a status panel) is played on it; any card on the player's zone does what
-   * its click does (play, or target mode for a targeted event); anywhere else nothing happens.
+   * targets (a character or a status panel) is played on it, revealed from the board centre where
+   * it was parked; any card on the player's zone does what its click does (play, or target mode for
+   * a targeted event); anywhere else nothing happens.
    */
   private dropCard(card: HandCard, source: HTMLElement, hit: Element | null): void {
     if (hit === null || !this.host.nativeElement.contains(hit)) {
       return;
     }
     if (card.requiresTarget) {
-      const target = dropTarget(hit);
-      if (
-        target !== null &&
-        card.targets.some((t) => sameTarget(t, target.instanceId, target.side))
-      ) {
-        this.playOn(card.instanceId, target.instanceId, target.side);
+      const target = this.eventTargetAt(card, hit);
+      if (target !== null) {
+        this.playOn(card.instanceId, target.instanceId, target.side, true);
         return;
       }
     }
     if (hit.closest('section.zone.player') !== null) {
-      this.recordLiftOrigin(source);
+      if (card.requiresTarget) {
+        // Already lifted at the centre while dragged: target mode keeps it there.
+        this.liftFrom.set({ x: 0, y: 0 });
+      } else {
+        this.recordLiftOrigin(source);
+      }
       this.play(card);
     }
+  }
+
+  /** The legal target of the event card `card` under the pointer (`hit`), if any. */
+  private eventTargetAt(card: HandCard, hit: Element | null): DropTarget | null {
+    if (hit === null || !this.host.nativeElement.contains(hit)) {
+      return null;
+    }
+    const target = dropTarget(hit);
+    return target !== null &&
+      card.targets.some((t) => sameTarget(t, target.instanceId, target.side))
+      ? target
+      : null;
+  }
+
+  private handCard(instanceId: number): HandCard | undefined {
+    return this.match()?.player.hand.find((c) => c.instanceId === instanceId);
   }
 
   /** Drops a dragged attacker: on a legal attack target it attacks, anywhere else nothing. */
@@ -954,6 +1014,33 @@ export class MatchTable {
     });
   }
 
+  /**
+   * Points the aim arrow from the board centre, where the dragged event card is parked, to (x, y),
+   * or to the centre of the card's legal target there (the arrow then locks on).
+   */
+  private aimEventAt(card: HandCard, x: number, y: number): void {
+    const bar = this.host.nativeElement.querySelector('.turn-bar');
+    if (bar === null) {
+      this.aim.set(null);
+      return;
+    }
+    const target = this.eventTargetAt(card, this.elementAt(x, y));
+    this.aim.set({
+      from: centre(bar.getBoundingClientRect()),
+      to: target === null ? { x, y } : centre(target.element.getBoundingClientRect()),
+      locked: target !== null,
+    });
+  }
+
+  /** The current drag aims the arrow: an attacker, or a hand card that needs a target. */
+  private dragAims(): boolean {
+    const drag = this.drag();
+    if (drag === null) {
+      return false;
+    }
+    return drag.zone === 'PLAYER' || this.handCard(drag.instanceId)?.requiresTarget === true;
+  }
+
   /** Follows the pointer for the arrow of a click-selected attacker (`on`), or stops. */
   private trackAim(on: boolean): void {
     if (on === this.aimTracking) {
@@ -968,7 +1055,7 @@ export class MatchTable {
       if (this.press === null) {
         this.cancelMove();
       }
-      if (this.drag()?.zone !== 'PLAYER') {
+      if (!this.dragAims()) {
         this.aim.set(null);
       }
     }
@@ -1050,7 +1137,7 @@ export class MatchTable {
       this.tiltTimer = null;
     }
     // A click-selected attacker's arrow comes back with the next pointer move.
-    if (this.drag()?.zone === 'PLAYER') {
+    if (this.dragAims()) {
       this.aim.set(null);
     }
     this.drag.set(null);
@@ -1156,16 +1243,17 @@ export class MatchTable {
 
   /**
    * Plays a hand card. Its slot is measured before the request (which takes the card out of the
-   * hand): the reveal of the response's `PLAY` action flies from there.
+   * hand): the reveal of the response's `PLAY` action flies from there — or, `fromCentre`, starts at
+   * the board centre (the turn bar), where the dragged card was parked.
    */
-  private sendPlay(instanceId: number, target: Target | null): void {
+  private sendPlay(instanceId: number, target: Target | null, fromCentre = false): void {
     const match = this.match();
     if (match === null) {
       return;
     }
     const rects = new Map<string, DOMRect>();
     const slot = this.host.nativeElement.querySelector(
-      `.hand > li[data-instance-id="${instanceId}"]`,
+      fromCentre ? '.turn-bar' : `.hand > li[data-instance-id="${instanceId}"]`,
     );
     if (slot !== null) {
       rects.set(fxHandKey(instanceId), slot.getBoundingClientRect());

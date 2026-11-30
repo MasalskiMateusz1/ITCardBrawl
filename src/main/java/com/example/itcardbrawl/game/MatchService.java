@@ -100,7 +100,7 @@ public class MatchService {
 				// The expired turn is ended and stored with its computer turn for the next read (the SPA reloads
 				// after the 409); the move itself is stale (thrown after the update).
 				timedOut.set(true);
-				return endPlayerTurn(current.match(), now, replay, replayBase).withPendingReplay(replay.get(),
+				return endPlayerTurn(current.match(), now, replay, replayBase, moveBase).withPendingReplay(replay.get(),
 						replayBase.get());
 			}
 			Match match = current.match();
@@ -111,7 +111,7 @@ public class MatchService {
 				throw new StaleMoveException("Ruch dotyczy innej tury niż bieżąca");
 			}
 			if (move instanceof Move.EndTurn) {
-				return endPlayerTurn(match, now, replay, replayBase);
+				return endPlayerTurn(match, now, replay, replayBase, moveBase);
 			}
 			moveBase.set(match.log().size());
 			Match after = engine.apply(match, Side.PLAYER, move);
@@ -135,12 +135,14 @@ public class MatchService {
 	public Optional<MatchOutcome> current(String playerKey) {
 		AtomicReference<List<Match>> replay = new AtomicReference<>(List.of());
 		AtomicInteger replayBase = new AtomicInteger();
+		AtomicInteger moveBase = new AtomicInteger(NO_MOVE);
 		return store.update(playerKey, current -> {
 			replay.set(List.of());
 			replayBase.set(0);
+			moveBase.set(NO_MOVE);
 			Instant now = clock.instant();
 			if (expired(current, now)) {
-				return endPlayerTurn(current.match(), now, replay, replayBase);
+				return endPlayerTurn(current.match(), now, replay, replayBase, moveBase);
 			}
 			if (!current.pendingReplay().isEmpty()) {
 				replay.set(current.pendingReplay());
@@ -148,19 +150,24 @@ public class MatchService {
 				return current.withPendingReplay(List.of(), 0);
 			}
 			return current;
-		}).map(entry -> outcome(entry, replay.get(), replayBase.get(), NO_MOVE));
+		}).map(entry -> outcome(entry, replay.get(), replayBase.get(), moveBase.get()));
 	}
 
 	// Ends the player's turn and plays the computer turn; the steps go to replay, the log size before the end of the
-	// turn to replayBase, the new deadline into the entry.
+	// turn to replayBase, the new deadline into the entry. When the end of the turn itself finishes the match (the
+	// player's OVERTIME), there is no computer turn: the end-of-turn fragment becomes the response's actions instead
+	// (moveBase), so the SPA shows the finishing ability before the result.
 	private Entry endPlayerTurn(Match match, Instant now, AtomicReference<List<Match>> replay,
-			AtomicInteger replayBase) {
+			AtomicInteger replayBase, AtomicInteger moveBase) {
 		replayBase.set(match.log().size());
 		Match after = engine.apply(match, Side.PLAYER, new Move.EndTurn());
 		if (after.status() == Status.IN_PROGRESS) {
 			List<Match> steps = opponent.playTurnSteps(after);
 			replay.set(withFirst(after, steps));
 			after = steps.isEmpty() ? after : steps.getLast();
+		}
+		else {
+			moveBase.set(match.log().size());
 		}
 		return new Entry(after, deadline(after, replay.get(), replayBase.get(), now));
 	}
@@ -187,7 +194,8 @@ public class MatchService {
 		return (int) Math.max(0, Math.min(MatchRules.CARD_PLAY_BONUS.toSeconds(), room));
 	}
 
-	// moveBase == NO_MOVE: the outcome carries no in-turn move, so its action fragment is empty.
+	// moveBase == NO_MOVE: the outcome carries no in-turn move (nor a finishing end of turn), so its action fragment is
+	// empty.
 	private static MatchOutcome outcome(Entry entry, List<Match> replay, int replayBase, int moveBase) {
 		return new MatchOutcome(entry.match(), replay, entry.playerTurnDeadline(), replay.isEmpty() ? 0 : replayBase,
 				moveBase == NO_MOVE ? entry.match().log().size() : moveBase,
