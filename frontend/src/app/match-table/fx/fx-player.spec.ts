@@ -210,6 +210,7 @@ describe('FxPlayer', () => {
         type: 'EVENT',
         name: 'Deadline',
         cost: 3,
+        ability: null,
         attack: null,
         health: null,
         text: '',

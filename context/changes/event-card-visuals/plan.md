@@ -660,15 +660,15 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 
 #### Automated
 
-- [x] 5.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 5.2 Production build passes: `cd frontend && npm run build`
-- [x] 5.3 Opponent-hand spec updated to the top-edge row
-- [x] 5.4 Opponent DRAW fly-in and BUDGET cue specs for both sides
+- [x] 5.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — f9576e0
+- [x] 5.2 Production build passes: `cd frontend && npm run build` — f9576e0
+- [x] 5.3 Opponent-hand spec updated to the top-edge row — f9576e0
+- [x] 5.4 Opponent DRAW fly-in and BUDGET cue specs for both sides — f9576e0
 
 #### Manual
 
-- [x] 5.5 Top-edge hand reads well and the board fits 1280×720 and 1440×900
-- [x] 5.6 Computer draw and a budget play are clearly visible
+- [x] 5.5 Top-edge hand reads well and the board fits 1280×720 and 1440×900 — f9576e0
+- [x] 5.6 Computer draw and a budget play are clearly visible — f9576e0
 
 ### Phase 6: Screenshot baselines, timing tune and manual pass
 

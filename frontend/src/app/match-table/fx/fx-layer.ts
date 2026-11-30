@@ -1,5 +1,6 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { CardFace, Side } from '../../game/match';
+import { LanguageService } from '../../i18n/language.service';
 import { Card } from '../../ui/card/card';
 import { CardBack } from '../../ui/card-back/card-back';
 import { Box, Point, arcPath } from './geometry';
@@ -74,6 +75,7 @@ export class FxLayer {
   readonly sprites = input<FxSprite[]>([]);
 
   protected readonly sparkles = SPARKLES;
+  protected readonly texts = inject(LanguageService).texts;
   protected readonly reveals = computed(() => this.sprites().filter(isReveal));
   protected readonly projectiles = computed(() => this.sprites().filter(isProjectile));
   protected readonly sweeps = computed(() => this.sprites().filter(isSweep));

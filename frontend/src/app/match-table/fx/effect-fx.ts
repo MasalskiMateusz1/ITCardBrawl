@@ -1,4 +1,4 @@
-import { Action, EffectScope, Side } from '../../game/match';
+import { Action, EffectScope, Hit, Side } from '../../game/match';
 
 /**
  * How an effect or ability travels: a bolt along an arc (damage), an orb along an arc (a trap), a
@@ -70,6 +70,25 @@ export function effectLook(action: Action): EffectLook | null {
     default:
       return null;
   }
+}
+
+/**
+ * The Hits an effect or ability is drawn to. An ability always aims at a hero (ON_PLAY_DAMAGE and
+ * OVERTIME at the enemy's, HEAL at its own), but the server sends no Hit when nothing changed (a
+ * heal at full HP): it still flies there, without a number.
+ */
+export function effectTargets(action: Action): Hit[] {
+  if (action.type === 'EFFECT') {
+    return action.targets;
+  }
+  if (action.type !== 'ABILITY') {
+    return [];
+  }
+  if (action.targets.length > 0) {
+    return action.targets;
+  }
+  const enemy: Side = action.side === 'PLAYER' ? 'OPPONENT' : 'PLAYER';
+  return [{ instanceId: null, side: action.keyword === 'HEAL' ? action.side : enemy, delta: 0 }];
 }
 
 /** The colour family of an action with a look (see `effectLook`). */

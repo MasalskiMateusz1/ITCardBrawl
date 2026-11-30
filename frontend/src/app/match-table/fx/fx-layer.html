@@ -1,3 +1,36 @@
+<!-- The revealed card first: the effects it fires fly over it. -->
+@for (s of reveals(); track s.key) {
+  <div
+    class="sprite reveal"
+    [style.left.px]="s.at.x"
+    [style.top.px]="s.at.y"
+    [style.--from-x.px]="s.from.x"
+    [style.--from-y.px]="s.from.y"
+    [style.--travel.ms]="s.travelMs"
+    [style.--ms.ms]="s.ms"
+  >
+    <div class="reveal-card">
+      <app-card
+        variant="full"
+        [cardId]="s.card.cardId"
+        [faction]="s.card.faction"
+        [type]="s.card.type"
+        [name]="s.card.name"
+        [cost]="s.card.cost"
+        [attack]="s.card.attack"
+        [health]="s.card.health"
+        [baseAttack]="s.card.attack"
+        [baseHealth]="s.card.health"
+        [keyword]="s.card.ability ? texts().matchTable.keyword[s.card.ability.keyword] : null"
+        [ability]="s.card.ability?.text ?? null"
+        [text]="s.card.text"
+        [effects]="s.card.effects"
+        [duration]="s.card.duration"
+      />
+    </div>
+  </div>
+}
+
 @for (s of sweeps(); track s.key) {
   <div
     class="sprite sweep {{ s.tone }}"
@@ -75,32 +108,3 @@
   </div>
 }
 
-@for (s of reveals(); track s.key) {
-  <div
-    class="sprite reveal"
-    [style.left.px]="s.at.x"
-    [style.top.px]="s.at.y"
-    [style.--from-x.px]="s.from.x"
-    [style.--from-y.px]="s.from.y"
-    [style.--travel.ms]="s.travelMs"
-    [style.--ms.ms]="s.ms"
-  >
-    <div class="reveal-card">
-      <app-card
-        variant="full"
-        [cardId]="s.card.cardId"
-        [faction]="s.card.faction"
-        [type]="s.card.type"
-        [name]="s.card.name"
-        [cost]="s.card.cost"
-        [attack]="s.card.attack"
-        [health]="s.card.health"
-        [baseAttack]="s.card.attack"
-        [baseHealth]="s.card.health"
-        [text]="s.card.text"
-        [effects]="s.card.effects"
-        [duration]="s.card.duration"
-      />
-    </div>
-  </div>
-}

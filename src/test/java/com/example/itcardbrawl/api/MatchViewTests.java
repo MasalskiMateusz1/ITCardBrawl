@@ -374,6 +374,7 @@ class MatchViewTests {
 			assertThat(play.card().name()).isEqualTo("Spotkanie, które mogło być mailem");
 			assertThat(play.card().type()).isEqualTo(com.example.itcardbrawl.game.CardType.EVENT);
 			assertThat(play.card().effects()).singleElement().asString().isNotBlank();
+			assertThat(play.card().ability()).isNull();
 		});
 		assertThat(view.actions().get(1)).isEqualTo(new ActionView.Effect(Side.PLAYER, 100,
 				com.example.itcardbrawl.game.EffectKind.DAMAGE, EffectScope.ALL_BOARDS, 5,
@@ -432,6 +433,9 @@ class MatchViewTests {
 			assertThat(play.card().attack()).isEqualTo(7);
 			assertThat(play.card().health()).isEqualTo(8);
 			assertThat(play.card().faction()).isEqualTo("developers");
+			// The revealed face carries the ability, so it can be read on the reveal.
+			assertThat(play.card().ability().keyword()).isEqualTo(AbilityKeyword.ON_PLAY_DAMAGE);
+			assertThat(play.card().ability().text()).isNotBlank();
 		});
 		assertThat(view.actions().get(1)).isEqualTo(new ActionView.Ability(Side.PLAYER, 130,
 				AbilityKeyword.ON_PLAY_DAMAGE, List.of(new ActionView.Hit(null, Side.OPPONENT, -4)),
@@ -507,7 +511,7 @@ class MatchViewTests {
 		assertThat((Integer) json.read("$.actions[1].durationMs")).isEqualTo(1000);
 		assertThat((Integer) json.read("$.fxMs")).isEqualTo(2150);
 		Map<String, Object> face = json.read("$.actions[0].card");
-		assertThat(face).containsOnlyKeys("cardId", "faction", "type", "name", "cost", "attack", "health", "text",
+		assertThat(face).containsOnlyKeys("cardId", "faction", "type", "name", "cost", "attack", "health", "ability", "text",
 				"effects", "duration");
 		Map<String, Object> effect = json.read("$.actions[1]");
 		assertThat(effect).containsOnlyKeys("type", "side", "sourceInstanceId", "kind", "scope", "amount", "targets",

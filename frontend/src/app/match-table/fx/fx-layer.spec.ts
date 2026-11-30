@@ -65,6 +65,7 @@ const FACE: CardFace = {
   cost: 2,
   attack: null,
   health: null,
+  ability: null,
   text: 'Nadpisuje historię.',
   effects: ['Zadaj 3 obrażenia wybranej postaci'],
   duration: 0,
@@ -182,6 +183,31 @@ describe('FxLayer', () => {
       expect(fx.revealing('PLAYER', 7)).toBe(false);
     });
 
+    it("shows a revealed character's ability, so it can be read without zooming", () => {
+      play([
+        {
+          type: 'PLAY',
+          side: 'OPPONENT',
+          instanceId: 8,
+          card: {
+            ...FACE,
+            cardId: 'dev-junior',
+            type: 'CHARACTER',
+            name: 'Junior Dev',
+            attack: 2,
+            health: 1,
+            ability: { keyword: 'RUSH', text: 'Może atakować w turze zagrania' },
+            effects: [],
+            duration: null,
+          },
+          durationMs: 1150,
+        },
+      ]);
+
+      const card = overlay().querySelector('.reveal app-card');
+      expect(card?.textContent).toContain('Może atakować w turze zagrania');
+    });
+
     it('keeps the revealed card at the centre while its effect flies from it', () => {
       play([
         { type: 'PLAY', side: 'PLAYER', instanceId: 7, card: FACE, durationMs: 1150 },
@@ -189,8 +215,14 @@ describe('FxLayer', () => {
       ]);
 
       advance(1150);
-      expect(overlay().querySelector('path.bolt')).not.toBeNull();
+      const bolt = overlay().querySelector('path.bolt')!;
+      expect(bolt).not.toBeNull();
       expect(overlay().querySelector('.reveal')).not.toBeNull();
+      // Painted after the card, so the bolt flies over it rather than hidden behind it.
+      expect(
+        overlay().querySelector('.reveal')!.compareDocumentPosition(bolt) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(overlay().querySelector<HTMLElement>('.reveal')!.style.getPropertyValue('--ms')).toBe(
         '1900ms',
       );
@@ -325,6 +357,23 @@ describe('FxLayer', () => {
       expect(overlay().querySelector('path.bolt')?.getAttribute('d')).toBe(
         arcPath({ x: 325, y: 225 }, { x: 1025, y: 225 }),
       );
+    });
+
+    it('still beams a heal ability to its own hero when nothing changed (no Hit, no number)', () => {
+      play([
+        {
+          type: 'ABILITY',
+          side: 'PLAYER',
+          sourceInstanceId: 3,
+          keyword: 'HEAL',
+          targets: [],
+          durationMs: 750,
+        },
+      ]);
+
+      expect(overlay().querySelector('.beam')).not.toBeNull();
+      advance(750);
+      expect(floats()).toEqual([]);
     });
 
     it('draws nothing for a modifier effect', () => {

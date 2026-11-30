@@ -1350,15 +1350,19 @@ export class MatchTable {
   }
 
   /**
-   * Ends the playback on the final view, which replaces the last step (the start of the player's
-   * turn): the budget growth of that step still gets its cue, over the final view.
+   * Ends the playback on the final view, which replaces the last step. That step is the start of
+   * the player's turn, whose budget growth still gets its cue over the final view; or, when the
+   * computer won, its winning move, which plays in full before the final view shows.
    */
   private finishReplay(match: MatchView, last: ReplayStep): void {
-    const gains = last.actions.filter((action) => action.type === 'BUDGET');
-    if (gains.length === 0) {
+    const shown =
+      match.status === 'FINISHED'
+        ? last.actions
+        : last.actions.filter((action) => action.type === 'BUDGET');
+    if (shown.length === 0) {
       this.setMatch(match);
     } else {
-      this.fx.play(gains, {
+      this.fx.play(shown, {
         before: this.match(),
         apply: () => this.setMatch(match),
         done: () => this.endTurnIfTimeUp(),

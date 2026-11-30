@@ -85,12 +85,13 @@ public sealed interface ActionView {
 
 	/** The face data the SPA's card component needs, localized like the hand cards. */
 	record CardFaceView(String cardId, String faction, CardType type, String name, int cost, Integer attack,
-			Integer health, String text, List<String> effects, Integer duration) {
+			Integer health, MatchView.AbilityView ability, String text, List<String> effects, Integer duration) {
 
 		static CardFaceView of(CardInstance instance, Language language) {
 			Card card = instance.card();
 			return new CardFaceView(card.id(), card.faction(), card.type(), card.name().in(language), card.cost(),
-					card.attack(), card.health(), card.text().in(language),
+					card.attack(), card.health(), MatchView.AbilityView.of(card.ability(), language),
+					card.text().in(language),
 					card.effects() == null ? List.of()
 							: card.effects().stream().map(effect -> effect.describe().in(language)).toList(),
 					card.duration());

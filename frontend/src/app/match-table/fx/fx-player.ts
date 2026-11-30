@@ -16,6 +16,7 @@ import { ATTACK_IMPACT_MS, DamageFloat, FLOAT_MS, FxCue } from './attack-fx';
 import {
   drawTravelMs,
   effectLook,
+  effectTargets,
   effectTone,
   revealTravelMs,
   sweepZones,
@@ -334,7 +335,7 @@ export class FxPlayer {
     const impacts: ImpactSprite[] = [];
     const cues = new Map<string, FxCue>();
     const floats: DamageFloat[] = [];
-    action.targets.forEach((hit, index) => {
+    effectTargets(action).forEach((hit, index) => {
       const rect = this.lookup(rects, hit.side, hit.instanceId);
       if (rect === null) {
         return;

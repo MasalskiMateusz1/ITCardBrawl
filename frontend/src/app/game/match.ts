@@ -234,6 +234,8 @@ export type CardFace = {
   cost: number;
   attack: number | null;
   health: number | null;
+  /** A character's ability (keyword and its localized text); `null` for none and for events. */
+  ability: AbilityView | null;
   text: string;
   effects: string[];
   duration: number | null;

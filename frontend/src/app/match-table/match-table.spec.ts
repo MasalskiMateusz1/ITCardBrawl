@@ -2438,6 +2438,75 @@ describe('MatchTable', () => {
       expect(element.querySelectorAll('.zone.opponent .character').length).toBe(3);
     });
 
+    it("plays the computer's winning move in full before the game-over view", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, , last] = response.replay;
+      const finished: MatchView = {
+        ...response,
+        status: 'FINISHED',
+        result: { winner: 'OPPONENT', reason: 'HP_DEPLETED' },
+        player: { ...response.player, hp: 0 },
+      };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...finished,
+        replay: [
+          first,
+          {
+            ...last,
+            status: 'FINISHED',
+            result: finished.result,
+            player: finished.player,
+            actions: [
+              {
+                type: 'PLAY',
+                side: 'OPPONENT',
+                instanceId: 22,
+                card: {
+                  cardId: 'card-22',
+                  faction: 'testers',
+                  type: 'CHARACTER',
+                  name: 'QA Senior',
+                  cost: 2,
+                  attack: 2,
+                  health: 3,
+                  text: '',
+                  effects: [],
+                  duration: null,
+                },
+                durationMs: PLAY_MS,
+              },
+              {
+                type: 'ABILITY',
+                side: 'OPPONENT',
+                sourceInstanceId: 22,
+                keyword: 'ON_PLAY_DAMAGE',
+                targets: [{ instanceId: null, side: 'PLAYER', delta: -2 }],
+                durationMs: 750,
+              },
+            ],
+            fxMs: PLAY_MS + 750,
+          },
+        ],
+      });
+      fixture.detectChanges();
+
+      advance(fixture, FIRST_STEP_MS);
+      // The winning card is revealed; the game is not over until its bolt lands.
+      expect(text(reveal(element))).toContain('QA Senior');
+      expect(element.querySelector('app-board-overlay.result')).toBeNull();
+
+      advance(fixture, PLAY_MS);
+      expect(element.querySelector('app-fx-layer path.bolt')).not.toBeNull();
+      expect(element.querySelector('app-board-overlay.result')).toBeNull();
+
+      advance(fixture, 750);
+      expect(element.querySelector('app-board-overlay.result')).not.toBeNull();
+    });
+
     it('lets a trapped character break free when its trap expires, then drops the chains', async () => {
       const match = boardView();
       const trapped = {
