@@ -46,6 +46,7 @@ import { GraveyardList } from './graveyard-list/graveyard-list';
 import { HandSlot } from './hand-slot/hand-slot';
 import { HoverAnchor, HoverCard, HoverPlacement } from './hover-card/hover-card';
 import { LiftedCard } from './lifted-card/lifted-card';
+import { OpponentHand } from './opponent-hand/opponent-hand';
 import { SideCards } from './side-cards/side-cards';
 import { StatusPanel } from './status-panel/status-panel';
 import { TurnTimer } from './turn-timer/turn-timer';
@@ -178,6 +179,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     HandSlot,
     HoverCard,
     LiftedCard,
+    OpponentHand,
     SideCards,
     StatusPanel,
     TurnTimer,
@@ -1333,7 +1335,7 @@ export class MatchTable {
     const playStep = (index: number): void => {
       if (index === steps.length - 1) {
         this.replayTimer = null;
-        this.finishReplay(match);
+        this.finishReplay(match, steps[index]);
         return;
       }
       const step = steps[index];
@@ -1347,8 +1349,21 @@ export class MatchTable {
     playStep(0);
   }
 
-  private finishReplay(match: MatchView): void {
-    this.setMatch(match);
+  /**
+   * Ends the playback on the final view, which replaces the last step (the start of the player's
+   * turn): the budget growth of that step still gets its cue, over the final view.
+   */
+  private finishReplay(match: MatchView, last: ReplayStep): void {
+    const gains = last.actions.filter((action) => action.type === 'BUDGET');
+    if (gains.length === 0) {
+      this.setMatch(match);
+    } else {
+      this.fx.play(gains, {
+        before: this.match(),
+        apply: () => this.setMatch(match),
+        done: () => this.endTurnIfTimeUp(),
+      });
+    }
     this.updateCountdown(match);
     this.replaying.set(false);
     this.replayReason.set(null);

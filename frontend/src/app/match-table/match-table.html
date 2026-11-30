@@ -89,6 +89,12 @@
         }
       }
 
+      <app-opponent-hand
+        class="opponent-hand"
+        [count]="m.opponent.handCount"
+        [landing]="fx.landingBacks()"
+      />
+
       <section
         class="zone opponent"
         [attr.data-faction]="m.opponent.faction.id"
@@ -355,11 +361,7 @@
         (targeted)="targetOpponent()"
         (targetHover)="hoverTarget('target', $event)"
       />
-      <app-side-cards
-        class="side-cards opponent-cards"
-        [deckCount]="m.opponent.deckCount"
-        [handCount]="m.opponent.handCount"
-      />
+      <app-side-cards class="side-cards opponent-cards" [deckCount]="m.opponent.deckCount" />
     </div>
 
     <div class="aside right">

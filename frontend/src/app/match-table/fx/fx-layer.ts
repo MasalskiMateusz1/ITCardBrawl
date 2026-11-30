@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { CardFace, Side } from '../../game/match';
 import { Card } from '../../ui/card/card';
+import { CardBack } from '../../ui/card-back/card-back';
 import { Box, Point, arcPath } from './geometry';
 
 /**
@@ -43,8 +44,14 @@ export type SweepSprite = {
 /** An impact around a target (`box`, screen px): a trap's chain ring, or a heal's sparkles. */
 export type ImpactSprite = { key: string; kind: 'ring' | 'sparkles'; box: Box };
 
+/**
+ * A card back drawn by the opponent: it flies from `from` (an offset from the centre of `box`, its
+ * deck pile) into `box`, its slot in the opponent's hand (screen px), in `ms`.
+ */
+export type DrawSprite = { key: string; kind: 'draw'; box: Box; from: Point; ms: number };
+
 /** One transient element the FX overlay draws, in screen px. `key` tells two sprites apart. */
-export type FxSprite = RevealSprite | ProjectileSprite | SweepSprite | ImpactSprite;
+export type FxSprite = RevealSprite | ProjectileSprite | SweepSprite | ImpactSprite | DrawSprite;
 
 /** How many sparkles rise from a healed target. */
 const SPARKLES = [0, 1, 2, 3, 4, 5];
@@ -53,10 +60,11 @@ const SPARKLES = [0, 1, 2, 3, 4, 5];
  * The table's FX overlay: what `FxPlayer.overlay` holds, drawn above the aim arrow and below the
  * floating numbers. Fixed to the viewport, click-through and hidden from assistive tech: the
  * battle log is the accessible record of the moves. Under reduced motion nothing travels: the
- * reveal shows at the centre, projectiles and the sweep's band are not drawn, impacts show in place.
+ * reveal shows at the centre, projectiles, drawn cards and the sweep's band are not drawn, impacts
+ * show in place.
  */
 @Component({
-  imports: [Card],
+  imports: [Card, CardBack],
   selector: 'app-fx-layer',
   styleUrl: './fx-layer.css',
   templateUrl: './fx-layer.html',
@@ -70,6 +78,7 @@ export class FxLayer {
   protected readonly projectiles = computed(() => this.sprites().filter(isProjectile));
   protected readonly sweeps = computed(() => this.sprites().filter(isSweep));
   protected readonly impacts = computed(() => this.sprites().filter(isImpact));
+  protected readonly draws = computed(() => this.sprites().filter(isDraw));
 
   protected arc(sprite: ProjectileSprite): string {
     return arcPath(sprite.from, sprite.to);
@@ -95,4 +104,8 @@ function isSweep(sprite: FxSprite): sprite is SweepSprite {
 
 function isImpact(sprite: FxSprite): sprite is ImpactSprite {
   return sprite.kind === 'ring' || sprite.kind === 'sparkles';
+}
+
+function isDraw(sprite: FxSprite): sprite is DrawSprite {
+  return sprite.kind === 'draw';
 }

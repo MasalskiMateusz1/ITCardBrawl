@@ -60,6 +60,21 @@
   </div>
 }
 
+@for (s of draws(); track s.key) {
+  <div
+    class="sprite draw travel"
+    [style.left.px]="s.box.left"
+    [style.top.px]="s.box.top"
+    [style.width.px]="s.box.width"
+    [style.height.px]="s.box.height"
+    [style.--from-x.px]="s.from.x"
+    [style.--from-y.px]="s.from.y"
+    [style.--ms.ms]="s.ms"
+  >
+    <app-card-back />
+  </div>
+}
+
 @for (s of reveals(); track s.key) {
   <div
     class="sprite reveal"

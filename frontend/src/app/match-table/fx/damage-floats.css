@@ -28,6 +28,10 @@
   color: var(--color-heal);
 }
 
+.budget {
+  color: var(--color-budget);
+}
+
 @keyframes rise {
   from {
     opacity: 0;

@@ -40,8 +40,13 @@
   @if (detailed()) {
     <div class="hp-bar" aria-hidden="true"><span [style.width.%]="hpPercent()"></span></div>
     <div class="pips" aria-hidden="true">
-      @for (filled of pips(); track $index) {
-        <span class="pip" [class.filled]="filled"></span>
+      @for (pip of pips(); track $index) {
+        <span
+          class="pip"
+          [class.filled]="pip.filled"
+          [class.fresh]="pip.fresh"
+          [style.--order]="pip.order"
+        ></span>
       }
     </div>
   }

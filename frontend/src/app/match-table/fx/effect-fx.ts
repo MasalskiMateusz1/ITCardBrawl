@@ -12,6 +12,9 @@ export type EffectTone = 'damage' | 'heal' | 'trap';
 /** A zone an area effect sweeps over: a side's board, or its hero panel (`hero`). */
 export type SweepZone = { side: Side; hero: boolean };
 
+/** How long a drawn card flies from the deck into the hand (ms): the player's draw (hand-slot/). */
+const DRAW_TRAVEL_MS = 600;
+
 /** How long a reveal flies from its origin to the board centre, at most (ms); then it holds. */
 const REVEAL_TRAVEL_MS = 350;
 /** Share of the slot the reveal's flight may take when the slot is short. */
@@ -81,6 +84,11 @@ export function effectTone(action: Action): EffectTone {
 export function travelMs(look: EffectLook, durationMs: number): number {
   const { ms, share } = TRAVEL[look];
   return Math.round(Math.min(ms, durationMs * share));
+}
+
+/** How long the opponent's draw of a slot of `durationMs` flies into its hand (ms). */
+export function drawTravelMs(durationMs: number): number {
+  return Math.min(DRAW_TRAVEL_MS, durationMs);
 }
 
 /** How long a reveal of a slot of `durationMs` flies to the board centre (ms). */

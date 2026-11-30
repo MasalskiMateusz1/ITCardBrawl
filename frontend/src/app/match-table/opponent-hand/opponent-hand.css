@@ -1,0 +1,40 @@
+/*
+ * The opponent's face-down hand along the top edge of the board (the first row of the table's
+ * main column; board-skeleton/ keeps the same height). The backs shrink with the cards
+ * (--card-zoom) and overlap just enough to fit the row: the player's hand formula (--n backs of
+ * --back-w in 100cqw). Only tokens.
+ */
+:host {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  --back-h: calc(52px * var(--card-zoom));
+  --back-w: calc(var(--back-h) * 5 / 7);
+}
+
+.backs {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hand-back {
+  flex: none;
+}
+
+.hand-back + .hand-back {
+  margin-inline-start: min(
+    var(--space-1),
+    calc((100cqw - var(--n) * var(--back-w)) / max(var(--n) - 1, 1))
+  );
+}
+
+app-card-back {
+  width: var(--back-w);
+  height: var(--back-h);
+  border-width: 1px;
+  border-radius: var(--radius-art);
+}

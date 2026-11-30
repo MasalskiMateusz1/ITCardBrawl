@@ -5,8 +5,9 @@ import { LanguageService } from '../../i18n/language.service';
 const SLOTS = [0, 1, 2, 3, 4];
 
 /**
- * The board while the match is loading: both zones as empty dashed slots around a turn bar that
- * announces the load (`role="status"`). Decorative apart from the status.
+ * The board while the match is loading: the opponent's hand row, then both zones as empty dashed
+ * slots around a turn bar that announces the load (`role="status"`). Decorative apart from the
+ * status.
  */
 @Component({
   selector: 'app-board-skeleton',

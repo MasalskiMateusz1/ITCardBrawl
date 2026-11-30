@@ -7,9 +7,10 @@ export type FxPoint = Point;
 /**
  * What an element does in an animation: an attacker lunges and back (`lunge`), a target shakes and
  * flashes (`hit`), a healed target glows green (`heal`), a character breaks out of an expired trap
- * (`break-free`).
+ * (`break-free`), a status panel glows for a budget gain (`budget`; the panel lights its budget
+ * figure itself, status-panel/).
  */
-export type FxRole = 'lunge' | 'hit' | 'heal' | 'break-free';
+export type FxRole = 'lunge' | 'hit' | 'heal' | 'break-free' | 'budget';
 
 /**
  * One element's part in an animation: a lunge travels along `vector` (board px). `delay` (ms) holds
@@ -39,6 +40,7 @@ const LUNGE_SCALE = 1.08;
 const HIT_MS = 320;
 const HEAL_MS = 600;
 const BREAK_FREE_MS = 450;
+const BUDGET_MS = 500;
 const LEAVE_MS = 320;
 
 /** The player asked for less motion (no matchMedia, e.g. jsdom: no). */
@@ -82,6 +84,8 @@ function play(host: HTMLElement, cue: FxCue): Animation {
       return heal(host, cue.delay ?? 0);
     case 'break-free':
       return breakFree(host, cue.delay ?? 0);
+    case 'budget':
+      return budget(host, cue.delay ?? 0);
   }
 }
 
@@ -143,6 +147,15 @@ function breakFree(host: HTMLElement, delay: number): Animation {
     ],
     { duration: BREAK_FREE_MS, delay, easing: 'ease-out' },
   );
+}
+
+function budget(host: HTMLElement, delay: number): Animation {
+  const glow = 'drop-shadow(0 0 14px var(--color-budget)) brightness(1.15)';
+  return host.animate([{ filter: 'none' }, { offset: 0.3, filter: glow }, { filter: 'none' }], {
+    duration: BUDGET_MS,
+    delay,
+    easing: 'ease-out',
+  });
 }
 
 /**

@@ -109,7 +109,8 @@ describe('FxPlayer', () => {
     const apply = vi.fn();
     fx.play(
       [
-        { type: 'DRAW', side: 'OPPONENT', instanceId: null, durationMs: 600 },
+        // No impact: the budget did not rise since the state before (none here).
+        { type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, durationMs: 600 },
         attack('PLAYER', 1, 2, 3),
       ],
       {
@@ -218,7 +219,7 @@ describe('FxPlayer', () => {
       durationMs: 1150,
     };
     const done = vi.fn();
-    fx.play([{ type: 'DRAW', side: 'OPPONENT', instanceId: null, durationMs: 600 }, play], {
+    fx.play([{ type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, durationMs: 600 }, play], {
       before: null,
       apply,
       done,

@@ -1046,14 +1046,23 @@ describe('MatchTable', () => {
     expect(right.querySelector('.aside-top a.exit')).not.toBeNull();
   });
 
-  it("renders the opponent's hand as one card back per card in hand", async () => {
+  it("renders the opponent's hand along the top edge, one card back per card in hand", async () => {
     const match = matchView();
     const fixture = await renderFixture(match);
     const element = fixture.nativeElement as HTMLElement;
-    const backs = () =>
-      element.querySelectorAll('.aside.left .opponent-hand .hand-back app-card-back');
+    const backs = () => element.querySelectorAll('.opponent-hand .hand-back app-card-back');
     expect(backs().length).toBe(6);
-    expect(element.querySelector('.aside.right .opponent-hand')).toBeNull();
+    // The first row of the board, above the opponent's zone; no backs left in the side columns.
+    const row = element.querySelector('.main > .opponent-hand')!;
+    expect(row).not.toBeNull();
+    expect(element.querySelector('.main')?.firstElementChild).toBe(row);
+    expect(
+      row.compareDocumentPosition(element.querySelector('.zone.opponent')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(row.getAttribute('aria-hidden')).toBe('true');
+    expect(element.querySelector('.aside.left .hand-back')).toBeNull();
+    expect(element.querySelector('.aside.right .hand-back')).toBeNull();
 
     playButtons(element)[0].click();
     await fixture.whenStable();
@@ -2473,6 +2482,213 @@ describe('MatchTable', () => {
       advance(fixture, 500);
       expect(lead.getAttribute('data-fx')).toBeNull();
       expect(chains(lead)).toBeNull();
+    });
+  });
+
+  describe('opponent draws and budget gains', () => {
+    const DRAW_MS = 600;
+    const BUDGET_MS = 500;
+    const EXPIRED_MS = 500;
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    /** The opponent's card backs at the top edge, and which of them show. */
+    function backs(element: HTMLElement): HTMLElement[] {
+      return Array.from(element.querySelectorAll<HTMLElement>('.opponent-hand .hand-back'));
+    }
+
+    function shownBacks(element: HTMLElement): number {
+      return backs(element).filter((back) => back.style.visibility !== 'hidden').length;
+    }
+
+    function flyIn(element: HTMLElement): Element | null {
+      return element.querySelector('app-fx-layer .draw app-card-back');
+    }
+
+    function budgetFloats(element: HTMLElement): string[] {
+      return Array.from(element.querySelectorAll('app-damage-floats .budget')).map(text);
+    }
+
+    function panel(element: HTMLElement, zone: 'player' | 'opponent'): Element {
+      return element.querySelector(`app-status-panel.status.${zone}`)!;
+    }
+
+    const opponentDraw: Action = {
+      type: 'DRAW',
+      side: 'OPPONENT',
+      instanceId: null,
+      durationMs: DRAW_MS,
+    };
+
+    function budgetAction(side: Side, current: number, max: number): Action {
+      return { type: 'BUDGET', side, current, max, durationMs: BUDGET_MS };
+    }
+
+    it("flies the opponent's draw from its deck into its hand, and shows the new back as it lands", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            opponent: { ...first.opponent, handCount: 7 },
+            actions: [opponentDraw],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+
+      expect(flyIn(element)).not.toBeNull();
+      expect(backs(element).length).toBe(6);
+
+      advance(fixture, DRAW_MS - 1);
+      expect(flyIn(element)).not.toBeNull();
+      expect(backs(element).length).toBe(6);
+      advance(fixture, 1);
+      expect(flyIn(element)).toBeNull();
+      expect(backs(element).length).toBe(7);
+      expect(shownBacks(element)).toBe(7);
+    });
+
+    it('keeps a drawn back hidden until its draw lands when the state is shown earlier', async () => {
+      const match = boardView();
+      const fixture = await renderFixture({
+        ...match,
+        opponent: {
+          ...match.opponent,
+          board: [match.opponent.board[0], { ...match.opponent.board[1], trapped: true }],
+        },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            opponent: { ...first.opponent, handCount: 7 },
+            actions: [
+              {
+                type: 'EXPIRED',
+                side: 'PLAYER',
+                instanceId: 3,
+                targetId: 21,
+                trap: true,
+                durationMs: EXPIRED_MS,
+              },
+              opponentDraw,
+            ],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+      expect(backs(element).length).toBe(6);
+
+      // The break-free shows the step's state; the drawn card is still on its way.
+      advance(fixture, EXPIRED_MS);
+      expect(backs(element).length).toBe(7);
+      expect(shownBacks(element)).toBe(6);
+      expect(flyIn(element)).not.toBeNull();
+
+      advance(fixture, DRAW_MS);
+      expect(flyIn(element)).toBeNull();
+      expect(shownBacks(element)).toBe(7);
+    });
+
+    it("glows the opponent's budget and floats its gain in a replay step", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            opponent: { ...first.opponent, budget: { current: 4, max: 4 } },
+            actions: [budgetAction('OPPONENT', 4, 4)],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+
+      expect(panel(element, 'opponent').getAttribute('data-fx')).toBe('budget');
+      expect(panel(element, 'player').getAttribute('data-fx')).toBeNull();
+      expect(budgetFloats(element)).toEqual(['+4']);
+      expect(text(panel(element, 'opponent').querySelector('.budget dd'))).toBe('4/4');
+
+      advance(fixture, BUDGET_MS);
+      expect(panel(element, 'opponent').getAttribute('data-fx')).toBeNull();
+    });
+
+    it("glows the player's budget, floats its gain and fills the new pips after a play", async () => {
+      const match = boardView();
+      const fixture = await renderFixture({
+        ...match,
+        player: { ...match.player, budget: { current: 1, max: 3 } },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      expect(element.querySelectorAll('.status.player .pip.fresh').length).toBe(0);
+      playButtons(element)[0].click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...match,
+        player: { ...match.player, budget: { current: 3, max: 3 } },
+        actions: [budgetAction('PLAYER', 3, 3)],
+        fxMs: BUDGET_MS,
+      });
+      fixture.detectChanges();
+
+      expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
+      expect(budgetFloats(element)).toEqual(['+2']);
+      expect(element.querySelectorAll('.status.player .pip.filled').length).toBe(3);
+      expect(element.querySelectorAll('.status.player .pip.fresh').length).toBe(2);
+
+      advance(fixture, BUDGET_MS);
+      expect(panel(element, 'player').getAttribute('data-fx')).toBeNull();
+    });
+
+    it("cues the player's turn-start budget growth of the last step over the final view", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, second, last] = response.replay;
+      const grown = { ...response.player, budget: { current: 4, max: 4 } };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        player: grown,
+        replay: [
+          first,
+          second,
+          { ...last, player: grown, actions: [budgetAction('PLAYER', 4, 4)] },
+        ],
+      });
+      fixture.detectChanges();
+      expect(budgetFloats(element)).toEqual([]);
+
+      advance(fixture, PLAYBACK_MS);
+      expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
+      // From the 3 left at the end of the player's previous turn.
+      expect(budgetFloats(element)).toEqual(['+1']);
+      expect(text(panel(element, 'player').querySelector('.budget dd'))).toBe('4/4');
     });
   });
 

@@ -3,6 +3,8 @@ import {
   AbilityAction,
   Action,
   AttackAction,
+  BudgetAction,
+  DrawAction,
   EffectAction,
   ExpiredAction,
   Hit,
@@ -11,8 +13,15 @@ import {
   Side,
 } from '../../game/match';
 import { ATTACK_IMPACT_MS, DamageFloat, FLOAT_MS, FxCue } from './attack-fx';
-import { effectLook, effectTone, revealTravelMs, sweepZones, travelMs } from './effect-fx';
-import { FxSprite, ImpactSprite, ProjectileSprite } from './fx-layer';
+import {
+  drawTravelMs,
+  effectLook,
+  effectTone,
+  revealTravelMs,
+  sweepZones,
+  travelMs,
+} from './effect-fx';
+import { DrawSprite, FxSprite, ImpactSprite, ProjectileSprite } from './fx-layer';
 import { Box, Point, centre } from './geometry';
 
 /** Screen rects captured before a request, by cue key (`fxKey`); they win over live lookups. */
@@ -42,9 +51,20 @@ export function fxHandKey(instanceId: number): string {
 /** How far a trap's chain ring reaches past its target on each side (screen px). */
 const RING_MARGIN = 12;
 
-/** An action placed in the sequence: when its slot starts and when its impact lands (ms). */
-/** `hold`: how long the action's sprites stay; longer than its slot for a reveal its effects follow. */
-type Slot = { action: Action; start: number; impact: number | null; hold: number };
+/**
+ * An action placed in the sequence: when its slot starts and when its impact lands (ms). `hold`:
+ * how long the action's sprites stay; longer than its slot for a reveal its effects follow.
+ * `gain`: how much a BUDGET action raised its side's budget since the state before it (else 0).
+ * `back`: the slot of the opponent's hand an opponent DRAW lands in (its index, else 0).
+ */
+type Slot = {
+  action: Action;
+  start: number;
+  impact: number | null;
+  hold: number;
+  gain: number;
+  back: number;
+};
 
 /**
  * The table's one owner of animations. Given the actions of a move (as sent by the backend), it
@@ -73,6 +93,11 @@ export class FxPlayer {
   readonly impactMs = signal(0);
   /** A sequence is running: from `play()` until its `done` (or `cancel()`). */
   readonly playing = signal(false);
+  /**
+   * How many of the last card backs of the opponent's hand are still flying in: drawn in the state
+   * already shown, but their draw has not landed yet. 0 outside a sequence.
+   */
+  readonly landingBacks = signal(0);
 
   private root: HTMLElement | null = null;
   private scale: () => number = () => 1;
@@ -121,9 +146,9 @@ export class FxPlayer {
     return { x: (view?.innerWidth ?? 0) / 2, y: (view?.innerHeight ?? 0) / 2 };
   }
 
-  /** Where a side's hand is: the player's hand row, the opponent's card backs in its aside. */
+  /** Where a side's hand is: the player's hand row, the opponent's card backs at the top edge. */
   private handRect(side: Side): DOMRect | null {
-    const selector = side === 'PLAYER' ? '.hand-zone' : 'app-side-cards.opponent-cards';
+    const selector = side === 'PLAYER' ? '.hand-zone' : '.opponent-hand';
     return this.root?.querySelector(selector)?.getBoundingClientRect() ?? null;
   }
 
@@ -153,13 +178,18 @@ export class FxPlayer {
    */
   play(actions: Action[], options: FxPlayOptions): void {
     this.stop();
-    const slots = schedule(actions);
+    const slots = schedule(actions, options.before);
     const total = slots.reduce((sum, slot) => sum + slot.action.durationMs, 0);
     const impactSlot = slots.find((slot) => slot.impact !== null) ?? null;
     const applyAt = impactSlot?.impact ?? 0;
+    // The opponent's draws that land after the state is shown: their backs wait for them.
+    const landing = slots.filter(
+      (slot) => isOpponentDraw(slot.action) && slot.impact !== null && slot.impact > applyAt,
+    );
     this.playing.set(true);
     const apply = () => {
       this.impactMs.set(leaveDelay(slots, applyAt));
+      this.landingBacks.set(landing.length);
       options.apply();
     };
     if (impactSlot === null) {
@@ -171,6 +201,9 @@ export class FxPlayer {
     if (impactSlot !== null) {
       // Before the end timer: an impact at the very end (a reveal's hand-off) still applies.
       this.at(applyAt, apply);
+    }
+    for (const slot of landing) {
+      this.at(slot.impact!, () => this.landingBacks.update((count) => Math.max(0, count - 1)));
     }
     this.at(total, () => {
       this.stop();
@@ -197,6 +230,7 @@ export class FxPlayer {
     this.cues.set(new Map());
     this.overlay.set([]);
     this.impactMs.set(0);
+    this.landingBacks.set(0);
     this.playing.set(false);
   }
 
@@ -230,6 +264,12 @@ export class FxPlayer {
         break;
       case 'EXPIRED':
         this.breakFree(action, options.before);
+        break;
+      case 'DRAW':
+        this.draw(action, slot.back, impact);
+        break;
+      case 'BUDGET':
+        this.budget(action, slot.gain);
         break;
       default:
         // No visuals of their own yet; they keep their slot.
@@ -393,6 +433,83 @@ export class FxPlayer {
     );
   }
 
+  /**
+   * The opponent's draw: a card back flies from its deck pile into slot `back` of its hand and
+   * lands at `impact` (ms into its slot), when its back shows in the hand. The player's own draw has
+   * no slot: the hand animates its new cards itself.
+   */
+  private draw(action: DrawAction, back: number, impact: number): void {
+    if (action.side !== 'OPPONENT' || impact <= 0) {
+      return;
+    }
+    const deck = this.root?.querySelector('app-side-cards.opponent-cards .deck-pile');
+    const box = this.backBox(back);
+    if (!deck || box === null) {
+      return;
+    }
+    const from = centre(deck.getBoundingClientRect());
+    const at = centre(box);
+    const sprite: DrawSprite = {
+      key: `${++this.cueKey}:draw`,
+      kind: 'draw',
+      box,
+      from: { x: from.x - at.x, y: from.y - at.y },
+      ms: impact,
+    };
+    this.addSprites([sprite], impact);
+  }
+
+  /**
+   * Where slot `index` of the opponent's hand is on screen: its back when it is already there
+   * (hidden while it flies in), else past the last back, where the centred row will put it.
+   */
+  private backBox(index: number): Box | null {
+    const backs = Array.from(this.root?.querySelectorAll('.opponent-hand .hand-back') ?? []);
+    const rects = backs.map((back) => back.getBoundingClientRect());
+    if (index < rects.length) {
+      return rects[index];
+    }
+    const last = rects.at(-1);
+    if (last === undefined) {
+      const row = this.handRect('OPPONENT');
+      if (row === null) {
+        return null;
+      }
+      const width = (row.height * 5) / 7;
+      return { left: row.left + (row.width - width) / 2, top: row.top, width, height: row.height };
+    }
+    const before = rects.at(-2);
+    const step = before === undefined ? last.width : last.left - before.left;
+    // Each new back adds a step; the centred row moves half a step left for it.
+    const shift = ((index - rects.length + 1) * step) / 2;
+    return { left: last.left + shift, top: last.top, width: last.width, height: last.height };
+  }
+
+  /**
+   * A budget gain: the side's budget glows (`budget` cue on its status panel) and its `+gain`
+   * rises above the budget figure. Nothing shows when the budget did not go up.
+   */
+  private budget(action: BudgetAction, gain: number): void {
+    if (gain <= 0) {
+      return;
+    }
+    const zone = action.side === 'PLAYER' ? 'player' : 'opponent';
+    const panel = this.root?.querySelector(`app-status-panel.status.${zone}`);
+    const figure = panel?.querySelector('.budget') ?? panel;
+    if (!figure) {
+      return;
+    }
+    const rect = figure.getBoundingClientRect();
+    const key = ++this.cueKey;
+    this.setCues(
+      new Map([[fxKey(action.side, null), { key, role: 'budget', vector: { x: 0, y: 0 } }]]),
+      action.durationMs,
+    );
+    this.addFloats([
+      { key: `${key}:budget`, x: centre(rect).x, y: rect.top, amount: gain, variant: 'budget' },
+    ]);
+  }
+
   /** The board a character is on: in the view shown, else on the screen; `null` if on neither. */
   private sideOf(instanceId: number, before: MatchView | null): Side | null {
     if (before?.player.board.some((c) => c.instanceId === instanceId)) {
@@ -495,22 +612,48 @@ export class FxPlayer {
   }
 }
 
-/** Places the actions back-to-back and finds their impacts. */
-function schedule(actions: Action[]): Slot[] {
+/**
+ * Places the actions back-to-back and finds their impacts. Follows the budgets and the opponent's
+ * hand size from the state before them (`before`), for each budget gain and the slot each opponent
+ * draw lands in.
+ */
+function schedule(actions: Action[], before: MatchView | null): Slot[] {
   let start = 0;
+  const budgets: Record<Side, number | null> = {
+    PLAYER: before?.player.budget.current ?? null,
+    OPPONENT: before?.opponent.budget.current ?? null,
+  };
+  let backs = before?.opponent.handCount ?? 0;
   return actions.map((action, index) => {
     const offset = impactOffset(actions, index);
     const impact = offset === null ? null : start + offset;
-    const slot = { action, start, impact, hold: holdMs(actions, index) };
+    let gain = 0;
+    let back = 0;
+    if (action.type === 'BUDGET') {
+      const previous = budgets[action.side];
+      gain = previous === null ? 0 : action.current - previous;
+      budgets[action.side] = action.current;
+    } else if (action.side === 'OPPONENT' && action.type === 'PLAY') {
+      backs = Math.max(0, backs - 1);
+    } else if (isOpponentDraw(action)) {
+      back = backs;
+      backs += 1;
+    }
+    const slot = { action, start, impact, hold: holdMs(actions, index), gain, back };
     start += action.durationMs;
     return slot;
   });
 }
 
+function isOpponentDraw(action: Action): boolean {
+  return action.type === 'DRAW' && action.side === 'OPPONENT';
+}
+
 /**
  * When the impact of `actions[index]` lands within its slot (ms), or `null` for actions without
  * one: an attack's hit, an effect's or ability's landing, a reveal's hand-off at its end (unless
- * an effect of the card lands later, so the state waits for it) and an expired trap's break-free.
+ * an effect of the card lands later, so the state waits for it), an expired trap's break-free and
+ * the landing of the opponent's draw in its hand. A budget gain plays over the state around it.
  */
 function impactOffset(actions: Action[], index: number): number | null {
   const action = actions[index];
@@ -526,6 +669,10 @@ function impactOffset(actions: Action[], index: number): number | null {
       return cardLandsLater(actions, index) ? null : action.durationMs;
     case 'EXPIRED':
       return action.trap && action.targetId !== null ? action.durationMs : null;
+    case 'DRAW':
+      return action.side === 'OPPONENT' && action.durationMs > 0
+        ? drawTravelMs(action.durationMs)
+        : null;
     default:
       return null;
   }
