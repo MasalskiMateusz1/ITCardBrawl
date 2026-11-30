@@ -4,7 +4,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  InjectionToken,
   Injector,
   afterNextRender,
   afterRenderEffect,
@@ -20,6 +19,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
 import {
+  Action,
   BoardCharacter,
   CardType,
   HandCard,
@@ -37,21 +37,17 @@ import { AimArrow } from './aim-arrow/aim-arrow';
 import { BoardOverlay } from './board-overlay/board-overlay';
 import { BoardSkeleton } from './board-skeleton/board-skeleton';
 import { BoardSlot } from './board-slot/board-slot';
-import {
-  ATTACK_FX_MS,
-  DamageFloat,
-  DamageFloats,
-  FxCue,
-  FxDirective,
-  IMPACT_MS,
-  leaveBoard,
-} from './attack-fx/attack-fx';
+import { DamageFloats, FxCue, FxDirective, leaveBoard } from './fx/attack-fx';
+import { FxLayer } from './fx/fx-layer';
+import { FxPlayer, FxRects, fxHandKey, fxKey } from './fx/fx-player';
+import { centre } from './fx/geometry';
 import { DragGhost } from './drag-ghost/drag-ghost';
 import { DropZone } from './drop-zone/drop-zone';
 import { GraveyardList } from './graveyard-list/graveyard-list';
 import { HandSlot } from './hand-slot/hand-slot';
 import { HoverAnchor, HoverCard, HoverPlacement } from './hover-card/hover-card';
 import { LiftedCard } from './lifted-card/lifted-card';
+import { OpponentHand } from './opponent-hand/opponent-hand';
 import { SideCards } from './side-cards/side-cards';
 import { StatusPanel } from './status-panel/status-panel';
 import { TurnTimer } from './turn-timer/turn-timer';
@@ -62,12 +58,6 @@ type MatchTableError = 'loadMatch' | 'moveRejected' | 'moveFailed';
 /** The overlay opened over the main column; the game over shows on its own (see the template). */
 type BoardOverlayKind =
   'graveyard-player' | 'graveyard-opponent' | 'events-player' | 'events-opponent';
-
-/** Delay between computer moves played back on the table; specs provide their own. */
-export const REPLAY_STEP_MS = new InjectionToken<number>('REPLAY_STEP_MS', {
-  providedIn: 'root',
-  factory: () => 700,
-});
 
 /** The countdown is highlighted from this many seconds left. */
 const URGENT_SECONDS = 10;
@@ -168,16 +158,10 @@ type DropTarget = { instanceId: number | null; side: Side; element: Element };
 /** A point on screen (px). */
 type Point = { x: number; y: number };
 
-/** The board before an attack was sent and where its attacker and target were on screen. */
-type AttackSnapshot = {
-  before: MatchView;
-  attackerId: number;
-  targetId: number | null;
-  attackerRect: DOMRect | null;
-  targetRect: DOMRect | null;
-};
-
-/** The aim arrow: from the attacker's card to the pointer, or to the legal target it is over. */
+/**
+ * The aim arrow: from the attacker's card (or the dragged event card parked at the board centre) to
+ * the pointer, or to the legal target it is over.
+ */
 type Aim = { from: Point; to: Point; locked: boolean };
 
 @Component({
@@ -192,12 +176,14 @@ type Aim = { from: Point; to: Point; locked: boolean };
     BoardSlot,
     DamageFloats,
     FxDirective,
+    FxLayer,
     DragGhost,
     DropZone,
     GraveyardList,
     HandSlot,
     HoverCard,
     LiftedCard,
+    OpponentHand,
     SideCards,
     StatusPanel,
     TurnTimer,
@@ -207,6 +193,8 @@ type Aim = { from: Point; to: Point; locked: boolean };
   selector: 'app-match-table',
   styleUrl: './match-table.css',
   templateUrl: './match-table.html',
+  // One FX engine per table: its cues, floats and timers live and die with the table.
+  providers: [FxPlayer],
   // The hover card is fixed to the viewport: it would drift from its card on scroll or resize.
   host: {
     '(scroll)': 'hidePreview()',
@@ -219,7 +207,8 @@ export class MatchTable {
   private readonly gameService = inject(GameService);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
-  private readonly replayStepMs = inject(REPLAY_STEP_MS);
+  /** Plays the actions of moves: attacks, and the FX of each replay step. */
+  protected readonly fx = inject(FxPlayer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -288,6 +277,8 @@ export class MatchTable {
    * null when no countdown runs.
    */
   protected readonly secondsLeft = signal<number | null>(null);
+  /** The countdown bar's full length: the turn limit plus the card-play bonus granted so far. */
+  protected readonly countdownLimit = signal(0);
   protected readonly urgent = computed(() => {
     const seconds = this.secondsLeft();
     return seconds !== null && seconds <= URGENT_SECONDS;
@@ -321,9 +312,22 @@ export class MatchTable {
         : undefined;
     return item !== undefined && isAttackerAction(item.action) ? item.item.instanceId : null;
   });
+  /**
+   * The dragged hand card that needs a target: it does not follow the pointer but parks at the
+   * board centre (as the lifted card) and aims the arrow from there.
+   */
+  protected readonly draggedEvent = computed(() => {
+    const dragged = this.dragged();
+    return dragged?.item.requiresTarget ? dragged : null;
+  });
+  /** The dragged hand card that follows the pointer as a ghost: one that needs no target. */
+  protected readonly ghost = computed(() => {
+    const dragged = this.dragged();
+    return dragged?.item.requiresTarget === false ? dragged : null;
+  });
   /** Where a dragged card that needs no target can be dropped: the player's zone. */
   protected readonly dropZone = computed(() =>
-    this.dragged()?.item.requiresTarget === false ? this.dropZoneRect() : null,
+    this.ghost() !== null ? this.dropZoneRect() : null,
   );
   /**
    * The attacker whose targets are offered: the dragged one, else the selected one. Dragging
@@ -421,19 +425,29 @@ export class MatchTable {
     return event === undefined ? null : handProps(event, this.texts());
   });
   /**
-   * The selected card lifted into the board centre while aiming; hidden while busy and while the
-   * aim arrow (pointer aiming) already shows the attack, so the two never cross.
+   * The card lifted into the board centre while aiming: a dragged targeted event (the aim arrow
+   * starts at it), else the selected card; hidden while busy and while the aim arrow of an attacker
+   * already shows the attack, so the two never cross.
    */
-  protected readonly liftedProps = computed(() =>
-    this.busy() || this.shownAim() !== null ? null : this.selectionProps(),
-  );
+  protected readonly liftedProps = computed(() => {
+    if (this.busy()) {
+      return null;
+    }
+    const dragged = this.draggedEvent();
+    if (dragged !== null) {
+      return dragged.props;
+    }
+    return this.shownAim() !== null ? null : this.selectionProps();
+  });
 
   /** Where the lifted card starts its flight, relative to the board centre (screen px). */
   protected readonly liftFrom = signal({ x: 0, y: 0 });
 
-  /** Changes with the selection, so switching cards replays the fly-in. */
+  /** Changes with the selection (or the dragged event), so switching cards replays the fly-in. */
   protected readonly liftKey = computed(
-    () => `${this.selectedAttacker() ?? ''}:${this.selectedEvent() ?? ''}`,
+    () =>
+      `${this.draggedEvent()?.item.instanceId ?? ''}|` +
+      `${this.selectedAttacker() ?? ''}:${this.selectedEvent() ?? ''}`,
   );
   /**
    * The enlarged card for the hovered/focused card: its props, where it opens (below the
@@ -472,6 +486,8 @@ export class MatchTable {
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The match and turn the countdown runs for; a response for the same turn keeps it running. */
   private countdownTurn: string | null = null;
+  /** The card-play bonus of the countdown turn already added to the countdown (s). */
+  private countdownBonus = 0;
   /** The countdown hit zero while a request was in flight; the turn is ended once it settles. */
   private endTurnWhenIdle = false;
   /** The card pressed with the pointer; document listeners run only while it is set. */
@@ -488,15 +504,9 @@ export class MatchTable {
   private readonly logBox = viewChild<ElementRef<HTMLElement>>('logBox');
   private logPinned = true;
   private logLastTop = 0;
-  /** The attack being animated: a cue per element and the damage numbers; `null` when none. */
-  private readonly attackFx = signal<{ cues: Map<string, FxCue>; floats: DamageFloat[] } | null>(
-    null,
-  );
-  protected readonly damageFloats = computed(() => this.attackFx()?.floats ?? []);
-  private fxKey = 0;
-  private fxTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.fx.attach(this.host.nativeElement, () => this.uiScale());
     // The first run is the entry (the start response handed over by new-match, or GET /current);
     // each later run follows a language change.
     let entry = true;
@@ -542,7 +552,7 @@ export class MatchTable {
     inject(DestroyRef).onDestroy(() => {
       this.endPress();
       this.trackAim(false);
-      this.clearAttackFx();
+      this.fx.cancel();
       this.stopReplay();
       this.stopCountdown();
       this.loadRequest?.unsubscribe();
@@ -577,11 +587,14 @@ export class MatchTable {
     this.playOn(eventId, instanceId, side);
   }
 
-  /** Plays the event on a character (`instanceId`) or on the player of `side`. */
-  private playOn(eventId: number, instanceId: number | null, side: Side): void {
+  /**
+   * Plays the event on a character (`instanceId`) or on the player of `side`. `fromCentre`: the
+   * card is already at the board centre (dragged there), so its reveal starts there.
+   */
+  private playOn(eventId: number, instanceId: number | null, side: Side, fromCentre = false): void {
     const target: Target =
       instanceId === null ? { kind: 'PLAYER', side } : { kind: 'CHARACTER', instanceId };
-    this.sendPlay(eventId, target);
+    this.sendPlay(eventId, target, fromCentre);
   }
 
   protected cancelTarget(): void {
@@ -622,96 +635,37 @@ export class MatchTable {
 
   /**
    * `targetId === null` attacks the opponent player; the attacker is the selected one. The
-   * response plays the attack animation, measured on the board as it is now.
+   * response's `ATTACK` action plays the animation, measured on the board as it is now (the
+   * attacker may not survive the attack).
    */
   protected attack(targetId: number | null, attackerId = this.selectedAttacker()): void {
     const match = this.match();
     if (match === null || attackerId === null) {
       return;
     }
-    const attacker = this.fxElement('PLAYER', attackerId);
-    const target = this.fxElement('OPPONENT', targetId);
-    const snapshot: AttackSnapshot = {
-      before: match,
-      attackerId,
-      targetId,
-      attackerRect: attacker?.getBoundingClientRect() ?? null,
-      targetRect: target?.getBoundingClientRect() ?? null,
-    };
+    const rects = new Map<string, DOMRect>();
+    const attackerRect = this.fx.rect('PLAYER', attackerId);
+    const targetRect = this.fx.rect('OPPONENT', targetId);
+    if (attackerRect !== null) {
+      rects.set(fxKey('PLAYER', attackerId), attackerRect);
+    }
+    if (targetRect !== null) {
+      rects.set(fxKey('OPPONENT', targetId), targetRect);
+    }
     this.move(
       this.gameService.attack(match.matchId, match.turn.number, attackerId, targetId),
-      (after) => this.playAttack(snapshot, after),
+      rects,
     );
   }
 
-  /** A side's board item, or its status panel for `instanceId === null`. */
-  private fxElement(side: Side, instanceId: number | null): Element | null {
-    const zone = side === 'PLAYER' ? 'player' : 'opponent';
-    return this.host.nativeElement.querySelector(
-      instanceId === null
-        ? `app-status-panel.status.${zone}`
-        : `.zone.${zone} .character[data-instance-id="${instanceId}"]`,
-    );
-  }
-
-  /**
-   * The attack animation for a response: the attacker lunges at the target, which shakes; the
-   * damage numbers come from the HP before and after (a killed character lost what it had left).
-   */
-  private playAttack(snapshot: AttackSnapshot, after: MatchView): void {
-    const { before, attackerId, targetId, attackerRect, targetRect } = snapshot;
-    if (attackerRect === null || targetRect === null || after.replay.length > 1) {
-      return;
-    }
-    const remaining = (board: BoardCharacter[], id: number | null) => {
-      const c = board.find((candidate) => candidate.instanceId === id);
-      return c === undefined ? 0 : c.health - c.damage;
-    };
-    const dealt =
-      targetId === null
-        ? before.opponent.hp - after.opponent.hp
-        : remaining(before.opponent.board, targetId) - remaining(after.opponent.board, targetId);
-    const taken =
-      targetId === null
-        ? 0
-        : remaining(before.player.board, attackerId) - remaining(after.player.board, attackerId);
-    const key = ++this.fxKey;
-    const from = centre(attackerRect);
-    const to = centre(targetRect);
-    // Screen px; the lunge runs inside the zoomed board, so in board px.
-    const scale = this.uiScale();
-    const vector = { x: (to.x - from.x) / scale, y: (to.y - from.y) / scale };
-    const cues = new Map<string, FxCue>([
-      [`PLAYER:${attackerId}`, { key, role: 'lunge', vector }],
-      [`OPPONENT:${targetId ?? 'panel'}`, { key, role: 'hit', vector }],
-    ]);
-    const floats: DamageFloat[] = [];
-    if (dealt > 0) {
-      floats.push({ key: `${key}:target`, x: to.x, y: targetRect.top, amount: dealt });
-    }
-    if (taken > 0) {
-      floats.push({ key: `${key}:attacker`, x: from.x, y: attackerRect.top, amount: taken });
-    }
-    this.attackFx.set({ cues, floats });
-    this.fxTimer = setTimeout(() => this.clearAttackFx(), ATTACK_FX_MS);
-  }
-
-  /** The attack cue of a board item or of a status panel (`instanceId === null`). */
+  /** The FX cue of a board item or of a status panel (`instanceId === null`). */
   protected fxCue(side: Side, instanceId: number | null): FxCue | null {
-    return this.attackFx()?.cues.get(`${side}:${instanceId ?? 'panel'}`) ?? null;
+    return this.fx.cue(side, instanceId);
   }
 
-  /** A character leaves the board: it fades out, after the impact if an attack is playing. */
+  /** A character leaves the board: it fades out, once the impact that defeated it has landed. */
   protected leaveCharacter(event: AnimationCallbackEvent): void {
-    leaveBoard(event.target, event.animationComplete, this.attackFx() === null ? 0 : IMPACT_MS);
-  }
-
-  private clearAttackFx(): void {
-    if (this.fxTimer !== null) {
-      clearTimeout(this.fxTimer);
-      this.fxTimer = null;
-    }
-    this.attackFx.set(null);
+    leaveBoard(event.target, event.animationComplete, this.fx.impactMs());
   }
 
   /**
@@ -799,6 +753,9 @@ export class MatchTable {
     if (zone === 'PLAYER') {
       return this.draggedAttacker() === c.item.instanceId ? 'var(--cursor-target)' : 'grab';
     }
+    if (this.draggedEvent()?.item.instanceId === c.item.instanceId) {
+      return 'var(--cursor-target)';
+    }
     return this.dragged()?.item.instanceId === c.item.instanceId ? 'grabbing' : 'grab';
   }
 
@@ -810,7 +767,8 @@ export class MatchTable {
   /**
    * A primary-button (or touch) press on a hand card the player can play, or on an own character
    * that can attack, arms a drag. Below `DRAG_THRESHOLD_PX` of travel it stays a click; past it a
-   * hand card follows the pointer, an attacker aims the arrow, and the release drops it (see
+   * hand card follows the pointer (a targeted event parks at the board centre and aims the arrow),
+   * an attacker aims the arrow, and the release drops it (see
    * `dropCard` / `dropAttack`). Click and keyboard flows are untouched.
    */
   protected onCardPointerDown(
@@ -875,6 +833,11 @@ export class MatchTable {
       this.aimAt(press.instanceId, event.clientX, event.clientY);
       return;
     }
+    const aimed = this.draggedEvent();
+    if (aimed !== null) {
+      this.aimEventAt(aimed.item, event.clientX, event.clientY);
+      return;
+    }
     const dx = event.clientX - press.lastX;
     press.lastX = event.clientX;
     const tilt = Math.max(-DRAG_TILT_MAX, Math.min(DRAG_TILT_MAX, dx * DRAG_TILT_PER_PX));
@@ -928,8 +891,9 @@ export class MatchTable {
   };
 
   /**
-   * The press travelled past the threshold: a hand card leaves its slot and follows the pointer;
-   * an attacker stays in its slot and aims the arrow.
+   * The press travelled past the threshold: a hand card leaves its slot and follows the pointer (a
+   * targeted event flies to the board centre instead, the arrow aims from there); an attacker stays
+   * in its slot and aims the arrow.
    */
   private startDrag(press: DragPress): void {
     press.state = 'dragging';
@@ -939,7 +903,9 @@ export class MatchTable {
     } catch {
       // Not an active pointer (e.g. a synthetic event); the document listeners still follow it.
     }
-    if (press.zone === 'HAND') {
+    if (press.zone === 'HAND' && this.handCard(press.instanceId)?.requiresTarget) {
+      this.recordLiftOrigin(press.source);
+    } else if (press.zone === 'HAND') {
       const zone = this.host.nativeElement.querySelector('section.zone.player');
       const rect = zone?.getBoundingClientRect();
       this.dropZoneRect.set(
@@ -961,27 +927,46 @@ export class MatchTable {
 
   /**
    * Drops a dragged card on the element under the pointer. A targeted event on one of its legal
-   * targets (a character or a status panel) is played on it; any card on the player's zone does what
-   * its click does (play, or target mode for a targeted event); anywhere else nothing happens.
+   * targets (a character or a status panel) is played on it, revealed from the board centre where
+   * it was parked; any card on the player's zone does what its click does (play, or target mode for
+   * a targeted event); anywhere else nothing happens.
    */
   private dropCard(card: HandCard, source: HTMLElement, hit: Element | null): void {
     if (hit === null || !this.host.nativeElement.contains(hit)) {
       return;
     }
     if (card.requiresTarget) {
-      const target = dropTarget(hit);
-      if (
-        target !== null &&
-        card.targets.some((t) => sameTarget(t, target.instanceId, target.side))
-      ) {
-        this.playOn(card.instanceId, target.instanceId, target.side);
+      const target = this.eventTargetAt(card, hit);
+      if (target !== null) {
+        this.playOn(card.instanceId, target.instanceId, target.side, true);
         return;
       }
     }
     if (hit.closest('section.zone.player') !== null) {
-      this.recordLiftOrigin(source);
+      if (card.requiresTarget) {
+        // Already lifted at the centre while dragged: target mode keeps it there.
+        this.liftFrom.set({ x: 0, y: 0 });
+      } else {
+        this.recordLiftOrigin(source);
+      }
       this.play(card);
     }
+  }
+
+  /** The legal target of the event card `card` under the pointer (`hit`), if any. */
+  private eventTargetAt(card: HandCard, hit: Element | null): DropTarget | null {
+    if (hit === null || !this.host.nativeElement.contains(hit)) {
+      return null;
+    }
+    const target = dropTarget(hit);
+    return target !== null &&
+      card.targets.some((t) => sameTarget(t, target.instanceId, target.side))
+      ? target
+      : null;
+  }
+
+  private handCard(instanceId: number): HandCard | undefined {
+    return this.match()?.player.hand.find((c) => c.instanceId === instanceId);
   }
 
   /** Drops a dragged attacker: on a legal attack target it attacks, anywhere else nothing. */
@@ -1030,6 +1015,33 @@ export class MatchTable {
     });
   }
 
+  /**
+   * Points the aim arrow from the board centre, where the dragged event card is parked, to (x, y),
+   * or to the centre of the card's legal target there (the arrow then locks on).
+   */
+  private aimEventAt(card: HandCard, x: number, y: number): void {
+    const bar = this.host.nativeElement.querySelector('.turn-bar');
+    if (bar === null) {
+      this.aim.set(null);
+      return;
+    }
+    const target = this.eventTargetAt(card, this.elementAt(x, y));
+    this.aim.set({
+      from: centre(bar.getBoundingClientRect()),
+      to: target === null ? { x, y } : centre(target.element.getBoundingClientRect()),
+      locked: target !== null,
+    });
+  }
+
+  /** The current drag aims the arrow: an attacker, or a hand card that needs a target. */
+  private dragAims(): boolean {
+    const drag = this.drag();
+    if (drag === null) {
+      return false;
+    }
+    return drag.zone === 'PLAYER' || this.handCard(drag.instanceId)?.requiresTarget === true;
+  }
+
   /** Follows the pointer for the arrow of a click-selected attacker (`on`), or stops. */
   private trackAim(on: boolean): void {
     if (on === this.aimTracking) {
@@ -1044,7 +1056,7 @@ export class MatchTable {
       if (this.press === null) {
         this.cancelMove();
       }
-      if (this.drag()?.zone !== 'PLAYER') {
+      if (!this.dragAims()) {
         this.aim.set(null);
       }
     }
@@ -1126,7 +1138,7 @@ export class MatchTable {
       this.tiltTimer = null;
     }
     // A click-selected attacker's arrow comes back with the next pointer move.
-    if (this.drag()?.zone === 'PLAYER') {
+    if (this.dragAims()) {
       this.aim.set(null);
     }
     this.drag.set(null);
@@ -1230,12 +1242,27 @@ export class MatchTable {
     this.move(this.gameService.endTurn(match.matchId, match.turn.number));
   }
 
-  private sendPlay(instanceId: number, target: Target | null): void {
+  /**
+   * Plays a hand card. Its slot is measured before the request (which takes the card out of the
+   * hand): the reveal of the response's `PLAY` action flies from there — or, `fromCentre`, starts at
+   * the board centre (the turn bar), where the dragged card was parked.
+   */
+  private sendPlay(instanceId: number, target: Target | null, fromCentre = false): void {
     const match = this.match();
     if (match === null) {
       return;
     }
-    this.move(this.gameService.playCard(match.matchId, match.turn.number, instanceId, target));
+    const rects = new Map<string, DOMRect>();
+    const slot = this.host.nativeElement.querySelector(
+      fromCentre ? '.turn-bar' : `.hand > li[data-instance-id="${instanceId}"]`,
+    );
+    if (slot !== null) {
+      rects.set(fxHandKey(instanceId), slot.getBoundingClientRect());
+    }
+    this.move(
+      this.gameService.playCard(match.matchId, match.turn.number, instanceId, target),
+      rects,
+    );
   }
 
   /** The legal action of a click on the card in this state; legality comes from the backend. */
@@ -1306,13 +1333,16 @@ export class MatchTable {
     return board.map((character) => this.cardItem(side, character, boardProps(character, texts)));
   }
 
-  /** A move request is in flight or the computer's moves are being played back. */
+  /**
+   * A move request is in flight, the computer's moves are being played back or the FX of the
+   * player's own move are running.
+   */
   protected busy(): boolean {
-    return this.pending() || this.replaying();
+    return this.pending() || this.replaying() || this.fx.playing();
   }
 
-  /** `onResult` runs after a successful response is shown. */
-  private move(request: Observable<MatchView>, onResult?: (match: MatchView) => void): void {
+  /** `rects`: where the move's FX elements were on screen before the request. */
+  private move(request: Observable<MatchView>, rects?: FxRects): void {
     // Guards a second click that lands before the disabled state is rendered.
     if (this.busy()) {
       return;
@@ -1329,8 +1359,7 @@ export class MatchTable {
       .subscribe({
         next: (match) => {
           this.clearSelection();
-          this.show(match);
-          onResult?.(match);
+          this.show(match, rects);
         },
         error: (error: unknown) => {
           this.clearSelection();
@@ -1358,16 +1387,29 @@ export class MatchTable {
   }
 
   /**
-   * Shows a response: an empty `replay` sets the state at once; otherwise step 1 is shown now,
-   * each next one after REPLAY_STEP_MS, and the final state replaces the last step.
+   * Shows a response. Without `replay` the state is set at once, or, when the response carries the
+   * actions of the player's move, at their first impact while they play (`rects`: their elements
+   * before the request). With `replay` each step plays its actions over the previous state, shows
+   * its state at their first impact and stays for its `fxMs`; the final state replaces the last
+   * step's state (see finishReplay for what follows it).
    */
-  private show(match: MatchView): void {
+  private show(match: MatchView, rects?: FxRects): void {
     this.stopReplay();
-    // A new view cuts a running attack animation to the new state.
-    this.clearAttackFx();
+    // A new view cuts running FX to the new state.
+    this.fx.cancel();
     const steps = match.replay;
     if (steps.length <= 1) {
-      this.setMatch(match);
+      if (match.actions.length === 0) {
+        this.setMatch(match);
+      } else {
+        this.fx.play(match.actions, {
+          before: this.match(),
+          apply: () => this.setMatch(match),
+          done: () => this.endTurnIfTimeUp(),
+          rects,
+        });
+      }
+      // The countdown follows the response at once (e.g. the card-play bonus).
       this.updateCountdown(match);
       return;
     }
@@ -1380,20 +1422,31 @@ export class MatchTable {
     }
     this.replaying.set(true);
     const playStep = (index: number): void => {
-      if (index === steps.length - 1) {
-        this.replayTimer = null;
-        this.finishReplay(match);
-        return;
-      }
-      this.setMatch(stepView(match, steps[index]));
-      this.replayReason.set(steps[index].reason);
-      this.replayTimer = setTimeout(() => playStep(index + 1), this.replayStepMs);
+      const step = steps[index];
+      const last = index === steps.length - 1;
+      // The last step is captioned with no reason, as before it was played.
+      this.replayReason.set(last ? null : step.reason);
+      // The last step shows the final view. It is the end of the computer's turn (its OVERTIME,
+      // expiring events) and the start of the player's (budget growth), or the computer's winning
+      // move; the player's own draws are left to the final view's hand fly-in.
+      this.fx.play(last ? step.actions.filter((action) => !isPlayerDraw(action)) : step.actions, {
+        before: this.match(),
+        apply: () => this.setMatch(last ? match : stepView(match, step)),
+      });
+      this.replayTimer = setTimeout(
+        () => (last ? this.finishReplay(match) : playStep(index + 1)),
+        step.fxMs,
+      );
     };
     playStep(0);
   }
 
+  /**
+   * Ends the playback once the last step's `fxMs` has passed (the server allows for every step):
+   * the countdown starts and the controls are released.
+   */
   private finishReplay(match: MatchView): void {
-    this.setMatch(match);
+    this.replayTimer = null;
     this.updateCountdown(match);
     this.replaying.set(false);
     this.replayReason.set(null);
@@ -1401,6 +1454,7 @@ export class MatchTable {
       this.reloadAfterReplay = false;
       this.loadMatch();
     }
+    this.endTurnIfTimeUp();
   }
 
   /**
@@ -1458,8 +1512,8 @@ export class MatchTable {
 
   /**
    * Starts the countdown when the player's turn begins, keeps it for another response in the same
-   * turn and stops it outside the player's turn. At zero the target selection is cancelled and the
-   * turn is ended.
+   * turn (adding the card-play bonus granted since) and stops it outside the player's turn. At zero
+   * the target selection is cancelled and the turn is ended.
    */
   private updateCountdown(match: MatchView): void {
     const limit = match.turn.timeLimitSeconds;
@@ -1467,13 +1521,23 @@ export class MatchTable {
       this.stopCountdown();
       return;
     }
+    const bonus = match.turn.bonusSeconds;
     const turn = `${match.matchId}:${match.turn.number}`;
     if (turn === this.countdownTurn) {
+      // The backend extended the turn (a card played): the added seconds show at once.
+      const added = bonus - this.countdownBonus;
+      if (added > 0) {
+        this.secondsLeft.update((left) => (left ?? 0) + added);
+      }
+      this.countdownBonus = bonus;
+      this.countdownLimit.set(limit + bonus);
       return;
     }
     this.stopCountdown();
     this.countdownTurn = turn;
-    this.secondsLeft.set(limit);
+    this.countdownBonus = bonus;
+    this.countdownLimit.set(limit + bonus);
+    this.secondsLeft.set(limit + bonus);
     this.countdownTimer = setInterval(() => {
       const left = Math.max(0, (this.secondsLeft() ?? 0) - 1);
       this.secondsLeft.set(left);
@@ -1505,6 +1569,7 @@ export class MatchTable {
   private stopCountdown(): void {
     this.clearCountdownTimer();
     this.countdownTurn = null;
+    this.countdownBonus = 0;
     this.endTurnWhenIdle = false;
     this.secondsLeft.set(null);
   }
@@ -1539,6 +1604,10 @@ export class MatchTable {
   }
 }
 
+function isPlayerDraw(action: Action): boolean {
+  return action.type === 'DRAW' && action.side === 'PLAYER';
+}
+
 /** The final state with the step's table and the part of the log visible at that step. */
 function stepView(final: MatchView, step: ReplayStep): MatchView {
   return {
@@ -1550,6 +1619,8 @@ function stepView(final: MatchView, step: ReplayStep): MatchView {
     opponent: step.opponent,
     log: final.log.slice(0, step.logSize),
     replay: [],
+    actions: [],
+    fxMs: 0,
   };
 }
 
@@ -1616,10 +1687,6 @@ function preventDefault(event: Event): void {
 
 function isAttackerAction(action: CardAction | null): boolean {
   return action === 'select' || action === 'cancelAttack';
-}
-
-function centre(rect: DOMRect): Point {
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
 /** The character (board `li[data-instance-id]`) or status panel a card is dropped on, if any. */

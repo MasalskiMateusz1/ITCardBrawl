@@ -138,11 +138,14 @@ public class MatchEngine {
 			}
 			case BUDGET_GAIN -> {
 				SideState own = state.side(actor);
+				int previous = own.budgetCurrent;
 				own.budgetCurrent = Math.min(own.budgetCurrent + amount, MatchRules.BUDGET_CAP);
+				state.logBudget(actor, previous);
 			}
 			case BUDGET_MAX -> {
 				SideState own = state.side(actor);
 				own.budgetMax = Math.min(own.budgetMax + amount, MatchRules.BUDGET_CAP);
+				state.logBudget(actor, own.budgetCurrent);
 			}
 			case ATTACK, HEALTH, GUARD, RUSH, TRAP -> {
 				// Modifiers take effect in the ongoing-effects phase.
@@ -195,6 +198,7 @@ public class MatchEngine {
 			if (index.isPresent()) {
 				BoardCharacter character = player.board.get(index.get());
 				player.board.set(index.get(), character.withDamage(character.damage() + amount));
+				state.log(new MatchEvent.CharacterHealthChanged(state.activeSide, side, character.instance(), -amount));
 				return;
 			}
 		}
@@ -231,7 +235,10 @@ public class MatchEngine {
 			Optional<Integer> index = indexOf(player.board, instanceId);
 			if (index.isPresent()) {
 				BoardCharacter character = player.board.get(index.get());
-				player.board.set(index.get(), character.withDamage(Math.max(0, character.damage() - amount)));
+				int damage = Math.max(0, character.damage() - amount);
+				player.board.set(index.get(), character.withDamage(damage));
+				state.log(new MatchEvent.CharacterHealthChanged(state.activeSide, side, character.instance(),
+						character.damage() - damage));
 				return;
 			}
 		}
@@ -444,8 +451,10 @@ public class MatchEngine {
 			return;
 		}
 
+		int previous = own.budgetCurrent;
 		own.budgetMax = Math.min(own.budgetMax + 1, MatchRules.BUDGET_CAP);
 		own.budgetCurrent = own.budgetMax;
+		state.logBudget(starting, previous);
 		own.board.replaceAll(c -> c.withAttackReady(true));
 	}
 
@@ -519,6 +528,13 @@ public class MatchEngine {
 
 		boolean finished() {
 			return status == Status.FINISHED;
+		}
+
+		// FX-only: the side's budget after a change (already clamped), with its current budget before the change.
+		void logBudget(Side affected, int previousCurrent) {
+			SideState side = side(affected);
+			log(new MatchEvent.BudgetChanged(activeSide, affected, previousCurrent, side.budgetCurrent,
+					side.budgetMax));
 		}
 
 		// The only place that changes a player's HP: healing (delta > 0) is capped at MatchRules.MAX_HP, damage has no

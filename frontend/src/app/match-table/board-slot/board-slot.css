@@ -42,6 +42,64 @@
   outline-offset: 3px;
 }
 
+/*
+ * Chains over a trapped character: two crossed bands of links in the trap colour and a violet rim.
+ * Above the card, click-through; they follow the zoomed card.
+ */
+.chains {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: calc(var(--radius-card-compact) * var(--card-zoom, 1));
+  box-shadow:
+    inset 0 0 0 3px var(--color-trap),
+    0 0 12px var(--color-trap);
+}
+
+.chains::before,
+.chains::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -6%;
+  width: 112%;
+  height: calc(14px * var(--card-zoom, 1));
+  border-block: 2px solid var(--color-on-trap);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-trap) 0 calc(12px * var(--card-zoom, 1)),
+    var(--color-on-trap) calc(12px * var(--card-zoom, 1)) calc(16px * var(--card-zoom, 1))
+  );
+  filter: drop-shadow(0 0 4px var(--color-trap));
+  translate: 0 -50%;
+}
+
+.chains::before {
+  rotate: 32deg;
+}
+
+.chains::after {
+  rotate: -32deg;
+}
+
+/* The trap expired: the chains burst apart before the state without them is shown. */
+:host-context([data-fx='break-free']) .chains {
+  animation: chains-break 0.45s ease-in forwards;
+}
+
+@keyframes chains-break {
+  30% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+    filter: blur(2px);
+  }
+}
+
 @keyframes guard-aim {
   to {
     background-color: var(--color-attack);
@@ -53,5 +111,10 @@
   :host(.aimed) .shield {
     animation: none;
     background-color: var(--color-attack);
+  }
+
+  :host-context([data-fx='break-free']) .chains {
+    animation: none;
+    opacity: 0.4;
   }
 }

@@ -9,6 +9,12 @@
   padding: var(--space-5) calc(224px + 2 * var(--space-5));
 }
 
+/* The row of the opponent's hand along the top edge, as tall as on the board (opponent-hand/). */
+.top-hand {
+  flex: none;
+  height: calc(52px * var(--card-zoom, 1));
+}
+
 .zone,
 .loading {
   box-sizing: border-box;

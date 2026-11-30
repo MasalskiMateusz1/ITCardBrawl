@@ -10,18 +10,28 @@ Wide landscape illustration for a trading-card art window, aspect ratio about 16
 1.75:1, and small cards show only the central square, so keep the main character's face and the key
 gesture in the middle third).
 
-Look: polished modern editorial cartoon / animated-feature concept art. Semi-realistic foundation:
-believable anatomy, natural weight and posture, cloth folds, soft natural lighting from the upper left,
-subtle texture, a sense of 3D space. Hands must be anatomically correct: five fingers, natural knuckle
-and wrist bends, correct thumb placement.
+Look: a frame from a classic 1940s–1950s theatrical cartoon short — hand-inked, hand-painted 2D cel
+animation. Bold, confident black ink outlines with varying line weight; flat cel colours with at most one
+simple hard-edged shadow tone; no photorealism, no 3D render look, no painterly texture, no realistic
+skin, hair or fabric detail. Painted gouache-style background behind the cel characters, simplified and
+stylised (wobbly perspective, rounded furniture, chunky props).
 
-Controlled exaggeration ("pick two"): push exactly two features of each character to comic extremes
-(e.g. huge chin + tiny squinting eyes, giant ears + sweeping mustache, towering lanky frame + tiny head)
-and keep everything else grounded. Strong curved line of action: mid-motion, off-balance, full of
-personality, never standing stiffly. Clear, readable hand acting (pointing, head-scratching, pinching
-the bridge of the nose, ranting gestures). Quirky imperfect everyday office outfits: ill-fitting suits,
-oversized hoodies and sweaters, loose ties, lanyards, mismatched socks. Varied ages, body types and skin
-tones. No superhero builds, no anime faces.
+Characters: fully cartoon anatomy — rubbery bendy limbs, big expressive heads, oversized eyes with
+pie-cut or large round pupils, huge rubbery mouths, four-fingered cartoon hands in white or skin-tone
+gloves-optional style, squash-and-stretch poses. Wild "take" expressions (eyes bulging, jaws dropping,
+hair standing on end), zip lines, speed lines, dust clouds, sweat drops, impact stars and other classic
+cartoon effects. Strong curved line of action: mid-motion, off-balance, slapstick timing, never standing
+stiffly. Everyday office people drawn as cartoon caricatures (ill-fitting suits, oversized hoodies,
+loose ties, lanyards). Varied ages, body types and skin tones. No anime faces, no superhero builds.
+
+Composition: at most two characters per scene (the card's main character plus at most one partner);
+no crowds of bystanders. The main character's face and the key gesture or prop sit in the central
+square of the image; the background stays simple. Each card gets its own distinct character design
+(different hairstyle, face shape, build and outfit) — never reuse the same lead character across cards.
+
+Originality: no hair bows, no round black mouse-ear-like hairdos, no pie-eyed cup/mug-headed or
+rubber-hose mascot robots that resemble known cartoon or game characters. If a character could be
+mistaken for a famous cartoon character, redesign it.
 
 Setting: dark, moody background (near-black navy) so the art reads on a dark game board, with the
 card's faction colour as the dominant accent: {FACTION}.

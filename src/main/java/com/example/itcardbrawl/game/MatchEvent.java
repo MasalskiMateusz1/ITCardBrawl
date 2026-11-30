@@ -63,4 +63,28 @@ public sealed interface MatchEvent {
 			implements MatchEvent {
 	}
 
+	/**
+	 * FX-only (not in the battle log): the health change an effect applied to a character. {@code owner} is the side
+	 * whose board the character is on; {@code delta} is the change actually applied — negative for damage (the full
+	 * damage, even when the character dies), positive for a heal (0 when an undamaged character is healed).
+	 */
+	record CharacterHealthChanged(Match.Side side, Match.Side owner, CardInstance card, int delta) implements MatchEvent {
+	}
+
+	/**
+	 * FX-only (not in the battle log): the {@code affected} side's budget after a change (turn-start growth,
+	 * BUDGET_GAIN, BUDGET_MAX), already clamped; {@code previousCurrent} is the current budget before it.
+	 */
+	record BudgetChanged(Match.Side side, Match.Side affected, int previousCurrent, int current, int max)
+			implements MatchEvent {
+	}
+
+	/**
+	 * Whether the event is a battle log entry. FX-only events ({@link CharacterHealthChanged}, {@link BudgetChanged})
+	 * live in the domain log for the view's action list, but never become log lines nor count towards log sizes.
+	 */
+	static boolean visibleInLog(MatchEvent event) {
+		return !(event instanceof CharacterHealthChanged || event instanceof BudgetChanged);
+	}
+
 }

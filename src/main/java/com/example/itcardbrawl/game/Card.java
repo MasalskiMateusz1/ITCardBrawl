@@ -10,4 +10,10 @@ import java.util.List;
  */
 public record Card(String id, String faction, LocalizedText name, CardType type, int cost, LocalizedText text,
 		Integer attack, Integer health, Ability ability, Integer duration, List<Effect> effects) {
+
+	/** Whether one of the card's effects is of {@code kind} (e.g. a TRAP event). */
+	public boolean hasEffect(EffectKind kind) {
+		return effects != null && effects.stream().anyMatch(effect -> effect.kind() == kind);
+	}
+
 }

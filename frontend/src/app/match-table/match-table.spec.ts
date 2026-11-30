@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { GameService } from '../game/game.service';
 import {
+  Action,
   ActiveEvent,
   BoardCharacter,
   EffectView,
@@ -18,9 +19,17 @@ import {
   Target,
 } from '../game/match';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
-import { MatchTable, REPLAY_STEP_MS } from './match-table';
+import { FxPlayer } from './fx/fx-player';
+import { MatchTable } from './match-table';
 
+/** How long the fixture's first replay step is shown (its `fxMs`), and the second one. */
+const FIRST_STEP_MS = 2000;
 const STEP_MS = 1000;
+/**
+ * The whole playback of endTurnResponse(), the last step included: it plays over the final view
+ * before the countdown starts.
+ */
+const PLAYBACK_MS = FIRST_STEP_MS + STEP_MS + STEP_MS;
 
 const MATCH_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -167,7 +176,7 @@ function matchView(active: Side = 'PLAYER'): MatchView {
   return {
     matchId: MATCH_ID,
     status: 'IN_PROGRESS',
-    turn: { number: 1, active, timeLimitSeconds: null },
+    turn: { number: 1, active, timeLimitSeconds: null, bonusSeconds: 0 },
     player: {
       faction: { id: 'developers', name: 'Developerzy' },
       hp: 30,
@@ -197,6 +206,8 @@ function matchView(active: Side = 'PLAYER'): MatchView {
     result: null,
     log: [],
     replay: [],
+    actions: [],
+    fxMs: 0,
   };
 }
 
@@ -215,7 +226,7 @@ function boardView(opponentGuard = false, eventTargets: Target[] = []): MatchVie
   const match = matchView();
   return {
     ...match,
-    turn: { number: 5, active: 'PLAYER', timeLimitSeconds: null },
+    turn: { number: 5, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
     player: {
       ...match.player,
       budget: { current: 3, max: 3 },
@@ -270,12 +281,7 @@ describe('MatchTable', () => {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'pl');
     await TestBed.configureTestingModule({
       imports: [MatchTable],
-      providers: [
-        provideHttpClient(),
-        provideHttpClientTesting(),
-        provideRouter([]),
-        { provide: REPLAY_STEP_MS, useValue: STEP_MS },
-      ],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
 
     httpTesting = TestBed.inject(HttpTestingController);
@@ -1044,14 +1050,23 @@ describe('MatchTable', () => {
     expect(right.querySelector('.aside-top a.exit')).not.toBeNull();
   });
 
-  it("renders the opponent's hand as one card back per card in hand", async () => {
+  it("renders the opponent's hand along the top edge, one card back per card in hand", async () => {
     const match = matchView();
     const fixture = await renderFixture(match);
     const element = fixture.nativeElement as HTMLElement;
-    const backs = () =>
-      element.querySelectorAll('.aside.left .opponent-hand .hand-back app-card-back');
+    const backs = () => element.querySelectorAll('.opponent-hand .hand-back app-card-back');
     expect(backs().length).toBe(6);
-    expect(element.querySelector('.aside.right .opponent-hand')).toBeNull();
+    // The first row of the board, above the opponent's zone; no backs left in the side columns.
+    const row = element.querySelector('.main > .opponent-hand')!;
+    expect(row).not.toBeNull();
+    expect(element.querySelector('.main')?.firstElementChild).toBe(row);
+    expect(
+      row.compareDocumentPosition(element.querySelector('.zone.opponent')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(row.getAttribute('aria-hidden')).toBe('true');
+    expect(element.querySelector('.aside.left .hand-back')).toBeNull();
+    expect(element.querySelector('.aside.right .hand-back')).toBeNull();
 
     playButtons(element)[0].click();
     await fixture.whenStable();
@@ -1388,7 +1403,7 @@ describe('MatchTable', () => {
     expect(request.request.body).toEqual({ turn: 1 });
     request.flush({
       ...matchView(),
-      turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null },
+      turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
     });
     await fixture.whenStable();
 
@@ -1406,9 +1421,10 @@ describe('MatchTable', () => {
       .flush({ message: 'stale' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
 
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush({ ...matchView(), turn: { number: 3, active: 'PLAYER', timeLimitSeconds: null } });
+    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush({
+      ...matchView(),
+      turn: { number: 3, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+    });
     await fixture.whenStable();
 
     expect(text(element.querySelector('.turn'))).toBe('Tura 3 — Twoja tura');
@@ -1555,6 +1571,9 @@ describe('MatchTable', () => {
       const shown = ghost(element)!;
       expect(shown.getAttribute('aria-hidden')).toBe('true');
       expect(text(shown.querySelector('.name'))).toBe('Junior Dev');
+      // A card that needs no target follows the pointer: nothing parks at the centre or aims.
+      expect(element.querySelector('.lifted')).toBeNull();
+      expect(element.querySelector('app-aim-arrow')).toBeNull();
       expect(shown.querySelector('app-card')?.classList).toContain('compact');
       expect(element.querySelector('main.main')?.classList).toContain('dragging');
       expect(card.querySelector('app-hand-slot')?.classList).toContain('dragged');
@@ -1684,6 +1703,70 @@ describe('MatchTable', () => {
       });
       request.flush(boardView());
       await fixture.whenStable();
+    });
+
+    it('parks a dragged targeted event at the board centre and aims the arrow from it', async () => {
+      const fixture = await renderFixture(targetView());
+      const element = fixture.nativeElement as HTMLElement;
+      const legal = element.querySelectorAll('.zone.opponent .board .character')[1];
+      pointAt(legal.querySelector('.name'));
+
+      await dragBy(fixture, handCards(element)[2]);
+
+      // No ghost under the pointer: the card is lifted at the centre and the arrow locks on.
+      expect(ghost(element)).toBeNull();
+      expect(text(element.querySelector('.turn-bar .lifted .name'))).toBe('Hotfix');
+      expect(element.querySelector('app-aim-arrow')?.getAttribute('aria-hidden')).toBe('true');
+      expect(element.querySelector('app-aim-arrow .reticle.locked')).not.toBeNull();
+      expect(handCards(element)[2].querySelector('app-hand-slot')?.classList).toContain('dragged');
+      expect(element.querySelector('main.main')?.classList).toContain('dragging');
+      expect(playButtons(element)[2].style.cursor).toBe('var(--cursor-target)');
+
+      // Off any legal target the arrow follows the pointer, unlocked; the card stays at the centre.
+      pointAt(element.querySelector('.zone.opponent .label'));
+      pointer(document, 'pointermove', 160, 120);
+      await nextFrame();
+      await fixture.whenStable();
+      expect(element.querySelector('app-aim-arrow')).not.toBeNull();
+      expect(element.querySelector('app-aim-arrow .reticle.locked')).toBeNull();
+      expect(text(element.querySelector('.turn-bar .lifted .name'))).toBe('Hotfix');
+      expect(ghost(element)).toBeNull();
+
+      pointAt(legal.querySelector('.name'));
+      await release(fixture);
+
+      const request = httpTesting.expectOne({
+        method: 'POST',
+        url: `/api/matches/${MATCH_ID}/play`,
+      });
+      expect(request.request.body).toEqual({
+        turn: 5,
+        instanceId: 3,
+        target: { kind: 'CHARACTER', instanceId: 21 },
+      });
+      expect(element.querySelector('app-aim-arrow')).toBeNull();
+      expect(element.querySelector('.lifted')).toBeNull();
+      request.flush(boardView());
+      await fixture.whenStable();
+    });
+
+    it('drops the parked targeted event and its arrow on Escape without a move', async () => {
+      const fixture = await renderFixture(targetView());
+      const element = fixture.nativeElement as HTMLElement;
+      pointAt(
+        element.querySelectorAll('.zone.opponent .board .character')[1].querySelector('.name'),
+      );
+
+      await dragBy(fixture, handCards(element)[2]);
+      expect(element.querySelector('.lifted')).not.toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await fixture.whenStable();
+
+      expect(element.querySelector('.lifted')).toBeNull();
+      expect(element.querySelector('app-aim-arrow')).toBeNull();
+      await release(fixture);
+      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      expect(element.querySelector('.choose-target')).toBeNull();
     });
 
     it('plays a targeted event dragged onto the opponent status panel on the opponent', async () => {
@@ -2010,6 +2093,10 @@ describe('MatchTable', () => {
   describe('attack animation', () => {
     let animate: ReturnType<typeof vi.fn>;
 
+    /** The impact of an attack within its slot, and the slot (ms). */
+    const IMPACT_MS = 180;
+    const ATTACK_MS = 900;
+
     beforeEach(() => {
       // jsdom has no Web Animations API: record the calls instead.
       animate = vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() }));
@@ -2028,6 +2115,29 @@ describe('MatchTable', () => {
       return Array.from(element.querySelectorAll('app-damage-floats .damage')).map(text);
     }
 
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    function attackAction(
+      side: Side,
+      attackerId: number,
+      targetId: number | null,
+      damageDealt: number,
+      damageTaken = 0,
+    ): Action {
+      return {
+        type: 'ATTACK',
+        side,
+        attackerId,
+        targetId,
+        damageDealt,
+        damageTaken,
+        durationMs: ATTACK_MS,
+      };
+    }
+
     /** boardView() after Tech Lead (5 HP, 2 damage) attacked QA Lead (3 HP): 2 dealt, 1 taken. */
     function afterCharacterAttack(): MatchView {
       const match = boardView();
@@ -2041,55 +2151,96 @@ describe('MatchTable', () => {
           ...match.opponent,
           board: [match.opponent.board[0], { ...match.opponent.board[1], damage: 2 }],
         },
+        actions: [attackAction('PLAYER', 10, 21, 2, 1)],
+        fxMs: ATTACK_MS,
       };
     }
 
-    it('lunges the attacker at the target and shows the damage from the HP difference on both', async () => {
+    /** Renders boardView(), installs the fake clock and attacks QA Lead with Tech Lead. */
+    async function attackQaLead(): Promise<ComponentFixture<MatchTable>> {
       const fixture = await renderFixture(boardView());
       const element = fixture.nativeElement as HTMLElement;
-
+      vi.useFakeTimers();
       characterButtons(element, 'player')[0].click();
-      await fixture.whenStable();
+      fixture.detectChanges();
       characterButtons(element, 'opponent')[1].click();
-      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function qaLeadHealth(element: HTMLElement): string {
+      return text(
+        element.querySelectorAll('.zone.opponent .character')[1].querySelector('.stat.hp'),
+      );
+    }
+
+    it('plays the ATTACK action: lunge, hit and damage at the impact, then the new state', async () => {
+      const fixture = await attackQaLead();
+      const element = fixture.nativeElement as HTMLElement;
       expect(element.querySelector('[data-fx]')).toBeNull();
+      const healthBefore = qaLeadHealth(element);
       httpTesting
         .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
         .flush(afterCharacterAttack());
-      await fixture.whenStable();
+      fixture.detectChanges();
 
       const lunging = element.querySelector('.zone.player .character[data-fx="lunge"]');
       const hit = element.querySelector('.zone.opponent .character[data-fx="hit"]');
       expect(lunging?.getAttribute('data-instance-id')).toBe('10');
       expect(hit?.getAttribute('data-instance-id')).toBe('21');
       expect(element.querySelectorAll('[data-fx]').length).toBe(2);
-      expect(floats(element)).toEqual(['−2', '−1']);
       expect(animate).toHaveBeenCalledTimes(2);
+      // Before the impact: the previous state, no numbers yet, controls blocked.
+      expect(floats(element)).toEqual([]);
+      expect(qaLeadHealth(element)).toBe(healthBefore);
+      expect(button(element, '.end-turn').disabled).toBe(true);
 
-      // A new view cuts the animation to the new state.
-      button(element, '.end-turn').click();
-      await fixture.whenStable();
+      advance(fixture, IMPACT_MS);
+      expect(floats(element)).toEqual(['−2', '−1']);
+      expect(qaLeadHealth(element)).not.toBe(healthBefore);
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      advance(fixture, ATTACK_MS - IMPACT_MS);
+      expect(element.querySelector('[data-fx]')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('cuts the animation to a new view', async () => {
+      const fixture = await attackQaLead();
+      const element = fixture.nativeElement as HTMLElement;
       httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-        .flush(boardView());
-      await fixture.whenStable();
+        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
+        .flush(afterCharacterAttack());
+      advance(fixture, IMPACT_MS);
+      expect(floats(element).length).toBe(2);
+
+      // A language change reloads the table: the new view cuts the running FX.
+      TestBed.inject(LanguageService).setLanguage('en');
+      fixture.detectChanges();
+      httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(boardView());
+      fixture.detectChanges();
       expect(element.querySelector('[data-fx]')).toBeNull();
       expect(floats(element)).toEqual([]);
+      expect(button(element, '.end-turn').disabled).toBe(false);
     });
 
     it('shows the damage on the opponent panel when the opponent player is hit', async () => {
       const fixture = await renderFixture(boardView());
       const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
 
       characterButtons(element, 'player')[0].click();
-      await fixture.whenStable();
+      fixture.detectChanges();
       statusTarget(element, 'opponent')!.click();
-      await fixture.whenStable();
+      fixture.detectChanges();
       const after = boardView();
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
-        .flush({ ...after, opponent: { ...after.opponent, hp: 26 } });
-      await fixture.whenStable();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` }).flush({
+        ...after,
+        opponent: { ...after.opponent, hp: 26 },
+        actions: [attackAction('PLAYER', 10, null, 4)],
+        fxMs: ATTACK_MS,
+      });
+      fixture.detectChanges();
 
       expect(
         element.querySelector('app-status-panel.status.opponent')?.getAttribute('data-fx'),
@@ -2097,45 +2248,674 @@ describe('MatchTable', () => {
       expect(element.querySelector('.zone.player .character')?.getAttribute('data-fx')).toBe(
         'lunge',
       );
+      advance(fixture, IMPACT_MS);
       expect(floats(element)).toEqual(['−4']);
+      expect(text(element.querySelector('.status.opponent .hp dd'))).toBe('26/30');
     });
 
-    it('shows the HP a killed character had left as its damage', async () => {
-      const fixture = await renderFixture(boardView());
+    it('shows the damage of the action for a killed character', async () => {
+      const fixture = await attackQaLead();
       const element = fixture.nativeElement as HTMLElement;
-
-      characterButtons(element, 'player')[0].click();
-      await fixture.whenStable();
-      characterButtons(element, 'opponent')[1].click();
-      await fixture.whenStable();
       const after = afterCharacterAttack();
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
-        .flush({ ...after, opponent: { ...after.opponent, board: [after.opponent.board[0]] } });
-      await fixture.whenStable();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` }).flush({
+        ...after,
+        opponent: { ...after.opponent, board: [after.opponent.board[0]] },
+        actions: [
+          attackAction('PLAYER', 10, 21, 3, 1),
+          { type: 'DEFEATED', side: 'OPPONENT', instanceId: 21, durationMs: 0 },
+        ],
+      });
+      fixture.detectChanges();
+      // The killed character is still there until the impact.
+      expect(
+        element.querySelector('.zone.opponent .character[data-instance-id="21"]'),
+      ).not.toBeNull();
 
+      advance(fixture, IMPACT_MS);
       expect(floats(element)).toEqual(['−3', '−1']);
     });
 
-    it('skips the lunge and the shake when reduced motion is preferred, keeping the damage', async () => {
+    it('skips the lunge and the shake when reduced motion is preferred, keeping damage and timing', async () => {
       Object.defineProperty(window, 'matchMedia', {
         configurable: true,
         value: (query: string) => ({ matches: query.includes('reduce') }),
       });
-      const fixture = await renderFixture(boardView());
+      const fixture = await attackQaLead();
       const element = fixture.nativeElement as HTMLElement;
-
-      characterButtons(element, 'player')[0].click();
-      await fixture.whenStable();
-      characterButtons(element, 'opponent')[1].click();
-      await fixture.whenStable();
       httpTesting
         .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
         .flush(afterCharacterAttack());
-      await fixture.whenStable();
+      fixture.detectChanges();
 
+      advance(fixture, IMPACT_MS);
       expect(animate).not.toHaveBeenCalled();
       expect(floats(element)).toEqual(['−2', '−1']);
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      advance(fixture, ATTACK_MS - IMPACT_MS);
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it("plays the computer's attack in a replay step the same way, over the previous state", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, , last] = response.replay;
+      const hitPlayer = { ...first.player, hp: 27 };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          first,
+          {
+            ...first,
+            player: hitPlayer,
+            logSize: 3,
+            actions: [attackAction('OPPONENT', 21, null, 3)],
+            fxMs: ATTACK_MS,
+          },
+          last,
+        ],
+      });
+      fixture.detectChanges();
+      expect(element.querySelector('[data-fx]')).toBeNull();
+
+      advance(fixture, FIRST_STEP_MS);
+      expect(
+        element
+          .querySelector('.zone.opponent .character[data-fx="lunge"]')
+          ?.getAttribute('data-instance-id'),
+      ).toBe('21');
+      expect(element.querySelector('app-status-panel.status.player')?.getAttribute('data-fx')).toBe(
+        'hit',
+      );
+      expect(animate).toHaveBeenCalledTimes(2);
+      expect(text(element.querySelector('.status.player .hp dd'))).toBe('30/30');
+      expect(floats(element)).toEqual([]);
+
+      advance(fixture, IMPACT_MS);
+      expect(floats(element)).toEqual(['−3']);
+      expect(text(element.querySelector('.status.player .hp dd'))).toBe('27/30');
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+
+      advance(fixture, ATTACK_MS - IMPACT_MS);
+      expect(element.querySelector('[data-fx]')).toBeNull();
+      // The last step plays over the final view for its own fxMs.
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      advance(fixture, last.fxMs);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+    });
+
+    it("blocks the controls while the own move's FX run", async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      playButtons(element)[0].click();
+      const card = CARDS[0];
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...matchView(),
+        actions: [
+          {
+            type: 'PLAY',
+            side: 'PLAYER',
+            instanceId: card.instanceId,
+            card: { ...card, attack: 1, health: 2, effects: [] },
+            durationMs: 1150,
+          },
+        ],
+        fxMs: 1150,
+      });
+      fixture.detectChanges();
+
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      advance(fixture, 1149);
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      advance(fixture, 1);
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+  });
+
+  describe('card reveal and trap visuals', () => {
+    const PLAY_MS = 1150;
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    function reveal(element: HTMLElement): Element | null {
+      return element.querySelector('app-fx-layer .reveal app-card');
+    }
+
+    function chains(item: Element): Element | null {
+      return item.querySelector('app-board-slot .chains');
+    }
+
+    it('wraps a trapped board character in chains, from the view alone', async () => {
+      const match = boardView();
+      const element = await renderWithMatch({
+        ...match,
+        opponent: {
+          ...match.opponent,
+          board: [match.opponent.board[0], { ...match.opponent.board[1], trapped: true }],
+        },
+      });
+
+      const [junior, lead] = Array.from(element.querySelectorAll('.zone.opponent .character'));
+      expect(chains(lead)).not.toBeNull();
+      expect(chains(lead)?.getAttribute('aria-hidden')).toBe('true');
+      expect(chains(junior)).toBeNull();
+      expect(chains(element.querySelector('.zone.player .character')!)).toBeNull();
+    });
+
+    it("reveals the player's own play from its hand slot and shows the new board at the hand-off", async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      playButtons(element)[0].click();
+      const card = CARDS[0];
+      const after = matchView();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...after,
+        player: {
+          ...after.player,
+          hand: after.player.hand.slice(1),
+          board: [character(1, 'Junior Dev', { canAttack: false })],
+        },
+        actions: [
+          {
+            type: 'PLAY',
+            side: 'PLAYER',
+            instanceId: card.instanceId,
+            card: {
+              cardId: card.cardId,
+              faction: card.faction,
+              type: card.type,
+              name: card.name,
+              cost: card.cost,
+              attack: card.attack,
+              health: card.health,
+              text: card.text,
+              effects: [],
+              duration: null,
+            },
+            durationMs: PLAY_MS,
+          },
+        ],
+        fxMs: PLAY_MS,
+      });
+      fixture.detectChanges();
+
+      expect(text(reveal(element))).toContain('Junior Dev');
+      expect(reveal(element)?.getAttribute('data-faction')).toBe('developers');
+      // The revealed card has left its slot; the board waits for the hand-off.
+      expect(handCards(element)[0].classList).toContain('revealed');
+      expect(element.querySelectorAll('.zone.player .character').length).toBe(0);
+
+      advance(fixture, PLAY_MS);
+      expect(reveal(element)).toBeNull();
+      expect(element.querySelectorAll('.zone.player .character').length).toBe(1);
+      expect(handCards(element).some((item) => item.classList.contains('revealed'))).toBe(false);
+    });
+
+    it('reveals a computer play in a replay step over the previous state', async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, second, last] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          first,
+          {
+            ...second,
+            actions: [
+              {
+                type: 'PLAY',
+                side: 'OPPONENT',
+                instanceId: 22,
+                card: {
+                  cardId: 'card-22',
+                  faction: 'testers',
+                  type: 'CHARACTER',
+                  name: 'QA Senior',
+                  cost: 2,
+                  attack: 2,
+                  health: 3,
+                  text: '',
+                  effects: [],
+                  duration: null,
+                },
+                durationMs: PLAY_MS,
+              },
+            ],
+            fxMs: PLAY_MS,
+          },
+          last,
+        ],
+      });
+      fixture.detectChanges();
+      expect(reveal(element)).toBeNull();
+
+      advance(fixture, FIRST_STEP_MS);
+      expect(text(reveal(element))).toContain('QA Senior');
+      expect(reveal(element)?.getAttribute('data-faction')).toBe('testers');
+      // The step's state (with QA Senior on the board) is shown at the hand-off.
+      expect(element.querySelectorAll('.zone.opponent .character').length).toBe(2);
+
+      advance(fixture, PLAY_MS - 1);
+      expect(reveal(element)).not.toBeNull();
+      advance(fixture, 1);
+      expect(reveal(element)).toBeNull();
+      expect(element.querySelectorAll('.zone.opponent .character').length).toBe(3);
+    });
+
+    it("plays the computer's winning move in full before the game-over view", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, , last] = response.replay;
+      const finished: MatchView = {
+        ...response,
+        status: 'FINISHED',
+        result: { winner: 'OPPONENT', reason: 'HP_DEPLETED' },
+        player: { ...response.player, hp: 0 },
+      };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...finished,
+        replay: [
+          first,
+          {
+            ...last,
+            status: 'FINISHED',
+            result: finished.result,
+            player: finished.player,
+            actions: [
+              {
+                type: 'PLAY',
+                side: 'OPPONENT',
+                instanceId: 22,
+                card: {
+                  cardId: 'card-22',
+                  faction: 'testers',
+                  type: 'CHARACTER',
+                  name: 'QA Senior',
+                  cost: 2,
+                  attack: 2,
+                  health: 3,
+                  text: '',
+                  effects: [],
+                  duration: null,
+                },
+                durationMs: PLAY_MS,
+              },
+              {
+                type: 'ABILITY',
+                side: 'OPPONENT',
+                sourceInstanceId: 22,
+                keyword: 'ON_PLAY_DAMAGE',
+                targets: [{ instanceId: null, side: 'PLAYER', delta: -2 }],
+                durationMs: 750,
+              },
+            ],
+            fxMs: PLAY_MS + 750,
+          },
+        ],
+      });
+      fixture.detectChanges();
+
+      advance(fixture, FIRST_STEP_MS);
+      // The winning card is revealed; the game is not over until its bolt lands.
+      expect(text(reveal(element))).toContain('QA Senior');
+      expect(element.querySelector('app-board-overlay.result')).toBeNull();
+
+      advance(fixture, PLAY_MS);
+      expect(element.querySelector('app-fx-layer path.bolt')).not.toBeNull();
+      expect(element.querySelector('app-board-overlay.result')).toBeNull();
+
+      advance(fixture, 750);
+      expect(element.querySelector('app-board-overlay.result')).not.toBeNull();
+    });
+
+    it("plays the last step's end-of-turn OVERTIME before the countdown, without the player's draw", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      const fxPlay = vi.spyOn(fixture.debugElement.injector.get(FxPlayer), 'play');
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, second, last] = response.replay;
+      const overtime: Action = {
+        type: 'ABILITY',
+        side: 'OPPONENT',
+        sourceInstanceId: 21,
+        keyword: 'OVERTIME',
+        targets: [{ instanceId: null, side: 'PLAYER', delta: -1 }],
+        durationMs: 750,
+      };
+      const draw: Action = { type: 'DRAW', side: 'PLAYER', instanceId: 99, durationMs: 0 };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        turn: { ...response.turn, timeLimitSeconds: 45 },
+        replay: [first, second, { ...last, actions: [overtime, draw], fxMs: 750 }],
+      });
+      fixture.detectChanges();
+
+      advance(fixture, FIRST_STEP_MS + STEP_MS);
+      expect(element.querySelector('app-fx-layer path.bolt')).not.toBeNull();
+      expect(fxPlay).toHaveBeenLastCalledWith([overtime], expect.anything());
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(element.querySelector('.turn-timer')).toBeNull();
+
+      advance(fixture, 749);
+      expect(element.querySelector('.turn-timer')).toBeNull();
+      advance(fixture, 1);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 45 s');
+    });
+
+    it('lets a trapped character break free when its trap expires, then drops the chains', async () => {
+      const match = boardView();
+      const trapped = {
+        ...match,
+        opponent: {
+          ...match.opponent,
+          board: [match.opponent.board[0], { ...match.opponent.board[1], trapped: true }],
+        },
+      };
+      const fixture = await renderFixture(trapped);
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            actions: [
+              {
+                type: 'EXPIRED',
+                side: 'PLAYER',
+                instanceId: 3,
+                targetId: 21,
+                trap: true,
+                durationMs: 500,
+              },
+            ],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+
+      const lead = element.querySelector('.zone.opponent .character[data-instance-id="21"]')!;
+      expect(lead.getAttribute('data-fx')).toBe('break-free');
+      // The state without the trap is shown after the break-free.
+      expect(chains(lead)).not.toBeNull();
+
+      advance(fixture, 500);
+      expect(lead.getAttribute('data-fx')).toBeNull();
+      expect(chains(lead)).toBeNull();
+    });
+  });
+
+  describe('opponent draws and budget gains', () => {
+    const PLAY_MS = 1150;
+    const DRAW_MS = 600;
+    const BUDGET_MS = 500;
+    const EXPIRED_MS = 500;
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    /** The opponent's card backs at the top edge, and which of them show. */
+    function backs(element: HTMLElement): HTMLElement[] {
+      return Array.from(element.querySelectorAll<HTMLElement>('.opponent-hand .hand-back'));
+    }
+
+    function shownBacks(element: HTMLElement): number {
+      return backs(element).filter((back) => back.style.visibility !== 'hidden').length;
+    }
+
+    function flyIn(element: HTMLElement): Element | null {
+      return element.querySelector('app-fx-layer .draw app-card-back');
+    }
+
+    function budgetFloats(element: HTMLElement): string[] {
+      return Array.from(element.querySelectorAll('app-damage-floats .budget')).map(text);
+    }
+
+    function panel(element: HTMLElement, zone: 'player' | 'opponent'): Element {
+      return element.querySelector(`app-status-panel.status.${zone}`)!;
+    }
+
+    const opponentDraw: Action = {
+      type: 'DRAW',
+      side: 'OPPONENT',
+      instanceId: null,
+      durationMs: DRAW_MS,
+    };
+
+    function budgetAction(side: Side, current: number, max: number, previous: number): Action {
+      return { type: 'BUDGET', side, current, max, previous, durationMs: BUDGET_MS };
+    }
+
+    it("flies the opponent's draw from its deck into its hand, and shows the new back as it lands", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            opponent: { ...first.opponent, handCount: 7 },
+            actions: [opponentDraw],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+
+      expect(flyIn(element)).not.toBeNull();
+      expect(backs(element).length).toBe(6);
+
+      advance(fixture, DRAW_MS - 1);
+      expect(flyIn(element)).not.toBeNull();
+      expect(backs(element).length).toBe(6);
+      advance(fixture, 1);
+      expect(flyIn(element)).toBeNull();
+      expect(backs(element).length).toBe(7);
+      expect(shownBacks(element)).toBe(7);
+    });
+
+    it('keeps a drawn back hidden until its draw lands when the state is shown earlier', async () => {
+      const match = boardView();
+      const fixture = await renderFixture({
+        ...match,
+        opponent: {
+          ...match.opponent,
+          board: [match.opponent.board[0], { ...match.opponent.board[1], trapped: true }],
+        },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            opponent: { ...first.opponent, handCount: 7 },
+            actions: [
+              {
+                type: 'EXPIRED',
+                side: 'PLAYER',
+                instanceId: 3,
+                targetId: 21,
+                trap: true,
+                durationMs: EXPIRED_MS,
+              },
+              opponentDraw,
+            ],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+      expect(backs(element).length).toBe(6);
+
+      // The break-free shows the step's state; the drawn card is still on its way.
+      advance(fixture, EXPIRED_MS);
+      expect(backs(element).length).toBe(7);
+      expect(shownBacks(element)).toBe(6);
+      expect(flyIn(element)).not.toBeNull();
+
+      advance(fixture, DRAW_MS);
+      expect(flyIn(element)).toBeNull();
+      expect(shownBacks(element)).toBe(7);
+    });
+
+    it("glows the opponent's budget and floats its gain in a replay step", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            opponent: { ...first.opponent, budget: { current: 4, max: 4 } },
+            actions: [budgetAction('OPPONENT', 4, 4, 0)],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+
+      expect(panel(element, 'opponent').getAttribute('data-fx')).toBe('budget');
+      expect(panel(element, 'player').getAttribute('data-fx')).toBeNull();
+      expect(budgetFloats(element)).toEqual(['+4']);
+      expect(text(panel(element, 'opponent').querySelector('.budget dd'))).toBe('4/4');
+
+      advance(fixture, BUDGET_MS);
+      expect(panel(element, 'opponent').getAttribute('data-fx')).toBeNull();
+    });
+
+    it("glows the player's budget, floats its gain and fills the new pips after a play", async () => {
+      const match = boardView();
+      const fixture = await renderFixture({
+        ...match,
+        player: { ...match.player, budget: { current: 1, max: 3 } },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      expect(element.querySelectorAll('.status.player .pip.fresh').length).toBe(0);
+      playButtons(element)[0].click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...match,
+        player: { ...match.player, budget: { current: 3, max: 3 } },
+        actions: [budgetAction('PLAYER', 3, 3, 1)],
+        fxMs: BUDGET_MS,
+      });
+      fixture.detectChanges();
+
+      expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
+      expect(budgetFloats(element)).toEqual(['+2']);
+      expect(element.querySelectorAll('.status.player .pip.filled').length).toBe(3);
+      expect(element.querySelectorAll('.status.player .pip.fresh').length).toBe(2);
+
+      advance(fixture, BUDGET_MS);
+      expect(panel(element, 'player').getAttribute('data-fx')).toBeNull();
+    });
+
+    it("floats a played card's own budget gain, not the gain net of the card's cost", async () => {
+      const match = boardView();
+      const fixture = await renderFixture({
+        ...match,
+        player: { ...match.player, budget: { current: 3, max: 5 } },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const card = match.player.hand[0];
+      playButtons(element)[0].click();
+      // The cost (1) is paid without an action: 3 → 2, then the card's gain 2 → 4.
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...match,
+        player: { ...match.player, budget: { current: 4, max: 5 } },
+        actions: [
+          {
+            type: 'PLAY',
+            side: 'PLAYER',
+            instanceId: card.instanceId,
+            card: {
+              cardId: card.cardId,
+              faction: card.faction,
+              type: card.type,
+              name: card.name,
+              cost: 1,
+              attack: card.attack,
+              health: card.health,
+              text: card.text,
+              effects: [],
+              duration: null,
+            },
+            durationMs: PLAY_MS,
+          },
+          budgetAction('PLAYER', 4, 5, 2),
+        ],
+        fxMs: PLAY_MS + BUDGET_MS,
+      });
+      fixture.detectChanges();
+      expect(budgetFloats(element)).toEqual([]);
+
+      advance(fixture, PLAY_MS);
+      expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
+      expect(budgetFloats(element)).toEqual(['+2']);
+    });
+
+    it("cues the player's turn-start budget growth of the last step over the final view", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, second, last] = response.replay;
+      const grown = { ...response.player, budget: { current: 4, max: 4 } };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        player: grown,
+        replay: [
+          first,
+          second,
+          { ...last, player: grown, actions: [budgetAction('PLAYER', 4, 4, 3)] },
+        ],
+      });
+      fixture.detectChanges();
+      expect(budgetFloats(element)).toEqual([]);
+
+      // The last step starts once the earlier steps are done.
+      advance(fixture, PLAYBACK_MS - last.fxMs);
+      expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
+      // From the 3 left at the end of the player's previous turn.
+      expect(budgetFloats(element)).toEqual(['+1']);
+      expect(text(panel(element, 'player').querySelector('.budget dd'))).toBe('4/4');
     });
   });
 
@@ -2240,7 +3020,7 @@ describe('MatchTable', () => {
       fixture.detectChanges();
       expect(element.querySelector('.end-turn')).toBeNull();
 
-      advance(fixture, STEP_MS * 2);
+      advance(fixture, PLAYBACK_MS);
       expect(button(element, '.end-turn').disabled).toBe(false);
     });
 
@@ -2260,7 +3040,10 @@ describe('MatchTable', () => {
       expect(playButtons(element).every((candidate) => candidate.disabled)).toBe(true);
       expect(attackButton(element).disabled).toBe(true);
 
-      advance(fixture, STEP_MS - 1);
+      // Each step stays for its own `fxMs`, not a fixed pace.
+      advance(fixture, 700);
+      expect(logTexts(element).length).toBe(2);
+      advance(fixture, FIRST_STEP_MS - 700 - 1);
       expect(logTexts(element).length).toBe(2);
       advance(fixture, 1);
       expect(text(element.querySelector('.status.player .hp dd'))).toBe('26/30');
@@ -2268,7 +3051,16 @@ describe('MatchTable', () => {
       expect(element.querySelectorAll('.opponent .board .character').length).toBe(3);
       expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
 
+      // The last step shows the final view, but the controls wait for its fxMs.
       advance(fixture, STEP_MS);
+      expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
+      expect(logTexts(element)).toEqual(LOG.map((entry) => entry.text));
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(element.querySelector('.end-turn')).toBeNull();
+      advance(fixture, STEP_MS - 1);
+      expect(element.querySelector('.end-turn')).toBeNull();
+
+      advance(fixture, 1);
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
       expect(logTexts(element)).toEqual(LOG.map((entry) => entry.text));
@@ -2292,7 +3084,7 @@ describe('MatchTable', () => {
       expect(element.querySelector('.move-reason')).toBeNull();
       expect(element.querySelectorAll('.log .log-entry.reason').length).toBe(1);
 
-      advance(fixture, STEP_MS);
+      advance(fixture, FIRST_STEP_MS);
       const caption = element.querySelector('.move-reason');
       expect(caption?.getAttribute('role')).toBe('status');
       expect(text(caption)).toBe('Przeciwnik: rozbudowuje stół — wystawia QA Senior');
@@ -2301,10 +3093,16 @@ describe('MatchTable', () => {
         'Przeciwnik: rozbudowuje stół — wystawia QA Senior',
       ]);
 
-      advance(fixture, STEP_MS);
+      // reasonResponse() repeats the first step (and its fxMs) for the computer's first move.
+      advance(fixture, FIRST_STEP_MS);
       expect(text(element.querySelector('.move-reason'))).toBe(
         'Przeciwnik: naciska — QA Senior zadaje Ci 4 obrażenia',
       );
+
+      // The last step plays over the final view without a caption.
+      advance(fixture, STEP_MS);
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(element.querySelector('.move-reason')).toBeNull();
 
       advance(fixture, STEP_MS);
       expect(element.querySelector('.opponent-moving')).toBeNull();
@@ -2326,9 +3124,12 @@ describe('MatchTable', () => {
       httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
       expect(text(element.querySelector('.opponent-moving'))).toBe('Opponent is moving…');
 
-      advance(fixture, STEP_MS);
+      advance(fixture, FIRST_STEP_MS);
       httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
       expect(logTexts(element).length).toBe(3);
+
+      advance(fixture, STEP_MS);
+      httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
 
       advance(fixture, STEP_MS);
       httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush({
@@ -2353,7 +3154,7 @@ describe('MatchTable', () => {
       expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
       expect(logTexts(element).length).toBe(2);
 
-      advance(fixture, STEP_MS * 2);
+      advance(fixture, PLAYBACK_MS);
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
       expect(TestBed.inject(GameService).takeStartedMatch()).toBeNull();
@@ -2397,10 +3198,15 @@ describe('MatchTable', () => {
 
       expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
       expect(timer(element)).toBeNull();
+      advance(fixture, FIRST_STEP_MS);
+      expect(timer(element)).toBeNull();
+      // The last step still plays (over the final view) before the countdown starts.
       advance(fixture, STEP_MS);
       expect(timer(element)).toBeNull();
+      advance(fixture, STEP_MS - 1);
+      expect(timer(element)).toBeNull();
 
-      advance(fixture, STEP_MS);
+      advance(fixture, 1);
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(timer(element)).toBe('Pozostało: 45 s');
       expect(element.querySelector('.turn-timer')?.getAttribute('role')).toBe('timer');
@@ -2442,7 +3248,7 @@ describe('MatchTable', () => {
 
       // The playback of the computer turn stops the countdown; the next turn starts it again.
       expect(timer(element)).toBeNull();
-      advance(fixture, STEP_MS * 2);
+      advance(fixture, PLAYBACK_MS);
       expect(timer(element)).toBe('Pozostało: 45 s');
     });
 
@@ -2527,6 +3333,28 @@ describe('MatchTable', () => {
       fixture.detectChanges();
 
       expect(timer(element)).toBe('Pozostało: 40 s');
+    });
+
+    it('adds the card-play bonus to the countdown and to the bar limit', () => {
+      const fixture = renderStarted(timed(matchView()));
+      const element = fixture.nativeElement as HTMLElement;
+      const bar = () => element.querySelector<HTMLElement>('.turn-timer .bar span')!.style.width;
+
+      advance(fixture, 5000);
+      expect(timer(element)).toBe('Pozostało: 40 s');
+      playButtons(element)[0].click();
+      const played = timed(matchView());
+      httpTesting
+        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
+        .flush({ ...played, turn: { ...played.turn, bonusSeconds: 7 } });
+      fixture.detectChanges();
+
+      expect(timer(element)).toBe('Pozostało: 47 s');
+      // The bar's limit is 45 + 7 = 52 s.
+      expect(parseFloat(bar())).toBeCloseTo((47 / 52) * 100);
+
+      advance(fixture, 1000);
+      expect(timer(element)).toBe('Pozostało: 46 s');
     });
 
     it('does not run without a time limit', () => {
@@ -2991,7 +3819,12 @@ const LOG: LogEntry[] = [
  */
 function endTurnResponse(): MatchView {
   const before = boardView();
-  const opponentTurn = { number: 6, active: 'OPPONENT', timeLimitSeconds: null } as const;
+  const opponentTurn = {
+    number: 6,
+    active: 'OPPONENT',
+    timeLimitSeconds: null,
+    bonusSeconds: 0,
+  } as const;
   const opponent = {
     ...before.opponent,
     board: [...before.opponent.board, character(22, 'QA Senior', { canAttack: false })],
@@ -3017,19 +3850,21 @@ function endTurnResponse(): MatchView {
     opponent: before.opponent,
     logSize: 0,
     reason: null,
+    actions: [],
+    fxMs: STEP_MS,
     ...overrides,
   });
   return {
     ...before,
-    turn: { number: 7, active: 'PLAYER', timeLimitSeconds: null },
+    turn: { number: 7, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
     player,
     opponent,
     log: LOG,
     replay: [
-      step({ logSize: 2 }),
+      step({ logSize: 2, fxMs: FIRST_STEP_MS }),
       step({ player, opponent, logSize: 3 }),
       step({
-        turn: { number: 7, active: 'PLAYER', timeLimitSeconds: null },
+        turn: { number: 7, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
         player,
         opponent,
         logSize: 5,

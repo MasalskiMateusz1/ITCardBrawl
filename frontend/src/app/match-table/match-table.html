@@ -32,7 +32,11 @@
       [class.targeting-hover]="targeting() && targetingHover()"
       [class.dragging]="dragged() !== null || draggedAttacker() !== null"
       [style.cursor]="
-        dragged() !== null ? 'grabbing' : draggedAttacker() !== null ? 'var(--cursor-target)' : null
+        draggedEvent() !== null || draggedAttacker() !== null
+          ? 'var(--cursor-target)'
+          : dragged() !== null
+            ? 'grabbing'
+            : null
       "
     >
       @if (m.result; as result) {
@@ -89,6 +93,12 @@
         }
       }
 
+      <app-opponent-hand
+        class="opponent-hand"
+        [count]="m.opponent.handCount"
+        [landing]="fx.landingBacks()"
+      />
+
       <section
         class="zone opponent"
         [attr.data-faction]="m.opponent.faction.id"
@@ -110,6 +120,7 @@
               >
                 <app-board-slot
                   [guard]="c.guard"
+                  [trapped]="c.item.trapped"
                   [aimed]="c.action === 'attack'"
                   [target]="c.action === 'attack' || c.action === 'target'"
                 >
@@ -186,7 +197,7 @@
                 role="timer"
                 [class.urgent]="urgent()"
                 [seconds]="secondsLeft()!"
-                [limit]="m.turn.timeLimitSeconds ?? secondsLeft()!"
+                [limit]="countdownLimit()"
               />
             }
             <button
@@ -235,6 +246,7 @@
               >
                 <app-board-slot
                   [guard]="c.guard"
+                  [trapped]="c.item.trapped"
                   [aimed]="c.action === 'attack'"
                   [target]="c.action === 'attack' || c.action === 'target'"
                 >
@@ -286,7 +298,10 @@
           @for (c of hand(); track c.item.instanceId) {
             <li
               class="card"
+              [attr.data-instance-id]="c.item.instanceId"
               [class.selected]="selectedEvent() === c.item.instanceId"
+              [class.revealed]="fx.revealing('PLAYER', c.item.instanceId)"
+              [style.visibility]="fx.revealing('PLAYER', c.item.instanceId) ? 'hidden' : null"
               [class.drawn]="drawn().has(c.item.instanceId)"
               (mouseenter)="showPreview('HAND', c.item.instanceId, $event)"
               (mouseleave)="hidePreview()"
@@ -350,11 +365,7 @@
         (targeted)="targetOpponent()"
         (targetHover)="hoverTarget('target', $event)"
       />
-      <app-side-cards
-        class="side-cards opponent-cards"
-        [deckCount]="m.opponent.deckCount"
-        [handCount]="m.opponent.handCount"
-      />
+      <app-side-cards class="side-cards opponent-cards" [deckCount]="m.opponent.deckCount" />
     </div>
 
     <div class="aside right">
@@ -421,13 +432,14 @@
       }
     }
 
-    <app-damage-floats [floats]="damageFloats()" />
+    <app-fx-layer [sprites]="fx.overlay()" />
+    <app-damage-floats [floats]="fx.floats()" />
 
     @if (shownAim(); as a) {
       <app-aim-arrow [from]="a.from" [to]="a.to" [locked]="a.locked" />
     }
 
-    @if (dragged(); as d) {
+    @if (ghost(); as d) {
       @if (dropZone(); as zone) {
         <app-drop-zone [anchor]="zone" [over]="dragOverZone()" />
       }

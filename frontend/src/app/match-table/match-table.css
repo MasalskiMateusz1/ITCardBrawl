@@ -1,8 +1,8 @@
 /*
  * Battle board layout (Board.dc.html B:18-204): the opponent's column, the board, the player's
- * column. Only tokens; the status panels, card piles, zone side columns, hand slots, overlays,
- * turn timer, loading skeleton and the hover card style themselves (their own folders), cards come
- * from ui/; the focus ring is global (styles.css).
+ * column. Only tokens; the status panels, card piles, the opponent's hand, zone side columns, hand
+ * slots, overlays, turn timer, loading skeleton and the hover card style themselves (their own
+ * folders), cards come from ui/; the focus ring is global (styles.css).
  */
 :host {
   position: fixed;
@@ -13,10 +13,12 @@
   font-family: var(--font-body);
   --gap: var(--space-3);
   --pad: var(--space-5);
-  --zone-h: clamp(212px, 30vh, 270px);
+  /* A zone fits its label and a row of cards; the opponent's hand row above takes the rest. */
+  --zone-h: calc(56px + 210px * var(--card-zoom));
   /* --ui-scale is set on the host by the table. */
   --side-w: calc(224px * var(--ui-scale));
-  --card-zoom: 1;
+  /* Below 1, so the opponent's hand row fits the design size (and every board scaled from it). */
+  --card-zoom: 0.9;
 }
 
 /*
@@ -46,7 +48,7 @@
   grid-area: main;
   position: relative;
   display: grid;
-  grid-template-rows: var(--zone-h) 56px var(--zone-h) minmax(0, 1fr);
+  grid-template-rows: auto var(--zone-h) 56px var(--zone-h) minmax(0, 1fr);
   gap: var(--gap);
 }
 
@@ -283,7 +285,7 @@ ul {
 }
 
 /*
- * Below the design size the zones (clamp) and the cards tighten. Width counts too: the board needs
+ * Below the design size the cards (and with them the zones and both hands) tighten. Width counts too: the board needs
  * five slots plus the zone side column between the two side columns.
  */
 @media (max-height: 899px), (max-width: 1599px) {

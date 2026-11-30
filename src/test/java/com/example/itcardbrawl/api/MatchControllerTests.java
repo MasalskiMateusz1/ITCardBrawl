@@ -302,6 +302,17 @@ class MatchControllerTests {
 		Map<String, Object> opponent = match.read("$.opponent");
 		assertThat(opponent).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "handCount", "board",
 				"activeEvents", "graveyardCount", "lastEvent", "graveyard");
+		// The start response carries no move of its own: a computer turn played first is in the replay.
+		Map<String, Object> view = match.read("$");
+		assertThat(view).containsOnlyKeys("matchId", "status", "turn", "player", "opponent", "result", "log", "replay",
+				"actions", "fxMs");
+		List<?> actions = match.read("$.actions");
+		assertThat(actions).isEmpty();
+		assertThat((Integer) match.read("$.fxMs")).isZero();
+		// The turn starts without a card-play bonus.
+		Map<String, Object> turnView = match.read("$.turn");
+		assertThat(turnView).containsOnlyKeys("number", "active", "timeLimitSeconds", "bonusSeconds")
+			.containsEntry("bonusSeconds", 0);
 		assertThat((Integer) match.read("$.player.budget.current")).isEqualTo(1);
 		assertThat((Integer) match.read("$.player.budget.max")).isEqualTo(1);
 		int turn = match.read("$.turn.number");
@@ -811,6 +822,44 @@ class MatchControllerTests {
 		assertThat(opponentTexts).noneMatch(text -> text.startsWith("Dobierasz"));
 		assertThat(opponentTexts).filteredOn(text -> text.contains("dobiera"))
 			.containsOnly("Przeciwnik dobiera kartę");
+		// The actions of the computer's turn: its draw (turn start) is shown without the card.
+		List<Map<String, Object>> opponentDraws = after
+			.read("$.replay[*].actions[?(@.type == 'DRAW' && @.side == 'OPPONENT')]");
+		assertThat(opponentDraws).isNotEmpty().allSatisfy(OPPONENT_DRAW_HIDDEN);
+
+		// After an opponent DRAW event (its only card in hand), the cards it draws stay hidden too.
+		String sub = "draw-" + UUID.randomUUID();
+		DocumentContext started = start(player(sub), "developers");
+		store.update("github:" + sub, entry -> entry.withMatch(withOpponentDrawEvent(entry.match())));
+		DocumentContext afterDrawEvent = endTurn(player(sub), started);
+
+		List<Map<String, Object>> drawEffects = afterDrawEvent
+			.read("$.replay[*].actions[?(@.type == 'EFFECT' && @.kind == 'DRAW' && @.side == 'OPPONENT')]");
+		assertThat(drawEffects).as("the computer plays its draw event").isNotEmpty();
+		List<Map<String, Object>> drawsAfterEvent = afterDrawEvent
+			.read("$.replay[*].actions[?(@.type == 'DRAW' && @.side == 'OPPONENT')]");
+		assertThat(drawsAfterEvent).hasSizeGreaterThanOrEqualTo(3).allSatisfy(OPPONENT_DRAW_HIDDEN);
+		List<Map<String, Object>> responseActions = afterDrawEvent.read("$.actions");
+		assertThat(responseActions).isEmpty();
+	}
+
+	private static final java.util.function.Consumer<Map<String, Object>> OPPONENT_DRAW_HIDDEN = draw -> assertThat(draw)
+		.containsOnlyKeys("type", "side", "instanceId", "durationMs")
+		.containsEntry("instanceId", null);
+
+	// The opponent's hand is only dev-stackoverflow (DRAW 2, cost 3), the boards are empty and its deck holds only
+	// cards it cannot afford next to it (the shuffle depends on the shared random): its one move is that event.
+	private Match withOpponentDrawEvent(Match m) {
+		MatchSide p = m.player();
+		MatchSide o = m.opponent();
+		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
+				List.of(), p.graveyard(), List.of());
+		List<CardInstance> deck = java.util.stream.IntStream.range(0, o.deck().size())
+			.mapToObj(i -> instance(2000 + i, "dev-tech-lead"))
+			.toList();
+		MatchSide opponent = new MatchSide(o.faction(), deck, List.of(instance(950, "dev-stackoverflow")), o.hp(), 2, 2,
+				List.of(), o.graveyard(), List.of());
+		return new Match(m.id(), m.turnNumber(), m.activeSide(), player, opponent, m.status(), m.result(), m.log());
 	}
 
 	// Computer turn steps: lightweight states without a log, with a growing number of visible entries and no
@@ -829,8 +878,9 @@ class MatchControllerTests {
 		assertThat(logSizes.getLast()).isLessThanOrEqualTo(log.size());
 		assertThat((String) after.read("$.replay[0].turn.active")).isEqualTo("OPPONENT");
 		for (Map<String, Object> step : steps) {
-			assertThat(step).containsKeys("turn", "status", "result", "player", "opponent", "logSize", "reason")
-				.doesNotContainKeys("log", "replay", "matchId");
+			assertThat(step).containsOnlyKeys("turn", "status", "result", "player", "opponent", "logSize", "reason",
+					"actions", "fxMs");
+			assertThat((Integer) step.get("fxMs")).isGreaterThanOrEqualTo((int) MatchRules.REPLAY_STEP.toMillis());
 			@SuppressWarnings("unchecked")
 			Map<String, Object> opponent = (Map<String, Object>) step.get("opponent");
 			assertThat(opponent).containsKeys("handCount", "hp").containsEntry("maxHp", MatchRules.MAX_HP)
@@ -924,8 +974,44 @@ class MatchControllerTests {
 			assertThat((Integer) match.read("$.turn.timeLimitSeconds")).isEqualTo(45);
 		}
 		assertThat((Integer) match.read("$.replay[0].turn.timeLimitSeconds")).isNull();
+		assertThat((Integer) match.read("$.replay[0].turn.bonusSeconds")).isZero();
+		assertThat((Integer) match.read("$.turn.bonusSeconds")).isZero();
 		assertThat((Integer) current(player, "pl").read("$.turn.timeLimitSeconds"))
 			.isEqualTo("IN_PROGRESS".equals(match.read("$.status")) ? 45 : null);
+	}
+
+	// The deadline allows exactly the playback the view reports: the fxMs of every step, the last included.
+	@Test
+	void deadlineAllowsTheReportedReplayFxMs() throws Exception {
+		String sub = "fx-" + UUID.randomUUID();
+		DocumentContext started = start(player(sub), "developers");
+		Instant now = clock.instant();
+
+		DocumentContext after = endTurn(player(sub), started);
+
+		if ("IN_PROGRESS".equals(after.read("$.status"))) {
+			List<Integer> stepFxMs = after.read("$.replay[*].fxMs");
+			long replayMs = stepFxMs.stream().mapToLong(Integer::longValue).sum();
+			assertThat(store.find("github:" + sub).orElseThrow().playerTurnDeadline())
+				.isEqualTo(now.plusMillis(replayMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
+		}
+	}
+
+	// Every card played adds playing time; the response reports the bonus so far, and fxMs sums its actions.
+	@Test
+	void playAddsTheCardPlayBonusToTheTurn() throws Exception {
+		String sub = "seed-" + UUID.randomUUID();
+		DocumentContext match = seededTable(sub);
+		assertThat((Integer) current(player(sub), "pl").read("$.turn.bonusSeconds")).isZero();
+
+		DocumentContext played = move(player(sub), match.read("$.matchId"), "play", playBody(match, UNTARGETED_EVENT));
+
+		assertThat((Integer) played.read("$.turn.bonusSeconds")).isEqualTo(7);
+		assertThat((Integer) played.read("$.turn.timeLimitSeconds")).isEqualTo(45);
+		List<Integer> durations = played.read("$.actions[*].durationMs");
+		assertThat((Integer) played.read("$.fxMs")).isEqualTo(durations.stream().mapToInt(Integer::intValue).sum())
+			.isGreaterThan(0);
+		assertThat((Integer) current(player(sub), "pl").read("$.turn.bonusSeconds")).isEqualTo(7);
 	}
 
 	@Test
@@ -979,6 +1065,45 @@ class MatchControllerTests {
 		assertThat(texts).contains("Tura przeciwnika " + (turn + 1));
 
 		assertThat((List<?>) current(player, "pl").read("$.replay")).isEmpty();
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void endTurnWhoseOvertimeFinishesTheMatchReturnsItsActions() throws Exception {
+		String sub = "player-" + UUID.randomUUID();
+		RequestPostProcessor player = player(sub);
+		DocumentContext started = start(player, "developers");
+		store.update("github:" + sub, entry -> entry.withMatch(withPlayerOvertimeAndOpponentAtOneHp(entry.match())));
+
+		DocumentContext after = endTurn(player, started);
+
+		assertThat((String) after.read("$.status")).isEqualTo("FINISHED");
+		assertThat((String) after.read("$.result.winner")).isEqualTo("PLAYER");
+		assertThat((List<?>) after.read("$.replay")).isEmpty();
+		List<Map<String, Object>> abilities = after.read("$.actions[?(@.type == 'ABILITY')]");
+		assertThat(abilities).singleElement().satisfies(ability -> {
+			assertThat(ability).containsEntry("side", "PLAYER")
+				.containsEntry("sourceInstanceId", OWN_CHARACTER)
+				.containsEntry("keyword", "OVERTIME");
+			// The opponent's hero (instanceId null) loses its last HP.
+			assertThat((List<Map<String, Object>>) ability.get("targets")).singleElement()
+				.satisfies(hit -> assertThat(hit).containsEntry("instanceId", null)
+					.containsEntry("side", "OPPONENT")
+					.containsEntry("delta", -1));
+		});
+		assertThat((Integer) after.read("$.fxMs")).isPositive();
+		assertThat((Object) after.read("$.turn.timeLimitSeconds")).isNull();
+	}
+
+	private Match withPlayerOvertimeAndOpponentAtOneHp(Match m) {
+		MatchSide p = m.player();
+		MatchSide o = m.opponent();
+		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
+				List.of(new BoardCharacter(instance(OWN_CHARACTER, "neu-devops"), 0, false, false)), p.graveyard(),
+				p.activeEvents());
+		MatchSide opponent = new MatchSide(o.faction(), o.deck(), o.hand(), 1, o.budgetCurrent(), o.budgetMax(),
+				o.board(), o.graveyard(), o.activeEvents());
+		return new Match(m.id(), m.turnNumber(), m.activeSide(), player, opponent, m.status(), m.result(), m.log());
 	}
 
 }

@@ -17,6 +17,7 @@ import com.example.itcardbrawl.game.CharacterStats;
 import com.example.itcardbrawl.game.Effect;
 import com.example.itcardbrawl.game.EffectScope;
 import com.example.itcardbrawl.game.Faction;
+import com.example.itcardbrawl.game.FxTimings;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEvent;
@@ -32,37 +33,64 @@ import com.example.itcardbrawl.game.Target;
  * in the request language; match and card identifiers do not depend on the language.
  */
 public record MatchView(UUID matchId, Match.Status status, TurnView turn, PlayerView player, OpponentView opponent,
-		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay) {
+		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs) {
 
+	/** The number of visible log entries sent (FX-only events do not count). */
 	static final int LOG_LIMIT = 100;
 
+	/**
+	 * A view without actions (an empty move fragment and an empty fragment for the first replay step) and without a
+	 * turn bonus.
+	 */
 	public static MatchView of(Match match, List<Match> replay, CardCatalog catalog, MatchLogFormatter formatter,
 			Language language, List<Move> legalMoves) {
-		List<MatchEvent> fullLog = match.log();
-		int dropped = Math.max(0, fullLog.size() - LOG_LIMIT);
-		return new MatchView(match.id(), match.status(), TurnView.of(match),
+		return of(match, replay, replay.isEmpty() ? 0 : replay.getFirst().log().size(), match.log().size(), 0,
+				catalog, formatter, language, legalMoves);
+	}
+
+	/**
+	 * @param replayBaseLogSize the log size before the first replay step (its actions start there)
+	 * @param moveBaseLogSize the log size before the player's in-turn move ({@code actions} start there); the final
+	 * log size when the response carries no such move
+	 * @param bonusSeconds the card-play bonus granted so far in the player's current turn
+	 * ({@link com.example.itcardbrawl.game.MatchStore.Entry#bonusSeconds()})
+	 */
+	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
+			int bonusSeconds, CardCatalog catalog, MatchLogFormatter formatter, Language language,
+			List<Move> legalMoves) {
+		List<MatchEvent> visibleLog = match.log().stream().filter(MatchEvent::visibleInLog).toList();
+		int dropped = Math.max(0, visibleLog.size() - LOG_LIMIT);
+		List<ActionView> actions = ActionView.fromLog(match, moveBaseLogSize, language);
+		return new MatchView(match.id(), match.status(), TurnView.of(match, bonusSeconds),
 				PlayerView.of(match, catalog, language, legalMoves), OpponentView.of(match, language, legalMoves),
-				ResultView.of(match.result()), fullLog.subList(dropped, fullLog.size()).stream()
+				ResultView.of(match.result()), visibleLog.subList(dropped, visibleLog.size()).stream()
 					.map(event -> LogEntryView.of(event, formatter, language)).toList(),
 				IntStream.range(0, replay.size())
-					.mapToObj(i -> ReplayStepView.of(replay.get(i), i == 0 ? null : replay.get(i - 1), dropped, catalog,
-							formatter, language))
-					.toList());
+					.mapToObj(i -> ReplayStepView.of(replay.get(i), i == 0 ? null : replay.get(i - 1),
+							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, catalog, formatter,
+							language))
+					.toList(),
+				actions, actions.stream().mapToInt(ActionView::durationMs).sum());
 	}
 
 	/**
 	 * The board state after one computer move. {@code reason} is the reason for the move that led to this step
 	 * (the {@code MoveExplained} entry from the log fragment added in this step), or {@code null} for the starting
-	 * step — its log ends at the previous turn, so it contains no reason for the current move.
+	 * step — its log ends at the previous turn, so it contains no reason for the current move. {@code logSize} counts
+	 * visible log entries only. {@code actions} are the log fragment added in this step (for the starting step: since
+	 * the log size before the end of the player's turn). {@code fxMs} is how long the SPA shows the step
+	 * ({@link FxTimings#stepMs}: the sum of its actions, at least {@link MatchRules#REPLAY_STEP}).
 	 */
 	public record ReplayStepView(TurnView turn, Match.Status status, ResultView result, PlayerView player,
-			OpponentView opponent, int logSize, String reason) {
+			OpponentView opponent, int logSize, String reason, List<ActionView> actions, int fxMs) {
 
-		static ReplayStepView of(Match step, Match previous, int droppedLog, CardCatalog catalog,
+		static ReplayStepView of(Match step, Match previous, int baseLogSize, int droppedLog, CardCatalog catalog,
 				MatchLogFormatter formatter, Language language) {
-			return new ReplayStepView(TurnView.of(step), step.status(), ResultView.of(step.result()),
+			int visible = (int) step.log().stream().filter(MatchEvent::visibleInLog).count();
+			return new ReplayStepView(TurnView.of(step, 0), step.status(), ResultView.of(step.result()),
 					PlayerView.of(step, catalog, language, List.of()), OpponentView.of(step, language, List.of()),
-						Math.max(0, step.log().size() - droppedLog), reason(step, previous, formatter, language));
+						Math.max(0, visible - droppedLog), reason(step, previous, formatter, language),
+						ActionView.fromLog(step, baseLogSize, language), FxTimings.stepMs(step, baseLogSize));
 		}
 
 		private static String reason(Match step, Match previous, MatchLogFormatter formatter, Language language) {
@@ -82,13 +110,16 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 	/**
 	 * {@code timeLimitSeconds} is the player's turn limit ({@link MatchRules#TURN_LIMIT}) during the player's turn in
 	 * a match in progress, {@code null} otherwise. The SPA counts it down from the end of the replay; the server keeps
-	 * its own deadline, so the countdown does not depend on the client's clock.
+	 * its own deadline, so the countdown does not depend on the client's clock. {@code bonusSeconds} is the card-play
+	 * bonus ({@link MatchRules#CARD_PLAY_BONUS}) granted so far in the player's turn, 0 otherwise; the SPA adds its
+	 * growth to the countdown.
 	 */
-	public record TurnView(int number, Match.Side active, Integer timeLimitSeconds) {
+	public record TurnView(int number, Match.Side active, Integer timeLimitSeconds, int bonusSeconds) {
 
-		static TurnView of(Match match) {
+		static TurnView of(Match match, int bonusSeconds) {
+			boolean playerTurn = match.isPlayerTurn();
 			return new TurnView(match.turnNumber(), match.activeSide(),
-					match.isPlayerTurn() ? (int) MatchRules.TURN_LIMIT.toSeconds() : null);
+					playerTurn ? (int) MatchRules.TURN_LIMIT.toSeconds() : null, playerTurn ? bonusSeconds : 0);
 		}
 
 	}

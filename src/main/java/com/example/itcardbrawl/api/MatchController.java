@@ -122,8 +122,8 @@ public class MatchController {
 	}
 
 	private MatchView view(MatchOutcome outcome, Locale locale) {
-		return MatchView.of(outcome.match(), outcome.replay(), catalog, logFormatter, Language.from(locale),
-				engine.legalMoves(outcome.match(), Match.Side.PLAYER));
+		return MatchView.of(outcome.match(), outcome.replay(), outcome.replayBaseLogSize(), outcome.moveBaseLogSize(),
+				outcome.bonusSeconds(), catalog, logFormatter, Language.from(locale), engine.legalMoves(outcome.match(), Match.Side.PLAYER));
 	}
 
 	// The registration + principal name uniquely identify the player across providers.

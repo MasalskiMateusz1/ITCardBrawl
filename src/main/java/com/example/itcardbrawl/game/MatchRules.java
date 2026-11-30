@@ -36,8 +36,17 @@ public final class MatchRules {
 	/** Extra server-side allowance on top of the turn limit for network and rendering delays. */
 	public static final Duration TURN_GRACE = Duration.ofSeconds(3);
 
-	/** Delay between replayed computer moves in the SPA (mirror of its {@code REPLAY_STEP_MS}). */
+	/**
+	 * The minimum time a replayed computer step is shown in the SPA; a step with FX is shown for their total
+	 * ({@link FxTimings#stepMs}).
+	 */
 	public static final Duration REPLAY_STEP = Duration.ofMillis(700);
+
+	/** Playing time added to the player's turn for every card they play, up to {@link #TURN_CAP}. */
+	public static final Duration CARD_PLAY_BONUS = Duration.ofSeconds(7);
+
+	/** The longest playable turn: {@link #TURN_LIMIT} plus the card-play bonus (without the replay and the grace). */
+	public static final Duration TURN_CAP = Duration.ofSeconds(90);
 
 	private MatchRules() {
 	}

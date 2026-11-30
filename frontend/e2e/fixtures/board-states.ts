@@ -8,7 +8,7 @@ import { midGame } from './mid-game';
 export const gameOverWin: MatchView = {
   ...midGame,
   status: 'FINISHED',
-  turn: { number: 5, active: 'PLAYER', timeLimitSeconds: null },
+  turn: { number: 5, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
   opponent: { ...midGame.opponent, hp: 0 },
   result: { winner: 'PLAYER', reason: 'HP_DEPLETED' },
   log: [
@@ -40,7 +40,12 @@ const intern: BoardCharacter = {
   faction: 'testers',
 };
 
-const opponentTurn = { number: 5, active: 'OPPONENT' as const, timeLimitSeconds: null };
+const opponentTurn = {
+  number: 5,
+  active: 'OPPONENT' as const,
+  timeLimitSeconds: null,
+  bonusSeconds: 0,
+};
 
 /** The log of the final state; each replay step shows its first `logSize` entries. */
 const replayLog: MatchView['log'] = [
@@ -53,6 +58,12 @@ const replayLog: MatchView['log'] = [
   { side: 'PLAYER', text: 'Twoja tura 6', reason: false },
 ];
 
+/**
+ * The server's minimum step (MatchRules.REPLAY_STEP): a step without actions is shown this long.
+ * The steps carry no actions, so no FX play and the shot stays deterministic.
+ */
+const MIN_STEP_MS = 700;
+
 /** Step 1: the opponent's turn begins, nothing played yet. */
 const turnStart: ReplayStep = {
   turn: opponentTurn,
@@ -62,6 +73,8 @@ const turnStart: ReplayStep = {
   opponent: { ...midGame.opponent, budget: { current: 5, max: 5 } },
   logSize: midGame.log.length + 2,
   reason: null,
+  actions: [],
+  fxMs: MIN_STEP_MS,
 };
 
 /** Step 2: the opponent played its intern, which hit the player for 1. */
@@ -79,12 +92,12 @@ const internPlayed: ReplayStep = {
 };
 
 /**
- * The player ended turn 5: the response plays back the opponent's turn (two steps shown 700 ms
- * apart) before the final state, the player's turn 6. Shown at step 2, mid-playback.
+ * The player ended turn 5: the response plays back the opponent's turn (two steps, each shown for
+ * its `fxMs`) before the final state, the player's turn 6. Shown at step 2, mid-playback.
  */
 export const opponentReplay: MatchView = {
   ...midGame,
-  turn: { number: 6, active: 'PLAYER', timeLimitSeconds: 45 },
+  turn: { number: 6, active: 'PLAYER', timeLimitSeconds: 45, bonusSeconds: 0 },
   player: { ...midGame.player, hp: 23 },
   opponent: internPlayed.opponent,
   log: replayLog,

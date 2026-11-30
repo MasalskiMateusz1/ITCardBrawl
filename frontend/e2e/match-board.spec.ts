@@ -18,9 +18,6 @@ const NOW = new Date('2026-01-05T10:01:00Z');
 /** Longer than a smooth scroll of the battle log takes in the browser (real time). */
 const SMOOTH_SCROLL_MS = 500;
 
-/** Delay between computer moves played back on the table (REPLAY_STEP_MS). */
-const REPLAY_STEP_MS = 700;
-
 /**
  * Lets the page render with the clock frozen: the board's timers (turn countdown, replay steps)
  * only move when a test advances them, so Angular's render scheduling (timers, animation frames)
@@ -226,8 +223,9 @@ test('urgent timer: ten seconds or less left', async ({ page }) => {
 test("opponent's turn: its moves played back step by step", async ({ page }) => {
   await openBoard(page, opponentReplay);
 
-  // The second step is due now; the table draws it on the next frame (the third is 700 ms away).
-  await page.clock.runFor(REPLAY_STEP_MS);
+  // The first step stays for its fxMs; then the second is due and the table draws it on the next
+  // frame (the third is the second's fxMs away).
+  await page.clock.runFor(opponentReplay.replay[0].fxMs);
   await rendered(
     page,
     page.locator('.move-reason').filter({ hasText: 'Przeciwnik dokłada tanią postać' }),

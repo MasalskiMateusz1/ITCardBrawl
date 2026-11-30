@@ -25,6 +25,13 @@
   --color-on-attack: #1a1300;
   --color-danger: #e5484d;
   --color-on-danger: #ffffff;
+  /* Heals (green) and traps (violet): both well above 7:1 against --color-bg. */
+  --color-heal: #3ddc84;
+  --color-on-heal: #04170b;
+  --color-trap: #b48cff;
+  --color-on-trap: #170a2e;
+  /* Budget gains (amber): the glow on the budget and its +N, well above 7:1 against --color-bg. */
+  --color-budget: #f5b83d;
   --color-focus: var(--color-text);
 
   /* Board slots and dividers */

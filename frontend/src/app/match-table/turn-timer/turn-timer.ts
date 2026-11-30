@@ -15,7 +15,10 @@ export class TurnTimer {
   private readonly languageService = inject(LanguageService);
 
   readonly seconds = input.required<number>();
-  /** The turn's time limit (`turn.timeLimitSeconds`), the bar's full length. */
+  /**
+   * The bar's full length: the turn's time limit plus the card-play bonus granted so far
+   * (`turn.timeLimitSeconds + turn.bonusSeconds`), so the bar never exceeds 100%.
+   */
   readonly limit = input.required<number>();
 
   protected readonly texts = this.languageService.texts;

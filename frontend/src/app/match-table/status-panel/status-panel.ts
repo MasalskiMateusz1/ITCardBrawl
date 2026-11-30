@@ -1,9 +1,11 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { BudgetView } from '../../game/match';
 import { LanguageService } from '../../i18n/language.service';
 
 /**
  * A side's status in the board aside: name, stats, and for the player budget pips and an HP bar.
+ * The pips a budget gain fills animate in; while the table's `budget` cue runs on the panel
+ * (`data-fx="budget"`, set by FxDirective) the budget figure lights up.
  * While the side is a legal attack or event target, `targetLabel` is set and the panel renders a
  * button over itself; otherwise it is a plain region. The graveyard count is a button that opens
  * the side's graveyard overlay; it stays usable while busy, aiming and after the game.
@@ -49,7 +51,20 @@ export class StatusPanel {
     const max = this.maxHp();
     return max > 0 ? Math.min(100, Math.max(0, (this.hp() / max) * 100)) : 0;
   });
-  protected readonly pips = computed(() =>
-    Array.from({ length: this.budget().max }, (_, index) => index < this.budget().current),
-  );
+  /** The first pip filled by the latest budget gain (the current budget when it did not grow). */
+  private readonly freshFrom = linkedSignal<number, number>({
+    source: () => this.budget().current,
+    computation: (current, previous) =>
+      previous === undefined ? current : Math.min(previous.source, current),
+  });
+  /** Each pip: filled, or filled by the latest gain (`fresh`, `order` among those: they animate in). */
+  protected readonly pips = computed(() => {
+    const { current, max } = this.budget();
+    const from = this.freshFrom();
+    return Array.from({ length: max }, (_, index) => ({
+      filled: index < current,
+      fresh: index >= from && index < current,
+      order: index - from,
+    }));
+  });
 }

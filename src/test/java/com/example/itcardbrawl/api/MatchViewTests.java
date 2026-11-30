@@ -19,6 +19,7 @@ import com.example.itcardbrawl.game.CardCatalogLoader;
 import com.example.itcardbrawl.game.CardInstance;
 import com.example.itcardbrawl.game.EffectScope;
 import com.example.itcardbrawl.game.Faction;
+import com.example.itcardbrawl.game.FxTimings;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.LocalizedText;
 import com.example.itcardbrawl.game.Match;
@@ -350,6 +351,262 @@ class MatchViewTests {
 		Map<String, Object> entry = json.read("$.opponent.graveyard[0]");
 		assertThat(entry).as("klucze karty na cmentarzu").containsOnlyKeys("instanceId", "cardId", "name", "type",
 				"cost", "faction", "attack", "health", "ability", "duration", "effects", "text");
+	}
+
+	// ---- Actions: what a move did, projected from its log fragment ----
+
+	@Test
+	void areaDamageHasOneHitPerCharacterIncludingKillsAndStaysOutOfTheLog() {
+		CardInstance meeting = card(100, "neu-meeting"); // DAMAGE ALL_BOARDS 5
+		BoardCharacter own = character(101, "dev-fullstack"); // 3 HP: dies
+		BoardCharacter enemyGuard = character(102, "tst-manual"); // 5 HP: dies
+		BoardCharacter enemyLead = character(103, "dev-tech-lead"); // 8 HP: survives
+		Match before = matchWithSides(List.of(meeting), List.of(own), List.of(enemyGuard, enemyLead), List.of(),
+				List.of(), List.of());
+
+		MatchView view = moveView(before, new Move.PlayCard(100));
+
+		assertThat(view.actions()).hasSize(4);
+		assertThat(view.actions().get(0)).isInstanceOfSatisfying(ActionView.Play.class, play -> {
+			assertThat(play.side()).isEqualTo(Side.PLAYER);
+			assertThat(play.instanceId()).isEqualTo(100);
+			assertThat(play.card().cardId()).isEqualTo("neu-meeting");
+			assertThat(play.card().name()).isEqualTo("Spotkanie, które mogło być mailem");
+			assertThat(play.card().type()).isEqualTo(com.example.itcardbrawl.game.CardType.EVENT);
+			assertThat(play.card().effects()).singleElement().asString().isNotBlank();
+			assertThat(play.card().ability()).isNull();
+		});
+		assertThat(view.actions().get(1)).isEqualTo(new ActionView.Effect(Side.PLAYER, 100,
+				com.example.itcardbrawl.game.EffectKind.DAMAGE, EffectScope.ALL_BOARDS, 5,
+				List.of(new ActionView.Hit(102, Side.OPPONENT, -5), new ActionView.Hit(103, Side.OPPONENT, -5),
+						new ActionView.Hit(101, Side.PLAYER, -5)),
+				FxTimings.AREA_MS));
+		assertThat(view.actions().subList(2, 4)).containsExactly(new ActionView.Defeated(Side.OPPONENT, 102, 0),
+				new ActionView.Defeated(Side.PLAYER, 101, 0));
+		// The response's fxMs is the sum of its actions: the reveal and the area effect.
+		assertThat(view.fxMs()).isEqualTo(FxTimings.PLAY_MS + FxTimings.AREA_MS);
+		// The FX-only health changes are in the domain log, but not in the battle log.
+		Match after = new MatchEngine().apply(before, Side.PLAYER, new Move.PlayCard(100));
+		assertThat(after.log()).anyMatch(MatchEvent.CharacterHealthChanged.class::isInstance);
+		assertThat(view.log()).hasSize((int) after.log().stream().filter(MatchEvent::visibleInLog).count())
+			.noneMatch(entry -> entry.text().isBlank());
+	}
+
+	@Test
+	void trapEffectHasOneHitWithDeltaZeroOnItsTarget() {
+		CardInstance trap = card(110, "tst-flaky-test");
+		BoardCharacter enemy = character(111, "dev-tech-lead");
+		Match before = matchWithSides(List.of(trap), List.of(), List.of(enemy), List.of(), List.of(), List.of());
+
+		MatchView view = moveView(before, new Move.PlayCard(110, new com.example.itcardbrawl.game.Target.Character(111)));
+
+		assertThat(view.actions()).extracting(Object::getClass)
+			.containsExactly(ActionView.Play.class, ActionView.Effect.class);
+		assertThat(view.actions().get(1)).isEqualTo(new ActionView.Effect(Side.PLAYER, 110,
+				com.example.itcardbrawl.game.EffectKind.TRAP, EffectScope.TARGET, 0,
+				List.of(new ActionView.Hit(111, Side.OPPONENT, 0)), FxTimings.TRAP_MS));
+		assertThat(((ActionView.Play) view.actions().getFirst()).card().duration()).isEqualTo(3);
+	}
+
+	@Test
+	void healOnFullHealthTargetHasDeltaZero() {
+		CardInstance heal = card(120, "dev-works-on-my-machine"); // HEAL TARGET 4
+		BoardCharacter own = character(121, "dev-fullstack");
+		Match before = matchWithSides(List.of(heal), List.of(own), List.of(), List.of(), List.of(), List.of());
+
+		MatchView view = moveView(before, new Move.PlayCard(120, new com.example.itcardbrawl.game.Target.Character(121)));
+
+		assertThat(view.actions().get(1)).isEqualTo(new ActionView.Effect(Side.PLAYER, 120,
+				com.example.itcardbrawl.game.EffectKind.HEAL, EffectScope.TARGET, 4,
+				List.of(new ActionView.Hit(121, Side.PLAYER, 0)), FxTimings.HEAL_TARGET_MS));
+	}
+
+	@Test
+	void onPlayDamageAbilityHitsTheEnemyHero() {
+		CardInstance lead = card(130, "dev-tech-lead"); // ON_PLAY_DAMAGE 4, cost 10
+		Match before = matchWithSides(List.of(lead), List.of(), List.of(), List.of(), List.of(), List.of());
+
+		MatchView view = moveView(before, new Move.PlayCard(130));
+
+		assertThat(view.actions()).hasSize(2);
+		assertThat(view.actions().get(0)).isInstanceOfSatisfying(ActionView.Play.class, play -> {
+			assertThat(play.card().attack()).isEqualTo(7);
+			assertThat(play.card().health()).isEqualTo(8);
+			assertThat(play.card().faction()).isEqualTo("developers");
+			// The revealed face carries the ability, so it can be read on the reveal.
+			assertThat(play.card().ability().keyword()).isEqualTo(AbilityKeyword.ON_PLAY_DAMAGE);
+			assertThat(play.card().ability().text()).isNotBlank();
+		});
+		assertThat(view.actions().get(1)).isEqualTo(new ActionView.Ability(Side.PLAYER, 130,
+				AbilityKeyword.ON_PLAY_DAMAGE, List.of(new ActionView.Hit(null, Side.OPPONENT, -4)),
+				FxTimings.ABILITY_MS));
+	}
+
+	@Test
+	void attackActionCarriesBothDamagesFollowedByTheDefeat() {
+		BoardCharacter attacker = character(140, "dev-tech-lead"); // 7/8
+		BoardCharacter defender = character(141, "tst-manual"); // 2/5
+		Match before = matchWithSides(List.of(), List.of(attacker), List.of(defender), List.of(), List.of(), List.of());
+
+		MatchView view = moveView(before, new Move.Attack(140, 141));
+
+		assertThat(view.actions()).containsExactly(
+				new ActionView.Attack(Side.PLAYER, 140, 141, 7, 2, FxTimings.ATTACK_MS),
+				new ActionView.Defeated(Side.OPPONENT, 141, 0));
+	}
+
+	// The end of the player's turn and the computer's: an expiring trap, draws for both sides (the opponent's
+	// without its card), budget growth; each replay step gets only its own fragment, the response none.
+	@Test
+	void replayStepsCarryTheirFragmentsAndHideTheOpponentsDraw() {
+		CardInstance trap = card(150, "tst-flaky-test");
+		BoardCharacter trapped = character(151, "dev-tech-lead");
+		CardInstance opponentTop = card(152, "dev-junior");
+		CardInstance playerTop = card(153, "dev-fullstack");
+		MatchSide player = new MatchSide(FACTION, List.of(playerTop), List.of(), MatchRules.MAX_HP, 3, 3,
+				List.of(trapped), List.of(), List.of());
+		MatchSide opponent = new MatchSide(FACTION, List.of(opponentTop), List.of(), MatchRules.MAX_HP, 3, 3,
+				List.of(), List.of(), List.of(new ActiveEvent(trap, 1, 151)));
+		List<MatchEvent> history = List.of(new MatchEvent.CardPlayed(Side.OPPONENT, trap),
+				new MatchEvent.EffectApplied(Side.OPPONENT, trap, trap.card().effects().getFirst(), trapped.instance(),
+						null));
+		Match before = new Match(ID, 3, Side.PLAYER, player, opponent, Status.IN_PROGRESS, null, history);
+		MatchEngine engine = new MatchEngine();
+		Match afterPlayerEnd = engine.apply(before, Side.PLAYER, new Move.EndTurn());
+		Match afterOpponentEnd = engine.apply(afterPlayerEnd, Side.OPPONENT, new Move.EndTurn());
+
+		MatchView view = MatchView.of(afterOpponentEnd, List.of(afterPlayerEnd, afterOpponentEnd),
+				before.log().size(), afterOpponentEnd.log().size(), 0, CATALOG, formatter, Language.PL, List.of());
+
+		assertThat(view.actions()).isEmpty();
+		assertThat(view.fxMs()).isZero();
+		assertThat(view.replay().get(0).actions()).containsExactly(
+				new ActionView.Expired(Side.OPPONENT, 150, 151, true, FxTimings.TRAP_EXPIRED_MS),
+				new ActionView.Draw(Side.OPPONENT, null, FxTimings.OPPONENT_DRAW_MS),
+				new ActionView.Budget(Side.OPPONENT, 4, 4, 3, FxTimings.BUDGET_UP_MS));
+		assertThat(view.replay().get(1).actions()).containsExactly(new ActionView.Draw(Side.PLAYER, 153, 0),
+				new ActionView.Budget(Side.PLAYER, 4, 4, 3, FxTimings.BUDGET_UP_MS));
+		// A step is shown for the sum of its actions, but at least REPLAY_STEP: 500 + 600 + 500, then max(700, 500).
+		assertThat(view.replay()).extracting(MatchView.ReplayStepView::fxMs).containsExactly(1600,
+				(int) MatchRules.REPLAY_STEP.toMillis());
+		// The silent events do not shift logSize: it counts the visible entries of each step.
+		assertThat(view.replay()).extracting(MatchView.ReplayStepView::logSize).containsExactly(
+				(int) afterPlayerEnd.log().stream().filter(MatchEvent::visibleInLog).count(), view.log().size());
+	}
+
+	@Test
+	void actionsSerializeWithTypeDiscriminator() {
+		CardInstance heal = card(160, "dev-works-on-my-machine");
+		BoardCharacter own = character(161, "dev-fullstack");
+		Match before = matchWithSides(List.of(heal), List.of(own), List.of(), List.of(), List.of(), List.of());
+
+		MatchView view = moveView(before, new Move.PlayCard(160, new com.example.itcardbrawl.game.Target.Character(161)));
+		DocumentContext json = JsonPath.parse(JsonMapper.builder().build().writeValueAsString(view));
+
+		List<String> types = json.read("$.actions[*].type");
+		assertThat(types).containsExactly("PLAY", "EFFECT");
+		Map<String, Object> play = json.read("$.actions[0]");
+		assertThat(play).containsOnlyKeys("type", "side", "instanceId", "card", "durationMs");
+		assertThat((Integer) json.read("$.actions[0].durationMs")).isEqualTo(1150);
+		assertThat((Integer) json.read("$.actions[1].durationMs")).isEqualTo(1000);
+		assertThat((Integer) json.read("$.fxMs")).isEqualTo(2150);
+		Map<String, Object> face = json.read("$.actions[0].card");
+		assertThat(face).containsOnlyKeys("cardId", "faction", "type", "name", "cost", "attack", "health", "ability", "text",
+				"effects", "duration");
+		Map<String, Object> effect = json.read("$.actions[1]");
+		assertThat(effect).containsOnlyKeys("type", "side", "sourceInstanceId", "kind", "scope", "amount", "targets",
+				"durationMs");
+		Map<String, Object> hit = json.read("$.actions[1].targets[0]");
+		assertThat(hit).containsOnlyKeys("instanceId", "side", "delta");
+	}
+
+	// Every row of the timing table, projected from one log: the actions carry the durations in log order.
+	@Test
+	void actionDurationsFollowTheTimingTable() {
+		CardInstance sprint = card(200, "neu-sprint-planning"); // BUDGET_MAX SELF 1, RUSH OWN_BOARD; cost 3
+		CardInstance forcePush = card(201, "dev-force-push"); // DAMAGE TARGET 3
+		CardInstance bugReport = card(202, "tst-vague-bug-report"); // PLAYER_DAMAGE OPPONENT 4
+		CardInstance trap = card(203, "tst-flaky-test"); // TRAP TARGET
+		CardInstance heal = card(204, "dev-works-on-my-machine"); // HEAL TARGET 4
+		CardInstance meeting = card(205, "neu-meeting"); // DAMAGE ALL_BOARDS 5
+		CardInstance stackOverflow = card(206, "dev-stackoverflow"); // DRAW SELF 2
+		CardInstance lead = card(207, "dev-tech-lead");
+		BoardCharacter own = character(208, "dev-fullstack");
+		BoardCharacter enemy = character(209, "tst-manual");
+		CardInstance drawn = card(210, "dev-junior");
+		Match base = matchWithSides(List.of(), List.of(own), List.of(enemy), List.of(), List.of(), List.of());
+		List<MatchEvent> log = List.of(new MatchEvent.TurnStarted(Side.PLAYER, 1),
+				// Budget: the turn-start growth raises current, BUDGET_MAX does not.
+				new MatchEvent.BudgetChanged(Side.PLAYER, Side.PLAYER, 3, 4, 4),
+				new MatchEvent.CardPlayed(Side.PLAYER, sprint),
+				new MatchEvent.EffectApplied(Side.PLAYER, sprint, sprint.card().effects().get(0), null, null),
+				new MatchEvent.BudgetChanged(Side.PLAYER, Side.PLAYER, 1, 1, 5),
+				new MatchEvent.EffectApplied(Side.PLAYER, sprint, sprint.card().effects().get(1), null, null),
+				new MatchEvent.EffectApplied(Side.PLAYER, forcePush, forcePush.card().effects().getFirst(),
+						enemy.instance(), null),
+				new MatchEvent.EffectApplied(Side.OPPONENT, bugReport, bugReport.card().effects().getFirst(), null,
+						null),
+				new MatchEvent.EffectApplied(Side.OPPONENT, trap, trap.card().effects().getFirst(), own.instance(), null),
+				new MatchEvent.EffectApplied(Side.PLAYER, heal, heal.card().effects().getFirst(), own.instance(), null),
+				new MatchEvent.EffectApplied(Side.PLAYER, meeting, meeting.card().effects().getFirst(), null, null),
+				new MatchEvent.EffectApplied(Side.PLAYER, meeting,
+						new com.example.itcardbrawl.game.Effect(com.example.itcardbrawl.game.EffectKind.HEAL,
+								EffectScope.OWN_BOARD, 2),
+						null, null),
+				new MatchEvent.EffectApplied(Side.PLAYER, stackOverflow, stackOverflow.card().effects().getFirst(), null,
+						null),
+				new MatchEvent.AbilityTriggered(Side.PLAYER, lead, AbilityKeyword.ON_PLAY_DAMAGE, 4),
+				new MatchEvent.Attacked(Side.PLAYER, own.instance(), enemy.instance(), 2, 2),
+				new MatchEvent.CardDrawn(Side.OPPONENT, card(211, "tst-manual")),
+				new MatchEvent.CardDrawn(Side.PLAYER, drawn),
+				new MatchEvent.EventExpired(Side.OPPONENT, trap),
+				new MatchEvent.EventExpired(Side.PLAYER, sprint),
+				new MatchEvent.CharacterDefeated(Side.OPPONENT, enemy.instance()));
+		Match match = withLog(base, log);
+
+		MatchView view = MatchView.of(match, List.of(), 0, 0, 0, CATALOG, formatter, Language.PL, List.of());
+
+		assertThat(view.actions()).extracting(action -> action.getClass().getSimpleName(), ActionView::durationMs)
+			.containsExactly(tuple("Budget", 500), // BUDGET with current up
+					tuple("Play", 1150), // PLAY
+					tuple("Effect", 0), // other EFFECT kinds (BUDGET_MAX)
+					tuple("Budget", 0), // BUDGET otherwise
+					tuple("Effect", 0), // other EFFECT kinds (RUSH)
+					tuple("Effect", 750), // DAMAGE TARGET
+					tuple("Effect", 750), // PLAYER_DAMAGE
+					tuple("Effect", 850), // TRAP
+					tuple("Effect", 1000), // HEAL TARGET
+					tuple("Effect", 700), // DAMAGE area
+					tuple("Effect", 700), // HEAL area
+					tuple("Effect", 0), // other EFFECT kinds (DRAW)
+					tuple("Ability", 750), // ABILITY
+					tuple("Attack", 900), // ATTACK
+					tuple("Draw", 600), // DRAW OPPONENT
+					tuple("Draw", 0), // DRAW PLAYER
+					tuple("Expired", 500), // EXPIRED trap
+					tuple("Expired", 0), // EXPIRED otherwise
+					tuple("Defeated", 0)); // DEFEATED
+		assertThat(view.fxMs()).isEqualTo(view.actions().stream().mapToInt(ActionView::durationMs).sum())
+			.isEqualTo(FxTimings.fragmentMs(log, 0));
+	}
+
+	// The view's turn reports the card-play bonus on the player's turn only.
+	@Test
+	void turnCarriesTheBonusOnlyOnThePlayersTurn() {
+		Match playerTurn = matchWithSides(List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+		Match opponentTurn = new Match(ID, 3, Side.OPPONENT, playerTurn.player(), playerTurn.opponent(),
+				Status.IN_PROGRESS, null, List.of());
+
+		assertThat(MatchView.of(playerTurn, List.of(), 0, 0, 14, CATALOG, formatter, Language.PL, List.of()).turn())
+			.isEqualTo(new MatchView.TurnView(2, Side.PLAYER, 45, 14));
+		assertThat(MatchView.of(opponentTurn, List.of(), 0, 0, 14, CATALOG, formatter, Language.PL, List.of()).turn())
+			.isEqualTo(new MatchView.TurnView(3, Side.OPPONENT, null, 0));
+	}
+
+	// The view of the player's in-turn move: the actions start at the log size before the move.
+	private MatchView moveView(Match before, Move move) {
+		Match after = new MatchEngine().apply(before, Side.PLAYER, move);
+		return MatchView.of(after, List.of(), 0, before.log().size(), 0, CATALOG, formatter, Language.PL, List.of());
 	}
 
 	// A match whose log consists of consecutive TurnStarted entries (turn 1..logSize), sides without cards.
