@@ -27,11 +27,17 @@ public class MatchStore {
 	 * next read shows it once; empty when there is nothing to show
 	 * @param pendingReplayBaseLogSize the log size before the first step of {@code pendingReplay} (0 when nothing is
 	 * pending)
+	 * @param pendingMoveBaseLogSize the log size before the end of turn that a rejected (stale) move ended
+	 * automatically and that finished the match (the player's OVERTIME), kept until the next read shows its fragment
+	 * once; {@link #NO_PENDING_MOVE} when there is nothing to show
 	 * @param bonusSeconds the card-play bonus ({@link MatchRules#CARD_PLAY_BONUS}) already added to the deadline of
 	 * the player's current turn; 0 at the start of a turn
 	 */
 	public record Entry(Match match, Instant playerTurnDeadline, List<Match> pendingReplay,
-			int pendingReplayBaseLogSize, int bonusSeconds) {
+			int pendingReplayBaseLogSize, int pendingMoveBaseLogSize, int bonusSeconds) {
+
+		/** {@link #pendingMoveBaseLogSize()} when no finishing fragment is pending. */
+		public static final int NO_PENDING_MOVE = -1;
 
 		public Entry {
 			Objects.requireNonNull(match, "match");
@@ -40,7 +46,7 @@ public class MatchStore {
 
 		/** An entry at the start of a turn: nothing pending to replay, no bonus yet. */
 		public Entry(Match match, Instant playerTurnDeadline) {
-			this(match, playerTurnDeadline, List.of(), 0, 0);
+			this(match, playerTurnDeadline, List.of(), 0, NO_PENDING_MOVE, 0);
 		}
 
 		/**
@@ -48,18 +54,25 @@ public class MatchStore {
 		 * pending.
 		 */
 		public Entry withMatch(Match next) {
-			return new Entry(next, playerTurnDeadline, List.of(), 0, bonusSeconds);
+			return new Entry(next, playerTurnDeadline, List.of(), 0, NO_PENDING_MOVE, bonusSeconds);
 		}
 
 		/** The same state with the given computer turn (and the log size before it) kept for the next read. */
 		public Entry withPendingReplay(List<Match> replay, int replayBaseLogSize) {
-			return new Entry(match, playerTurnDeadline, replay, replayBaseLogSize, bonusSeconds);
+			return new Entry(match, playerTurnDeadline, replay, replayBaseLogSize, pendingMoveBaseLogSize,
+					bonusSeconds);
+		}
+
+		/** The same state with the given finishing end-of-turn fragment's base kept for the next read. */
+		public Entry withPendingMove(int moveBaseLogSize) {
+			return new Entry(match, playerTurnDeadline, pendingReplay, pendingReplayBaseLogSize, moveBaseLogSize,
+					bonusSeconds);
 		}
 
 		/** The deadline extended by {@code seconds}, which are added to the bonus as well. */
 		public Entry withBonus(int seconds) {
 			return new Entry(match, playerTurnDeadline == null ? null : playerTurnDeadline.plusSeconds(seconds),
-					pendingReplay, pendingReplayBaseLogSize, bonusSeconds + seconds);
+					pendingReplay, pendingReplayBaseLogSize, pendingMoveBaseLogSize, bonusSeconds + seconds);
 		}
 
 	}

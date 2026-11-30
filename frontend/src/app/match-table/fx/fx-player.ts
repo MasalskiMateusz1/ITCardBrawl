@@ -614,16 +614,12 @@ export class FxPlayer {
 }
 
 /**
- * Places the actions back-to-back and finds their impacts. Follows the budgets and the opponent's
- * hand size from the state before them (`before`), for each budget gain and the slot each opponent
- * draw lands in.
+ * Places the actions back-to-back and finds their impacts. A budget gain is the action's own
+ * change (`current - previous`: a card's cost is paid without an action). Follows the opponent's
+ * hand size from the state before the actions (`before`), for the slot each opponent draw lands in.
  */
 function schedule(actions: Action[], before: MatchView | null): Slot[] {
   let start = 0;
-  const budgets: Record<Side, number | null> = {
-    PLAYER: before?.player.budget.current ?? null,
-    OPPONENT: before?.opponent.budget.current ?? null,
-  };
   let backs = before?.opponent.handCount ?? 0;
   return actions.map((action, index) => {
     const offset = impactOffset(actions, index);
@@ -631,9 +627,7 @@ function schedule(actions: Action[], before: MatchView | null): Slot[] {
     let gain = 0;
     let back = 0;
     if (action.type === 'BUDGET') {
-      const previous = budgets[action.side];
-      gain = previous === null ? 0 : action.current - previous;
-      budgets[action.side] = action.current;
+      gain = action.current - action.previous;
     } else if (action.side === 'OPPONENT' && action.type === 'PLAY') {
       backs = Math.max(0, backs - 1);
     } else if (isOpponentDraw(action)) {

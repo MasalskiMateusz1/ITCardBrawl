@@ -598,6 +598,20 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 - Per-step extra-data precedent: `context/archive/2026-11-21-sensible-computer-opponent/reviews/impl-review.md:45`
 - FX extraction follow-up: `context/archive/2026-11-22-prod-ui/follow-ups/review-fixes.md:14-16`
 
+## Deviations from plan
+
+Recorded after implementation (impl-review F3, 2026-11-30). The phase blocks above are left as planned.
+
+- **`BudgetChanged` carries `previousCurrent`** (P1): `(side, affected, previousCurrent, current, max)`. It prices "BUDGET with current up" from the log. Since the review fix F1, the `BUDGET` action also sends `previous`, and the SPA floats `current − previous`, because a card's cost is paid without an event.
+- **`CardFaceView.ability`** (P4, commit 4669438): the reveal shows the card's ability. An ability with no Hit still flies to the hero, without a number.
+- **The reveal does not hand off** (P4, commit 262d629): the revealed card holds at the centre while its effects fly from it, then disappears as the state applies. Nothing flies into the board slot or the events pile.
+- **The opponent hand is its own component** (P5): `match-table/opponent-hand/`, with a `landing` input that hides a back until its draw lands. There is also a new `--color-budget` token next to heal and trap.
+- **Centred event drag** (P6 manual pass, user-directed, despite "Gestures stay"): a dragged targeted event parks at the board centre as the lifted card. The aim arrow runs from there, and its reveal starts at the centre. Characters and area events keep the ghost.
+- **An end of turn that finishes the match returns its fragment** (P6 manual pass, user-directed): the player's finishing OVERTIME arrives as `actions`/`fxMs` of the end-turn response. After an automatic end of turn, the next `GET /current` carries them once. This goes against the P1 contract "actions empty for current/end-turn" in that one case.
+- **The last replay step plays and is paid for** (impl-review F2, Fix A): the last step plays its actions (except the player's own DRAW, which the final view's fly-in shows) before the countdown starts. `FxTimings.replayMs` counts every step, so the allowance still equals the SPA's wait. This replaces "the last step is never rendered".
+- **No timing tune** (P6): the manual pass accepted the starting `FxTimings` values unchanged.
+- **E2E baselines**: 23 PNGs changed, not 24 + loading. `load-error` and the 1280×720 overlay shots (active events, graveyards) came out byte-identical.
+
 ## Progress
 
 > Convention: `- [ ]` pending, `- [x]` done. Append ` — <commit sha>` when a step lands. Do not rename step titles. See `references/progress-format.md`.

@@ -299,12 +299,16 @@ export type DefeatedAction = {
   durationMs: number;
 };
 
-/** `side` is the side whose budget changed; the values are after the change. */
+/**
+ * `side` is the side whose budget changed; `current` and `max` are after the change, `previous`
+ * is the current value before it.
+ */
 export type BudgetAction = {
   type: 'BUDGET';
   side: Side;
   current: number;
   max: number;
+  previous: number;
   durationMs: number;
 };
 

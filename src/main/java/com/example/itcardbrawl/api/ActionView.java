@@ -1,7 +1,9 @@
 package com.example.itcardbrawl.api;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.example.itcardbrawl.game.AbilityKeyword;
 import com.example.itcardbrawl.game.Card;
@@ -68,8 +70,11 @@ public sealed interface ActionView {
 	record Defeated(Side side, int instanceId, int durationMs) implements ActionView {
 	}
 
-	/** {@code side} is the side whose budget changed; the values are after the change. */
-	record Budget(Side side, int current, int max, int durationMs) implements ActionView {
+	/**
+	 * {@code side} is the side whose budget changed; {@code current} and {@code max} are after the change,
+	 * {@code previous} is the current value before it.
+	 */
+	record Budget(Side side, int current, int max, int previous, int durationMs) implements ActionView {
 	}
 
 	/** An active event of {@code side} that expired; {@code targetId} is its target character, if it had one. */
@@ -101,19 +106,31 @@ public sealed interface ActionView {
 
 	/**
 	 * The actions of the log fragment {@code match.log()[from..]}. {@code match} is the state at the end of the
-	 * fragment; its full log is used to find the owner of a character and the target of an expiring event.
+	 * fragment; its full log is used to find the owner of a character and the target of an expiring event (indexed
+	 * once per call).
 	 */
 	static List<ActionView> fromLog(Match match, int from, Language language) {
 		List<MatchEvent> log = match.log();
+		// Over the full log, in one pass: the side that first played each card, and the character each event's TARGET
+		// effect was last applied to.
+		Map<Integer, Side> playedBy = new HashMap<>();
+		Map<Integer, Integer> eventTargets = new HashMap<>();
+		for (MatchEvent event : log) {
+			if (event instanceof MatchEvent.CardPlayed played) {
+				playedBy.putIfAbsent(played.card().instanceId(), played.side());
+			}
+			else if (event instanceof MatchEvent.EffectApplied applied && applied.targetCharacter() != null) {
+				eventTargets.put(applied.card().instanceId(), applied.targetCharacter().instanceId());
+			}
+		}
 		List<ActionView> actions = new ArrayList<>();
 		// The EFFECT/ABILITY action that collects the following hits, and its position in actions.
 		ActionView open = null;
 		int openIndex = -1;
 		List<Hit> hits = new ArrayList<>();
-		int[] durations = FxTimings.durations(log);
 		for (int i = Math.min(Math.max(from, 0), log.size()); i < log.size(); i++) {
 			MatchEvent event = log.get(i);
-			int ms = durations[i];
+			int ms = FxTimings.durationMs(event);
 			if (event instanceof MatchEvent.CharacterHealthChanged changed) {
 				if (open != null) {
 					hits.add(new Hit(changed.card().instanceId(), changed.owner(), changed.delta()));
@@ -139,7 +156,8 @@ public sealed interface ActionView {
 						CardFaceView.of(e.card(), language), ms);
 				case MatchEvent.EffectApplied e -> {
 					if (e.effect().kind() == EffectKind.TRAP && e.targetCharacter() != null) {
-						hits.add(new Hit(e.targetCharacter().instanceId(), owner(match, e.targetCharacter()), 0));
+						hits.add(new Hit(e.targetCharacter().instanceId(),
+								owner(match, e.targetCharacter().instanceId(), playedBy), 0));
 					}
 					yield new Effect(e.side(), e.card().instanceId(), e.effect().kind(), e.effect().scope(),
 							e.effect().amount(), List.of(), ms);
@@ -151,9 +169,10 @@ public sealed interface ActionView {
 				case MatchEvent.CardDrawn e -> new Draw(e.side(), e.side() == Side.PLAYER ? e.card().instanceId() : null,
 						ms);
 				case MatchEvent.CharacterDefeated e -> new Defeated(e.side(), e.card().instanceId(), ms);
-				case MatchEvent.BudgetChanged e -> new Budget(e.affected(), e.current(), e.max(), ms);
+				case MatchEvent.BudgetChanged e ->
+					new Budget(e.affected(), e.current(), e.max(), e.previousCurrent(), ms);
 				case MatchEvent.EventExpired e -> new Expired(e.side(), e.card().instanceId(),
-						eventTarget(log, e.card()), isTrap(e.card()), ms);
+						eventTargets.get(e.card().instanceId()), e.card().card().hasEffect(EffectKind.TRAP), ms);
 				case MatchEvent.MoveExplained e -> null;
 				case MatchEvent.TurnStarted e -> null;
 				case MatchEvent.TurnEnded e -> null;
@@ -189,27 +208,13 @@ public sealed interface ActionView {
 	}
 
 	// The board a character is on; for one no longer on the board, the side that played it.
-	private static Side owner(Match match, CardInstance character) {
+	private static Side owner(Match match, int instanceId, Map<Integer, Side> playedBy) {
 		for (Side side : Side.values()) {
-			if (match.side(side).board().stream().anyMatch(c -> c.instance().instanceId() == character.instanceId())) {
+			if (match.side(side).board().stream().anyMatch(c -> c.instance().instanceId() == instanceId)) {
 				return side;
 			}
 		}
-		return match.log().stream().filter(MatchEvent.CardPlayed.class::isInstance).map(MatchEvent.CardPlayed.class::cast)
-			.filter(played -> played.card().instanceId() == character.instanceId())
-			.map(MatchEvent.CardPlayed::side).findFirst().orElse(null);
-	}
-
-	// The character an expiring event targeted: the one its TARGET effect was applied to, if any.
-	private static Integer eventTarget(List<MatchEvent> log, CardInstance event) {
-		return log.stream().filter(MatchEvent.EffectApplied.class::isInstance).map(MatchEvent.EffectApplied.class::cast)
-			.filter(applied -> applied.card().instanceId() == event.instanceId() && applied.targetCharacter() != null)
-			.map(applied -> applied.targetCharacter().instanceId()).reduce((first, second) -> second).orElse(null);
-	}
-
-	private static boolean isTrap(CardInstance event) {
-		return event.card().effects() != null
-				&& event.card().effects().stream().anyMatch(effect -> effect.kind() == EffectKind.TRAP);
+		return playedBy.get(instanceId);
 	}
 
 }

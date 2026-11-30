@@ -19,13 +19,17 @@ import {
   Target,
 } from '../game/match';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
+import { FxPlayer } from './fx/fx-player';
 import { MatchTable } from './match-table';
 
 /** How long the fixture's first replay step is shown (its `fxMs`), and the second one. */
 const FIRST_STEP_MS = 2000;
 const STEP_MS = 1000;
-/** The whole playback of endTurnResponse(): the last step is never shown. */
-const PLAYBACK_MS = FIRST_STEP_MS + STEP_MS;
+/**
+ * The whole playback of endTurnResponse(), the last step included: it plays over the final view
+ * before the countdown starts.
+ */
+const PLAYBACK_MS = FIRST_STEP_MS + STEP_MS + STEP_MS;
 
 const MATCH_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -2335,8 +2339,11 @@ describe('MatchTable', () => {
       expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
 
       advance(fixture, ATTACK_MS - IMPACT_MS);
-      expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(element.querySelector('[data-fx]')).toBeNull();
+      // The last step plays over the final view for its own fxMs.
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      advance(fixture, last.fxMs);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
     });
 
     it("blocks the controls while the own move's FX run", async () => {
@@ -2574,6 +2581,43 @@ describe('MatchTable', () => {
       expect(element.querySelector('app-board-overlay.result')).not.toBeNull();
     });
 
+    it("plays the last step's end-of-turn OVERTIME before the countdown, without the player's draw", async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      const fxPlay = vi.spyOn(fixture.debugElement.injector.get(FxPlayer), 'play');
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, second, last] = response.replay;
+      const overtime: Action = {
+        type: 'ABILITY',
+        side: 'OPPONENT',
+        sourceInstanceId: 21,
+        keyword: 'OVERTIME',
+        targets: [{ instanceId: null, side: 'PLAYER', delta: -1 }],
+        durationMs: 750,
+      };
+      const draw: Action = { type: 'DRAW', side: 'PLAYER', instanceId: 99, durationMs: 0 };
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        turn: { ...response.turn, timeLimitSeconds: 45 },
+        replay: [first, second, { ...last, actions: [overtime, draw], fxMs: 750 }],
+      });
+      fixture.detectChanges();
+
+      advance(fixture, FIRST_STEP_MS + STEP_MS);
+      expect(element.querySelector('app-fx-layer path.bolt')).not.toBeNull();
+      expect(fxPlay).toHaveBeenLastCalledWith([overtime], expect.anything());
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(element.querySelector('.turn-timer')).toBeNull();
+
+      advance(fixture, 749);
+      expect(element.querySelector('.turn-timer')).toBeNull();
+      advance(fixture, 1);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 45 s');
+    });
+
     it('lets a trapped character break free when its trap expires, then drops the chains', async () => {
       const match = boardView();
       const trapped = {
@@ -2622,6 +2666,7 @@ describe('MatchTable', () => {
   });
 
   describe('opponent draws and budget gains', () => {
+    const PLAY_MS = 1150;
     const DRAW_MS = 600;
     const BUDGET_MS = 500;
     const EXPIRED_MS = 500;
@@ -2659,8 +2704,8 @@ describe('MatchTable', () => {
       durationMs: DRAW_MS,
     };
 
-    function budgetAction(side: Side, current: number, max: number): Action {
-      return { type: 'BUDGET', side, current, max, durationMs: BUDGET_MS };
+    function budgetAction(side: Side, current: number, max: number, previous: number): Action {
+      return { type: 'BUDGET', side, current, max, previous, durationMs: BUDGET_MS };
     }
 
     it("flies the opponent's draw from its deck into its hand, and shows the new back as it lands", async () => {
@@ -2757,7 +2802,7 @@ describe('MatchTable', () => {
           {
             ...first,
             opponent: { ...first.opponent, budget: { current: 4, max: 4 } },
-            actions: [budgetAction('OPPONENT', 4, 4)],
+            actions: [budgetAction('OPPONENT', 4, 4, 0)],
           },
           ...rest,
         ],
@@ -2786,7 +2831,7 @@ describe('MatchTable', () => {
       httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
         ...match,
         player: { ...match.player, budget: { current: 3, max: 3 } },
-        actions: [budgetAction('PLAYER', 3, 3)],
+        actions: [budgetAction('PLAYER', 3, 3, 1)],
         fxMs: BUDGET_MS,
       });
       fixture.detectChanges();
@@ -2798,6 +2843,51 @@ describe('MatchTable', () => {
 
       advance(fixture, BUDGET_MS);
       expect(panel(element, 'player').getAttribute('data-fx')).toBeNull();
+    });
+
+    it("floats a played card's own budget gain, not the gain net of the card's cost", async () => {
+      const match = boardView();
+      const fixture = await renderFixture({
+        ...match,
+        player: { ...match.player, budget: { current: 3, max: 5 } },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const card = match.player.hand[0];
+      playButtons(element)[0].click();
+      // The cost (1) is paid without an action: 3 → 2, then the card's gain 2 → 4.
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...match,
+        player: { ...match.player, budget: { current: 4, max: 5 } },
+        actions: [
+          {
+            type: 'PLAY',
+            side: 'PLAYER',
+            instanceId: card.instanceId,
+            card: {
+              cardId: card.cardId,
+              faction: card.faction,
+              type: card.type,
+              name: card.name,
+              cost: 1,
+              attack: card.attack,
+              health: card.health,
+              text: card.text,
+              effects: [],
+              duration: null,
+            },
+            durationMs: PLAY_MS,
+          },
+          budgetAction('PLAYER', 4, 5, 2),
+        ],
+        fxMs: PLAY_MS + BUDGET_MS,
+      });
+      fixture.detectChanges();
+      expect(budgetFloats(element)).toEqual([]);
+
+      advance(fixture, PLAY_MS);
+      expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
+      expect(budgetFloats(element)).toEqual(['+2']);
     });
 
     it("cues the player's turn-start budget growth of the last step over the final view", async () => {
@@ -2814,13 +2904,14 @@ describe('MatchTable', () => {
         replay: [
           first,
           second,
-          { ...last, player: grown, actions: [budgetAction('PLAYER', 4, 4)] },
+          { ...last, player: grown, actions: [budgetAction('PLAYER', 4, 4, 3)] },
         ],
       });
       fixture.detectChanges();
       expect(budgetFloats(element)).toEqual([]);
 
-      advance(fixture, PLAYBACK_MS);
+      // The last step starts once the earlier steps are done.
+      advance(fixture, PLAYBACK_MS - last.fxMs);
       expect(panel(element, 'player').getAttribute('data-fx')).toBe('budget');
       // From the 3 left at the end of the player's previous turn.
       expect(budgetFloats(element)).toEqual(['+1']);
@@ -2960,7 +3051,16 @@ describe('MatchTable', () => {
       expect(element.querySelectorAll('.opponent .board .character').length).toBe(3);
       expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
 
+      // The last step shows the final view, but the controls wait for its fxMs.
       advance(fixture, STEP_MS);
+      expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
+      expect(logTexts(element)).toEqual(LOG.map((entry) => entry.text));
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(element.querySelector('.end-turn')).toBeNull();
+      advance(fixture, STEP_MS - 1);
+      expect(element.querySelector('.end-turn')).toBeNull();
+
+      advance(fixture, 1);
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
       expect(logTexts(element)).toEqual(LOG.map((entry) => entry.text));
@@ -2999,6 +3099,11 @@ describe('MatchTable', () => {
         'Przeciwnik: naciska — QA Senior zadaje Ci 4 obrażenia',
       );
 
+      // The last step plays over the final view without a caption.
+      advance(fixture, STEP_MS);
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(element.querySelector('.move-reason')).toBeNull();
+
       advance(fixture, STEP_MS);
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(element.querySelector('.move-reason')).toBeNull();
@@ -3022,6 +3127,9 @@ describe('MatchTable', () => {
       advance(fixture, FIRST_STEP_MS);
       httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
       expect(logTexts(element).length).toBe(3);
+
+      advance(fixture, STEP_MS);
+      httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
 
       advance(fixture, STEP_MS);
       httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush({
@@ -3092,8 +3200,13 @@ describe('MatchTable', () => {
       expect(timer(element)).toBeNull();
       advance(fixture, FIRST_STEP_MS);
       expect(timer(element)).toBeNull();
-
+      // The last step still plays (over the final view) before the countdown starts.
       advance(fixture, STEP_MS);
+      expect(timer(element)).toBeNull();
+      advance(fixture, STEP_MS - 1);
+      expect(timer(element)).toBeNull();
+
+      advance(fixture, 1);
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(timer(element)).toBe('Pozostało: 45 s');
       expect(element.querySelector('.turn-timer')?.getAttribute('role')).toBe('timer');

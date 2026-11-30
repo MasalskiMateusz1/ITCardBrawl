@@ -19,6 +19,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
 import {
+  Action,
   BoardCharacter,
   CardType,
   HandCard,
@@ -1390,7 +1391,7 @@ export class MatchTable {
    * actions of the player's move, at their first impact while they play (`rects`: their elements
    * before the request). With `replay` each step plays its actions over the previous state, shows
    * its state at their first impact and stays for its `fxMs`; the final state replaces the last
-   * step.
+   * step's state (see finishReplay for what follows it).
    */
   private show(match: MatchView, rects?: FxRects): void {
     this.stopReplay();
@@ -1421,41 +1422,31 @@ export class MatchTable {
     }
     this.replaying.set(true);
     const playStep = (index: number): void => {
-      if (index === steps.length - 1) {
-        this.replayTimer = null;
-        this.finishReplay(match, steps[index]);
-        return;
-      }
       const step = steps[index];
-      this.replayReason.set(step.reason);
-      this.fx.play(step.actions, {
+      const last = index === steps.length - 1;
+      // The last step is captioned with no reason, as before it was played.
+      this.replayReason.set(last ? null : step.reason);
+      // The last step shows the final view. It is the end of the computer's turn (its OVERTIME,
+      // expiring events) and the start of the player's (budget growth), or the computer's winning
+      // move; the player's own draws are left to the final view's hand fly-in.
+      this.fx.play(last ? step.actions.filter((action) => !isPlayerDraw(action)) : step.actions, {
         before: this.match(),
-        apply: () => this.setMatch(stepView(match, step)),
+        apply: () => this.setMatch(last ? match : stepView(match, step)),
       });
-      this.replayTimer = setTimeout(() => playStep(index + 1), step.fxMs);
+      this.replayTimer = setTimeout(
+        () => (last ? this.finishReplay(match) : playStep(index + 1)),
+        step.fxMs,
+      );
     };
     playStep(0);
   }
 
   /**
-   * Ends the playback on the final view, which replaces the last step. That step is the start of
-   * the player's turn, whose budget growth still gets its cue over the final view; or, when the
-   * computer won, its winning move, which plays in full before the final view shows.
+   * Ends the playback once the last step's `fxMs` has passed (the server allows for every step):
+   * the countdown starts and the controls are released.
    */
-  private finishReplay(match: MatchView, last: ReplayStep): void {
-    const shown =
-      match.status === 'FINISHED'
-        ? last.actions
-        : last.actions.filter((action) => action.type === 'BUDGET');
-    if (shown.length === 0) {
-      this.setMatch(match);
-    } else {
-      this.fx.play(shown, {
-        before: this.match(),
-        apply: () => this.setMatch(match),
-        done: () => this.endTurnIfTimeUp(),
-      });
-    }
+  private finishReplay(match: MatchView): void {
+    this.replayTimer = null;
     this.updateCountdown(match);
     this.replaying.set(false);
     this.replayReason.set(null);
@@ -1463,6 +1454,7 @@ export class MatchTable {
       this.reloadAfterReplay = false;
       this.loadMatch();
     }
+    this.endTurnIfTimeUp();
   }
 
   /**
@@ -1610,6 +1602,10 @@ export class MatchTable {
       },
     });
   }
+}
+
+function isPlayerDraw(action: Action): boolean {
+  return action.type === 'DRAW' && action.side === 'PLAYER';
 }
 
 /** The final state with the step's table and the part of the log visible at that step. */

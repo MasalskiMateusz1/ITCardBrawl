@@ -980,7 +980,7 @@ class MatchControllerTests {
 			.isEqualTo("IN_PROGRESS".equals(match.read("$.status")) ? 45 : null);
 	}
 
-	// The deadline allows exactly the playback the view reports: the fxMs of every step but the last.
+	// The deadline allows exactly the playback the view reports: the fxMs of every step, the last included.
 	@Test
 	void deadlineAllowsTheReportedReplayFxMs() throws Exception {
 		String sub = "fx-" + UUID.randomUUID();
@@ -991,7 +991,7 @@ class MatchControllerTests {
 
 		if ("IN_PROGRESS".equals(after.read("$.status"))) {
 			List<Integer> stepFxMs = after.read("$.replay[*].fxMs");
-			long replayMs = stepFxMs.subList(0, stepFxMs.size() - 1).stream().mapToLong(Integer::longValue).sum();
+			long replayMs = stepFxMs.stream().mapToLong(Integer::longValue).sum();
 			assertThat(store.find("github:" + sub).orElseThrow().playerTurnDeadline())
 				.isEqualTo(now.plusMillis(replayMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
 		}

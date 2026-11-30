@@ -483,9 +483,9 @@ class MatchViewTests {
 		assertThat(view.replay().get(0).actions()).containsExactly(
 				new ActionView.Expired(Side.OPPONENT, 150, 151, true, FxTimings.TRAP_EXPIRED_MS),
 				new ActionView.Draw(Side.OPPONENT, null, FxTimings.OPPONENT_DRAW_MS),
-				new ActionView.Budget(Side.OPPONENT, 4, 4, FxTimings.BUDGET_UP_MS));
+				new ActionView.Budget(Side.OPPONENT, 4, 4, 3, FxTimings.BUDGET_UP_MS));
 		assertThat(view.replay().get(1).actions()).containsExactly(new ActionView.Draw(Side.PLAYER, 153, 0),
-				new ActionView.Budget(Side.PLAYER, 4, 4, FxTimings.BUDGET_UP_MS));
+				new ActionView.Budget(Side.PLAYER, 4, 4, 3, FxTimings.BUDGET_UP_MS));
 		// A step is shown for the sum of its actions, but at least REPLAY_STEP: 500 + 600 + 500, then max(700, 500).
 		assertThat(view.replay()).extracting(MatchView.ReplayStepView::fxMs).containsExactly(1600,
 				(int) MatchRules.REPLAY_STEP.toMillis());

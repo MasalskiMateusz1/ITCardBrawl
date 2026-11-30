@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class MatchService {
 
-	private static final int NO_MOVE = -1;
+	private static final int NO_MOVE = Entry.NO_PENDING_MOVE;
 
 	private final MatchFactory factory;
 
@@ -100,8 +100,10 @@ public class MatchService {
 				// The expired turn is ended and stored with its computer turn for the next read (the SPA reloads
 				// after the 409); the move itself is stale (thrown after the update).
 				timedOut.set(true);
-				return endPlayerTurn(current.match(), now, replay, replayBase, moveBase).withPendingReplay(replay.get(),
-						replayBase.get());
+				// A finishing end of turn (no computer turn) keeps its fragment's base for the next read instead.
+				return endPlayerTurn(current.match(), now, replay, replayBase, moveBase)
+					.withPendingReplay(replay.get(), replayBase.get())
+					.withPendingMove(moveBase.get());
 			}
 			Match match = current.match();
 			if (!match.id().equals(matchId)) {
@@ -130,7 +132,8 @@ public class MatchService {
 	/**
 	 * The player's current match. When the player's turn deadline has passed, the turn is ended automatically first;
 	 * {@code replay} is then the computer turn as after a manual end of turn. A computer turn kept by a move rejected
-	 * after the deadline is returned once and cleared. Otherwise {@code replay} is empty.
+	 * after the deadline is returned once and cleared; so is the end-of-turn fragment of such a move when that end of
+	 * turn finished the match (as the outcome's move). Otherwise {@code replay} is empty.
 	 */
 	public Optional<MatchOutcome> current(String playerKey) {
 		AtomicReference<List<Match>> replay = new AtomicReference<>(List.of());
@@ -144,10 +147,11 @@ public class MatchService {
 			if (expired(current, now)) {
 				return endPlayerTurn(current.match(), now, replay, replayBase, moveBase);
 			}
-			if (!current.pendingReplay().isEmpty()) {
+			if (!current.pendingReplay().isEmpty() || current.pendingMoveBaseLogSize() != NO_MOVE) {
 				replay.set(current.pendingReplay());
 				replayBase.set(current.pendingReplayBaseLogSize());
-				return current.withPendingReplay(List.of(), 0);
+				moveBase.set(current.pendingMoveBaseLogSize());
+				return current.withPendingReplay(List.of(), 0).withPendingMove(NO_MOVE);
 			}
 			return current;
 		}).map(entry -> outcome(entry, replay.get(), replayBase.get(), moveBase.get()));

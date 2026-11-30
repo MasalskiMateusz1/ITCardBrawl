@@ -109,8 +109,8 @@ describe('FxPlayer', () => {
     const apply = vi.fn();
     fx.play(
       [
-        // No impact: the budget did not rise since the state before (none here).
-        { type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, durationMs: 600 },
+        // No impact: the budget did not rise.
+        { type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, previous: 3, durationMs: 600 },
         attack('PLAYER', 1, 2, 3),
       ],
       {
@@ -131,10 +131,13 @@ describe('FxPlayer', () => {
 
   it('applies at once when no action has an impact', () => {
     const apply = vi.fn();
-    fx.play([{ type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, durationMs: 500 }], {
-      before: null,
-      apply,
-    });
+    fx.play(
+      [{ type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, previous: 3, durationMs: 500 }],
+      {
+        before: null,
+        apply,
+      },
+    );
 
     expect(apply).toHaveBeenCalledTimes(1);
     expect(fx.playing()).toBe(true);
@@ -220,11 +223,14 @@ describe('FxPlayer', () => {
       durationMs: 1150,
     };
     const done = vi.fn();
-    fx.play([{ type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, durationMs: 600 }, play], {
-      before: null,
-      apply,
-      done,
-    });
+    fx.play(
+      [{ type: 'BUDGET', side: 'PLAYER', current: 3, max: 3, previous: 3, durationMs: 600 }, play],
+      {
+        before: null,
+        apply,
+        done,
+      },
+    );
     advance(600 + 1149);
     expect(apply).not.toHaveBeenCalled();
     advance(1);

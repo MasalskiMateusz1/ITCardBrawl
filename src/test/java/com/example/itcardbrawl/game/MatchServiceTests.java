@@ -201,11 +201,11 @@ class MatchServiceTests {
 
 	// --- Turn time limit ---
 
-	// The replay shown before the player's turn: Σ step fxMs (each at least REPLAY_STEP), the last step excluded.
+	// The replay shown before the player's turn: Σ step fxMs (each at least REPLAY_STEP), the last step included.
 	private static long replayMs(MatchOutcome outcome) {
 		List<Match> replay = outcome.replay();
 		long sum = 0;
-		for (int i = 0; i < replay.size() - 1; i++) {
+		for (int i = 0; i < replay.size(); i++) {
 			int base = i == 0 ? outcome.replayBaseLogSize() : replay.get(i - 1).log().size();
 			int stepMs = FxTimings.stepMs(replay.get(i), base);
 			assertThat(stepMs).isGreaterThanOrEqualTo((int) MatchRules.REPLAY_STEP.toMillis());
@@ -473,6 +473,29 @@ class MatchServiceTests {
 		assertThat(outcome.replay()).isEmpty();
 		assertThat(outcome.playerTurnDeadline()).isNull();
 		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
+		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
+		// A later read carries no move.
+		MatchOutcome again = service.current(KEY).orElseThrow();
+		assertThat(again.moveBaseLogSize()).isEqualTo(again.match().log().size());
+	}
+
+	@Test
+	void currentAfterAMoveRejectedPastTheDeadlineFinishingTheMatchCarriesTheEndOfTurnFragmentOnce() {
+		MatchService service = service(true);
+		Match match = seedOvertimeKill(service);
+		clock.advance(Duration.ofMinutes(10));
+		assertThatThrownBy(() -> service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()))
+			.isInstanceOf(StaleMoveException.class);
+
+		MatchOutcome outcome = service.current(KEY).orElseThrow();
+
+		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
+		assertThat(outcome.replay()).isEmpty();
+		assertThat(outcome.playerTurnDeadline()).isNull();
+		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
+		assertThat(outcome.match().log().subList(outcome.moveBaseLogSize(), outcome.match().log().size()))
+			.contains(new MatchEvent.AbilityTriggered(Side.PLAYER, match.player().board().getFirst().instance(),
+					AbilityKeyword.OVERTIME, 1));
 		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
 		// A later read carries no move.
 		MatchOutcome again = service.current(KEY).orElseThrow();

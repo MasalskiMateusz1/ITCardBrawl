@@ -48,41 +48,32 @@ public final class FxTimings {
 				|| keyword == AbilityKeyword.OVERTIME;
 	}
 
-	/**
-	 * The duration of the action projected from each log event ({@code durations[i]} for {@code log[i]}); 0 for an
-	 * event without an action or without FX.
-	 */
-	public static int[] durations(List<MatchEvent> log) {
-		int[] durations = new int[log.size()];
-		for (int i = 0; i < log.size(); i++) {
-			MatchEvent event = log.get(i);
-			durations[i] = switch (event) {
-				case MatchEvent.CardPlayed e -> PLAY_MS;
-				case MatchEvent.EffectApplied e -> effect(e.effect().kind(), e.effect().scope());
-				case MatchEvent.AbilityTriggered e -> shownAbility(e.keyword()) ? ABILITY_MS : 0;
-				case MatchEvent.Attacked e -> ATTACK_MS;
-				case MatchEvent.CardDrawn e -> e.side() == Side.OPPONENT ? OPPONENT_DRAW_MS : 0;
-				case MatchEvent.BudgetChanged e -> e.current() > e.previousCurrent() ? BUDGET_UP_MS : 0;
-				case MatchEvent.EventExpired e -> isTrap(e.card()) ? TRAP_EXPIRED_MS : 0;
-				case MatchEvent.CharacterDefeated e -> 0;
-				case MatchEvent.TurnStarted e -> 0;
-				case MatchEvent.CardBurned e -> 0;
-				case MatchEvent.HpChanged e -> 0;
-				case MatchEvent.CharacterHealthChanged e -> 0;
-				case MatchEvent.TurnEnded e -> 0;
-				case MatchEvent.MatchEnded e -> 0;
-				case MatchEvent.MoveExplained e -> 0;
-			};
-		}
-		return durations;
+	/** The duration of the action projected from {@code event}; 0 for an event without an action or without FX. */
+	public static int durationMs(MatchEvent event) {
+		return switch (event) {
+			case MatchEvent.CardPlayed e -> PLAY_MS;
+			case MatchEvent.EffectApplied e -> effect(e.effect().kind(), e.effect().scope());
+			case MatchEvent.AbilityTriggered e -> shownAbility(e.keyword()) ? ABILITY_MS : 0;
+			case MatchEvent.Attacked e -> ATTACK_MS;
+			case MatchEvent.CardDrawn e -> e.side() == Side.OPPONENT ? OPPONENT_DRAW_MS : 0;
+			case MatchEvent.BudgetChanged e -> e.current() > e.previousCurrent() ? BUDGET_UP_MS : 0;
+			case MatchEvent.EventExpired e -> e.card().card().hasEffect(EffectKind.TRAP) ? TRAP_EXPIRED_MS : 0;
+			case MatchEvent.CharacterDefeated e -> 0;
+			case MatchEvent.TurnStarted e -> 0;
+			case MatchEvent.CardBurned e -> 0;
+			case MatchEvent.HpChanged e -> 0;
+			case MatchEvent.CharacterHealthChanged e -> 0;
+			case MatchEvent.TurnEnded e -> 0;
+			case MatchEvent.MatchEnded e -> 0;
+			case MatchEvent.MoveExplained e -> 0;
+		};
 	}
 
 	/** The total duration of the log fragment {@code log[from..]}: a response's {@code fxMs}. */
 	public static int fragmentMs(List<MatchEvent> log, int from) {
-		int[] durations = durations(log);
 		int sum = 0;
 		for (int i = Math.min(Math.max(from, 0), log.size()); i < log.size(); i++) {
-			sum += durations[i];
+			sum += durationMs(log.get(i));
 		}
 		return sum;
 	}
@@ -96,13 +87,13 @@ public final class FxTimings {
 	}
 
 	/**
-	 * How long the SPA plays a computer turn before the player's turn: the {@link #stepMs} of every step but the last,
-	 * which is never shown (the final view replaces it). Step {@code i} starts at the previous step's log size, the
-	 * first at {@code replayBaseLogSize}.
+	 * How long the SPA plays a computer turn before the player's turn starts counting: the {@link #stepMs} of every
+	 * step, the last included (the SPA plays it over the final view before the countdown starts). Step {@code i}
+	 * starts at the previous step's log size, the first at {@code replayBaseLogSize}.
 	 */
 	public static long replayMs(List<Match> replay, int replayBaseLogSize) {
 		long sum = 0;
-		for (int i = 0; i < replay.size() - 1; i++) {
+		for (int i = 0; i < replay.size(); i++) {
 			sum += stepMs(replay.get(i), i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size());
 		}
 		return sum;
@@ -116,12 +107,6 @@ public final class FxTimings {
 			case TRAP -> TRAP_MS;
 			case DRAW, BUDGET_GAIN, BUDGET_MAX, ATTACK, HEALTH, GUARD, RUSH -> 0;
 		};
-	}
-
-
-	private static boolean isTrap(CardInstance event) {
-		return event.card().effects() != null
-				&& event.card().effects().stream().anyMatch(effect -> effect.kind() == EffectKind.TRAP);
 	}
 
 }

@@ -1,6 +1,7 @@
 package com.example.itcardbrawl.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -122,6 +123,31 @@ class MatchLogFormatterTests {
 			assertThat(polish).as("pl: %s", event).isNotBlank();
 			assertThat(english).as("en: %s", event).isNotBlank();
 			assertThat(english).as("pl/en: %s", event).isNotEqualTo(polish);
+		}
+	}
+
+	// A caller that forgets the MatchEvent.visibleInLog filter is caught: every event type the log shows formats,
+	// the FX-only ones throw.
+	@Test
+	void formatSucceedsExactlyForEventsVisibleInLog() {
+		List<MatchEvent> events = new ArrayList<>(everyEvent());
+		for (Side side : Side.values()) {
+			events.add(new MatchEvent.CharacterHealthChanged(side, side.opponent(), MANUAL_TESTER, -3));
+			events.add(new MatchEvent.BudgetChanged(side, side, 3, 5, 5));
+		}
+		assertThat(events).<Class<?>>extracting(MatchEvent::getClass)
+			.as("every event type is covered")
+			.contains(MatchEvent.class.getPermittedSubclasses());
+		for (MatchEvent event : events) {
+			for (Language language : Language.values()) {
+				if (MatchEvent.visibleInLog(event)) {
+					assertThat(formatter.format(event, language)).as("%s: %s", language, event).isNotBlank();
+				}
+				else {
+					assertThatThrownBy(() -> formatter.format(event, language)).as("%s: %s", language, event)
+						.isInstanceOf(IllegalArgumentException.class);
+				}
+			}
 		}
 	}
 
