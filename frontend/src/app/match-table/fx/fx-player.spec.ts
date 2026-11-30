@@ -162,26 +162,27 @@ describe('FxPlayer', () => {
   });
 
   it('delays a defeated character leaving with the state until its impact', () => {
+    const bolt = (instanceId: number): Action => ({
+      type: 'EFFECT',
+      side: 'PLAYER',
+      sourceInstanceId: 9,
+      kind: 'DAMAGE',
+      scope: 'TARGET',
+      amount: 3,
+      targets: [{ instanceId, side: 'OPPONENT', delta: -3 }],
+      durationMs: 750,
+    });
     let delay = -1;
     fx.play(
-      [
-        {
-          type: 'EFFECT',
-          side: 'PLAYER',
-          sourceInstanceId: 9,
-          kind: 'DAMAGE',
-          scope: 'TARGET',
-          amount: 3,
-          targets: [{ instanceId: 2, side: 'OPPONENT', delta: -3 }],
-          durationMs: 750,
-        },
-        { type: 'DEFEATED', side: 'OPPONENT', instanceId: 2, durationMs: 0 },
-      ],
+      [bolt(2), bolt(4), { type: 'DEFEATED', side: 'OPPONENT', instanceId: 4, durationMs: 0 }],
       { before: null, apply: () => (delay = fx.impactMs()) },
     );
-    // No impact yet for effects: the state applies at once, the defeat waits for its slot.
+    // The first bolt lands at 420 ms and applies the state; the second one lands 750 ms later.
+    expect(delay).toBe(-1);
+    advance(420);
     expect(delay).toBe(750);
 
+    delay = -1;
     fx.play(
       [
         attack('PLAYER', 1, 2, 3),
@@ -194,6 +195,85 @@ describe('FxPlayer', () => {
     );
     advance(180);
     expect(delay).toBe(0);
+  });
+
+  it('applies a play at its hand-off, or when the effect of the card lands', () => {
+    const apply = vi.fn();
+    const play: Action = {
+      type: 'PLAY',
+      side: 'OPPONENT',
+      instanceId: 30,
+      card: {
+        cardId: 'neu-deadline',
+        faction: 'neutral',
+        type: 'EVENT',
+        name: 'Deadline',
+        cost: 3,
+        attack: null,
+        health: null,
+        text: '',
+        effects: [],
+        duration: 0,
+      },
+      durationMs: 1150,
+    };
+    const done = vi.fn();
+    fx.play([{ type: 'DRAW', side: 'OPPONENT', instanceId: null, durationMs: 600 }, play], {
+      before: null,
+      apply,
+      done,
+    });
+    advance(600 + 1149);
+    expect(apply).not.toHaveBeenCalled();
+    advance(1);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(done).toHaveBeenCalledTimes(1);
+
+    apply.mockClear();
+    fx.play(
+      [
+        play,
+        {
+          type: 'EFFECT',
+          side: 'OPPONENT',
+          sourceInstanceId: 30,
+          kind: 'PLAYER_DAMAGE',
+          scope: 'OPPONENT',
+          amount: 3,
+          targets: [{ instanceId: null, side: 'PLAYER', delta: -3 }],
+          durationMs: 750,
+        },
+      ],
+      { before: null, apply },
+    );
+    advance(1150);
+    expect(apply).not.toHaveBeenCalled();
+    advance(420);
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('cues an expired trap to break free and applies the state after it', () => {
+    const apply = vi.fn();
+    fx.play(
+      [
+        {
+          type: 'EXPIRED',
+          side: 'PLAYER',
+          instanceId: 40,
+          targetId: 2,
+          trap: true,
+          durationMs: 500,
+        },
+      ],
+      { before: null, apply },
+    );
+    fixture.detectChanges();
+
+    expect(roles()).toEqual({ 'OPPONENT:2': 'break-free' });
+    expect(apply).not.toHaveBeenCalled();
+    advance(500);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(roles()).toEqual({});
   });
 
   it('uses the rects captured before the request over the board', () => {

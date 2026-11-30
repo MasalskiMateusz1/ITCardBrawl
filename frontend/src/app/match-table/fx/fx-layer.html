@@ -1,9 +1,91 @@
+@for (s of sweeps(); track s.key) {
+  <div
+    class="sprite sweep {{ s.tone }}"
+    [style.left.px]="s.box.left"
+    [style.top.px]="s.box.top"
+    [style.width.px]="s.box.width"
+    [style.height.px]="s.box.height"
+    [style.--ms.ms]="s.ms"
+  >
+    <span class="band"></span>
+  </div>
+}
+
 <svg>
-  @for (s of sprites(); track s.key) {
-    @switch (s.kind) {
-      @case ('arc') {
-        <path class="sprite arc" [attr.d]="arc(s)" />
-      }
+  @for (s of projectiles(); track s.key) {
+    @if (s.kind === 'beam') {
+      <line
+        class="sprite beam travel"
+        pathLength="1"
+        [attr.x1]="s.from.x"
+        [attr.y1]="s.from.y"
+        [attr.x2]="s.to.x"
+        [attr.y2]="s.to.y"
+        [style.--ms.ms]="s.ms"
+      />
+    } @else {
+      <path
+        class="sprite trail travel {{ s.kind }}"
+        pathLength="1"
+        [attr.d]="arc(s)"
+        [style.--ms.ms]="s.ms"
+      />
     }
   }
 </svg>
+
+@for (s of projectiles(); track s.key) {
+  @if (s.kind !== 'beam') {
+    <span
+      class="sprite head travel {{ s.kind }}"
+      [style.offset-path]="motionPath(s)"
+      [style.--ms.ms]="s.ms"
+    ></span>
+  }
+}
+
+@for (s of impacts(); track s.key) {
+  <div
+    class="sprite {{ s.kind }}"
+    [style.left.px]="s.box.left"
+    [style.top.px]="s.box.top"
+    [style.width.px]="s.box.width"
+    [style.height.px]="s.box.height"
+  >
+    @if (s.kind === 'sparkles') {
+      @for (i of sparkles; track i) {
+        <i class="sparkle" [style.--i]="i"></i>
+      }
+    }
+  </div>
+}
+
+@for (s of reveals(); track s.key) {
+  <div
+    class="sprite reveal"
+    [style.left.px]="s.at.x"
+    [style.top.px]="s.at.y"
+    [style.--from-x.px]="s.from.x"
+    [style.--from-y.px]="s.from.y"
+    [style.--travel.ms]="s.travelMs"
+    [style.--ms.ms]="s.ms"
+  >
+    <div class="reveal-card">
+      <app-card
+        variant="full"
+        [cardId]="s.card.cardId"
+        [faction]="s.card.faction"
+        [type]="s.card.type"
+        [name]="s.card.name"
+        [cost]="s.card.cost"
+        [attack]="s.card.attack"
+        [health]="s.card.health"
+        [baseAttack]="s.card.attack"
+        [baseHealth]="s.card.health"
+        [text]="s.card.text"
+        [effects]="s.card.effects"
+        [duration]="s.card.duration"
+      />
+    </div>
+  </div>
+}

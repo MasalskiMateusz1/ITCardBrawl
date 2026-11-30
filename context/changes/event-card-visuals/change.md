@@ -3,7 +3,7 @@ change_id: event-card-visuals
 title: Make event cards noticeable with projectile and heal animations
 status: implementing
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-30
 archived_at: null
 ---
 

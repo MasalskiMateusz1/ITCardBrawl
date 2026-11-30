@@ -5,10 +5,18 @@ import { Point } from './geometry';
 export type FxPoint = Point;
 
 /**
- * One element's part in an animation: an attacker lunges along `vector` (board px) and back, a
- * target shakes and flashes at the impact. `key` tells two cues apart.
+ * What an element does in an animation: an attacker lunges and back (`lunge`), a target shakes and
+ * flashes (`hit`), a healed target glows green (`heal`), a character breaks out of an expired trap
+ * (`break-free`).
  */
-export type FxCue = { key: number; role: 'lunge' | 'hit'; vector: FxPoint };
+export type FxRole = 'lunge' | 'hit' | 'heal' | 'break-free';
+
+/**
+ * One element's part in an animation: a lunge travels along `vector` (board px). `delay` (ms) holds
+ * the animation back from the moment the cue is set, e.g. an attack's hit until the lunge lands.
+ * `key` tells two cues apart.
+ */
+export type FxCue = { key: number; role: FxRole; vector: FxPoint; delay?: number };
 
 /** What a floating number reports: damage (−N), a heal (+N) or a budget gain (+N). */
 export type FloatVariant = 'damage' | 'heal' | 'budget';
@@ -29,6 +37,8 @@ const LUNGE_BACK_MS = 220;
 const LUNGE_SHARE = 0.7;
 const LUNGE_SCALE = 1.08;
 const HIT_MS = 320;
+const HEAL_MS = 600;
+const BREAK_FREE_MS = 450;
 const LEAVE_MS = 320;
 
 /** The player asked for less motion (no matchMedia, e.g. jsdom: no). */
@@ -56,9 +66,22 @@ export class FxDirective {
       if (cue === null || typeof host.animate !== 'function' || prefersReducedMotion(host)) {
         return;
       }
-      const animation = cue.role === 'lunge' ? lunge(host, cue.vector) : hit(host);
+      const animation = play(host, cue);
       onCleanup(() => animation.cancel());
     });
+  }
+}
+
+function play(host: HTMLElement, cue: FxCue): Animation {
+  switch (cue.role) {
+    case 'lunge':
+      return lunge(host, cue.vector);
+    case 'hit':
+      return hit(host, cue.delay ?? 0);
+    case 'heal':
+      return heal(host, cue.delay ?? 0);
+    case 'break-free':
+      return breakFree(host, cue.delay ?? 0);
   }
 }
 
@@ -81,7 +104,7 @@ function lunge(host: HTMLElement, vector: FxPoint): Animation {
   );
 }
 
-function hit(host: HTMLElement): Animation {
+function hit(host: HTMLElement, delay: number): Animation {
   const flash = 'drop-shadow(0 0 12px var(--color-danger)) brightness(1.35)';
   return host.animate(
     [
@@ -92,7 +115,33 @@ function hit(host: HTMLElement): Animation {
       { offset: 0.75, transform: 'translateX(2px)' },
       { transform: 'none', filter: 'none' },
     ],
-    { duration: HIT_MS, delay: LUNGE_OUT_MS, easing: 'ease-out' },
+    { duration: HIT_MS, delay, easing: 'ease-out' },
+  );
+}
+
+function heal(host: HTMLElement, delay: number): Animation {
+  const glow = 'drop-shadow(0 0 16px var(--color-heal)) brightness(1.2)';
+  return host.animate(
+    [
+      { transform: 'none', filter: 'none' },
+      { offset: 0.35, transform: 'scale(1.04)', filter: glow },
+      { transform: 'none', filter: 'none' },
+    ],
+    { duration: HEAL_MS, delay, easing: 'ease-out' },
+  );
+}
+
+function breakFree(host: HTMLElement, delay: number): Animation {
+  const glow = 'drop-shadow(0 0 14px var(--color-trap)) brightness(1.3)';
+  return host.animate(
+    [
+      { transform: 'none', filter: 'none' },
+      { offset: 0.2, transform: 'scale(0.96)', filter: glow },
+      { offset: 0.45, transform: 'scale(1.06) rotate(-1.5deg)', filter: glow },
+      { offset: 0.7, transform: 'scale(1.02) rotate(1deg)' },
+      { transform: 'none', filter: 'none' },
+    ],
+    { duration: BREAK_FREE_MS, delay, easing: 'ease-out' },
   );
 }
 

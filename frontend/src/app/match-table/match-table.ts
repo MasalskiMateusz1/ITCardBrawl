@@ -38,7 +38,7 @@ import { BoardSkeleton } from './board-skeleton/board-skeleton';
 import { BoardSlot } from './board-slot/board-slot';
 import { DamageFloats, FxCue, FxDirective, leaveBoard } from './fx/attack-fx';
 import { FxLayer } from './fx/fx-layer';
-import { FxPlayer, FxRects, fxKey } from './fx/fx-player';
+import { FxPlayer, FxRects, fxHandKey, fxKey } from './fx/fx-player';
 import { centre } from './fx/geometry';
 import { DragGhost } from './drag-ghost/drag-ghost';
 import { DropZone } from './drop-zone/drop-zone';
@@ -1152,12 +1152,26 @@ export class MatchTable {
     this.move(this.gameService.endTurn(match.matchId, match.turn.number));
   }
 
+  /**
+   * Plays a hand card. Its slot is measured before the request (which takes the card out of the
+   * hand): the reveal of the response's `PLAY` action flies from there.
+   */
   private sendPlay(instanceId: number, target: Target | null): void {
     const match = this.match();
     if (match === null) {
       return;
     }
-    this.move(this.gameService.playCard(match.matchId, match.turn.number, instanceId, target));
+    const rects = new Map<string, DOMRect>();
+    const slot = this.host.nativeElement.querySelector(
+      `.hand > li[data-instance-id="${instanceId}"]`,
+    );
+    if (slot !== null) {
+      rects.set(fxHandKey(instanceId), slot.getBoundingClientRect());
+    }
+    this.move(
+      this.gameService.playCard(match.matchId, match.turn.number, instanceId, target),
+      rects,
+    );
   }
 
   /** The legal action of a click on the card in this state; legality comes from the backend. */

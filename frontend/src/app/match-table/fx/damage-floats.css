@@ -24,6 +24,10 @@
   color: var(--color-danger);
 }
 
+.heal {
+  color: var(--color-heal);
+}
+
 @keyframes rise {
   from {
     opacity: 0;

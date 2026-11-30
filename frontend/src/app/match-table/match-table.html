@@ -110,6 +110,7 @@
               >
                 <app-board-slot
                   [guard]="c.guard"
+                  [trapped]="c.item.trapped"
                   [aimed]="c.action === 'attack'"
                   [target]="c.action === 'attack' || c.action === 'target'"
                 >
@@ -235,6 +236,7 @@
               >
                 <app-board-slot
                   [guard]="c.guard"
+                  [trapped]="c.item.trapped"
                   [aimed]="c.action === 'attack'"
                   [target]="c.action === 'attack' || c.action === 'target'"
                 >
@@ -286,7 +288,10 @@
           @for (c of hand(); track c.item.instanceId) {
             <li
               class="card"
+              [attr.data-instance-id]="c.item.instanceId"
               [class.selected]="selectedEvent() === c.item.instanceId"
+              [class.revealed]="fx.revealing('PLAYER', c.item.instanceId)"
+              [style.visibility]="fx.revealing('PLAYER', c.item.instanceId) ? 'hidden' : null"
               [class.drawn]="drawn().has(c.item.instanceId)"
               (mouseenter)="showPreview('HAND', c.item.instanceId, $event)"
               (mouseleave)="hidePreview()"

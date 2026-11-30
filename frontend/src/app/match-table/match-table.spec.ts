@@ -2292,6 +2292,190 @@ describe('MatchTable', () => {
     });
   });
 
+  describe('card reveal and trap visuals', () => {
+    const PLAY_MS = 1150;
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    function reveal(element: HTMLElement): Element | null {
+      return element.querySelector('app-fx-layer .reveal app-card');
+    }
+
+    function chains(item: Element): Element | null {
+      return item.querySelector('app-board-slot .chains');
+    }
+
+    it('wraps a trapped board character in chains, from the view alone', async () => {
+      const match = boardView();
+      const element = await renderWithMatch({
+        ...match,
+        opponent: {
+          ...match.opponent,
+          board: [match.opponent.board[0], { ...match.opponent.board[1], trapped: true }],
+        },
+      });
+
+      const [junior, lead] = Array.from(element.querySelectorAll('.zone.opponent .character'));
+      expect(chains(lead)).not.toBeNull();
+      expect(chains(lead)?.getAttribute('aria-hidden')).toBe('true');
+      expect(chains(junior)).toBeNull();
+      expect(chains(element.querySelector('.zone.player .character')!)).toBeNull();
+    });
+
+    it("reveals the player's own play from its hand slot and shows the new board at the hand-off", async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      playButtons(element)[0].click();
+      const card = CARDS[0];
+      const after = matchView();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+        ...after,
+        player: {
+          ...after.player,
+          hand: after.player.hand.slice(1),
+          board: [character(1, 'Junior Dev', { canAttack: false })],
+        },
+        actions: [
+          {
+            type: 'PLAY',
+            side: 'PLAYER',
+            instanceId: card.instanceId,
+            card: {
+              cardId: card.cardId,
+              faction: card.faction,
+              type: card.type,
+              name: card.name,
+              cost: card.cost,
+              attack: card.attack,
+              health: card.health,
+              text: card.text,
+              effects: [],
+              duration: null,
+            },
+            durationMs: PLAY_MS,
+          },
+        ],
+        fxMs: PLAY_MS,
+      });
+      fixture.detectChanges();
+
+      expect(text(reveal(element))).toContain('Junior Dev');
+      expect(reveal(element)?.getAttribute('data-faction')).toBe('developers');
+      // The revealed card has left its slot; the board waits for the hand-off.
+      expect(handCards(element)[0].classList).toContain('revealed');
+      expect(element.querySelectorAll('.zone.player .character').length).toBe(0);
+
+      advance(fixture, PLAY_MS);
+      expect(reveal(element)).toBeNull();
+      expect(element.querySelectorAll('.zone.player .character').length).toBe(1);
+      expect(handCards(element).some((item) => item.classList.contains('revealed'))).toBe(false);
+    });
+
+    it('reveals a computer play in a replay step over the previous state', async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, second, last] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          first,
+          {
+            ...second,
+            actions: [
+              {
+                type: 'PLAY',
+                side: 'OPPONENT',
+                instanceId: 22,
+                card: {
+                  cardId: 'card-22',
+                  faction: 'testers',
+                  type: 'CHARACTER',
+                  name: 'QA Senior',
+                  cost: 2,
+                  attack: 2,
+                  health: 3,
+                  text: '',
+                  effects: [],
+                  duration: null,
+                },
+                durationMs: PLAY_MS,
+              },
+            ],
+            fxMs: PLAY_MS,
+          },
+          last,
+        ],
+      });
+      fixture.detectChanges();
+      expect(reveal(element)).toBeNull();
+
+      advance(fixture, FIRST_STEP_MS);
+      expect(text(reveal(element))).toContain('QA Senior');
+      expect(reveal(element)?.getAttribute('data-faction')).toBe('testers');
+      // The step's state (with QA Senior on the board) is shown at the hand-off.
+      expect(element.querySelectorAll('.zone.opponent .character').length).toBe(2);
+
+      advance(fixture, PLAY_MS - 1);
+      expect(reveal(element)).not.toBeNull();
+      advance(fixture, 1);
+      expect(reveal(element)).toBeNull();
+      expect(element.querySelectorAll('.zone.opponent .character').length).toBe(3);
+    });
+
+    it('lets a trapped character break free when its trap expires, then drops the chains', async () => {
+      const match = boardView();
+      const trapped = {
+        ...match,
+        opponent: {
+          ...match.opponent,
+          board: [match.opponent.board[0], { ...match.opponent.board[1], trapped: true }],
+        },
+      };
+      const fixture = await renderFixture(trapped);
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+      const response = endTurnResponse();
+      const [first, ...rest] = response.replay;
+      button(element, '.end-turn').click();
+      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+        ...response,
+        replay: [
+          {
+            ...first,
+            actions: [
+              {
+                type: 'EXPIRED',
+                side: 'PLAYER',
+                instanceId: 3,
+                targetId: 21,
+                trap: true,
+                durationMs: 500,
+              },
+            ],
+          },
+          ...rest,
+        ],
+      });
+      fixture.detectChanges();
+
+      const lead = element.querySelector('.zone.opponent .character[data-instance-id="21"]')!;
+      expect(lead.getAttribute('data-fx')).toBe('break-free');
+      // The state without the trap is shown after the break-free.
+      expect(chains(lead)).not.toBeNull();
+
+      advance(fixture, 500);
+      expect(lead.getAttribute('data-fx')).toBeNull();
+      expect(chains(lead)).toBeNull();
+    });
+  });
+
   describe('Guard on the board', () => {
     function slot(item: Element): Element {
       return item.querySelector('app-board-slot')!;

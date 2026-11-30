@@ -1,18 +1,62 @@
-import { Component, input } from '@angular/core';
-import { Point, arcPath } from './geometry';
+import { Component, computed, input } from '@angular/core';
+import { CardFace, Side } from '../../game/match';
+import { Card } from '../../ui/card/card';
+import { Box, Point, arcPath } from './geometry';
 
 /**
- * One transient element the FX overlay draws, in screen px. `arc` is a path along the arc from
- * `from` to `to` (the geometry the aim arrow uses). `key` tells two sprites apart.
+ * A played card shown face-up: it flies from `from` (an offset from `at`, screen px) to `at` (the
+ * board centre) in `travelMs`, holds, and hands off at the end of its slot (`ms`).
  */
-export type FxSprite = { key: string; kind: 'arc'; from: Point; to: Point };
+export type RevealSprite = {
+  key: string;
+  kind: 'reveal';
+  side: Side;
+  instanceId: number;
+  card: CardFace;
+  at: Point;
+  from: Point;
+  travelMs: number;
+  ms: number;
+};
+
+/**
+ * A projectile from `from` to `to` (screen px) arriving after `ms`: a damage bolt or a trap orb
+ * along the arc, or a heal beam along the straight line.
+ */
+export type ProjectileSprite = {
+  key: string;
+  kind: 'bolt' | 'orb' | 'beam';
+  from: Point;
+  to: Point;
+  ms: number;
+};
+
+/** A band sweeping across a zone (`box`, screen px) in `ms`, in the damage or heal colour. */
+export type SweepSprite = {
+  key: string;
+  kind: 'sweep';
+  box: Box;
+  tone: 'damage' | 'heal';
+  ms: number;
+};
+
+/** An impact around a target (`box`, screen px): a trap's chain ring, or a heal's sparkles. */
+export type ImpactSprite = { key: string; kind: 'ring' | 'sparkles'; box: Box };
+
+/** One transient element the FX overlay draws, in screen px. `key` tells two sprites apart. */
+export type FxSprite = RevealSprite | ProjectileSprite | SweepSprite | ImpactSprite;
+
+/** How many sparkles rise from a healed target. */
+const SPARKLES = [0, 1, 2, 3, 4, 5];
 
 /**
  * The table's FX overlay: what `FxPlayer.overlay` holds, drawn above the aim arrow and below the
  * floating numbers. Fixed to the viewport, click-through and hidden from assistive tech: the
- * battle log is the accessible record of the moves.
+ * battle log is the accessible record of the moves. Under reduced motion nothing travels: the
+ * reveal shows at the centre, projectiles and the sweep's band are not drawn, impacts show in place.
  */
 @Component({
+  imports: [Card],
   selector: 'app-fx-layer',
   styleUrl: './fx-layer.css',
   templateUrl: './fx-layer.html',
@@ -21,7 +65,34 @@ export type FxSprite = { key: string; kind: 'arc'; from: Point; to: Point };
 export class FxLayer {
   readonly sprites = input<FxSprite[]>([]);
 
-  protected arc(sprite: FxSprite): string {
+  protected readonly sparkles = SPARKLES;
+  protected readonly reveals = computed(() => this.sprites().filter(isReveal));
+  protected readonly projectiles = computed(() => this.sprites().filter(isProjectile));
+  protected readonly sweeps = computed(() => this.sprites().filter(isSweep));
+  protected readonly impacts = computed(() => this.sprites().filter(isImpact));
+
+  protected arc(sprite: ProjectileSprite): string {
     return arcPath(sprite.from, sprite.to);
   }
+
+  /** The CSS motion path of a projectile's head: the same arc as its trail. */
+  protected motionPath(sprite: ProjectileSprite): string {
+    return `path('${this.arc(sprite)}')`;
+  }
+}
+
+function isReveal(sprite: FxSprite): sprite is RevealSprite {
+  return sprite.kind === 'reveal';
+}
+
+function isProjectile(sprite: FxSprite): sprite is ProjectileSprite {
+  return sprite.kind === 'bolt' || sprite.kind === 'orb' || sprite.kind === 'beam';
+}
+
+function isSweep(sprite: FxSprite): sprite is SweepSprite {
+  return sprite.kind === 'sweep';
+}
+
+function isImpact(sprite: FxSprite): sprite is ImpactSprite {
+  return sprite.kind === 'ring' || sprite.kind === 'sparkles';
 }

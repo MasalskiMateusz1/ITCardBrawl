@@ -629,32 +629,32 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 
 #### Automated
 
-- [x] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 3.2 Production build passes: `cd frontend && npm run build`
-- [x] 3.3 fx-player.spec covers sequencing, apply at impact, done, cancel, reduced motion
-- [x] 3.4 Attack animation spec on ATTACK actions for player and computer attacks
-- [x] 3.5 Playback specs advance by step fxMs
-- [x] 3.6 Countdown spec: bonusSeconds 7 adds 7 s, bar limit 52
+- [x] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 3bb3603
+- [x] 3.2 Production build passes: `cd frontend && npm run build` — 3bb3603
+- [x] 3.3 fx-player.spec covers sequencing, apply at impact, done, cancel, reduced motion — 3bb3603
+- [x] 3.4 Attack animation spec on ATTACK actions for player and computer attacks — 3bb3603
+- [x] 3.5 Playback specs advance by step fxMs — 3bb3603
+- [x] 3.6 Countdown spec: bonusSeconds 7 adds 7 s, bar limit 52 — 3bb3603
 
 #### Manual
 
-- [x] 3.7 Computer attack animates like the player's attack
+- [x] 3.7 Computer attack animates like the player's attack — 3bb3603
 
 ### Phase 4: SPA — card reveal, projectiles, heal, sweep, abilities, trap marker
 
 #### Automated
 
-- [ ] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 4.2 Production build passes: `cd frontend && npm run build`
-- [ ] 4.3 fx-layer.spec renders reveal, bolt, orb, beam, sweeps per zone, no float for 0-delta heal
-- [ ] 4.4 match-table.spec: trap chain marker, break-free cue, reveal for own and computer plays
-- [ ] 4.5 No hex literals in fx component CSS
+- [x] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 4.2 Production build passes: `cd frontend && npm run build`
+- [x] 4.3 fx-layer.spec renders reveal, bolt, orb, beam, sweeps per zone, no float for 0-delta heal
+- [x] 4.4 match-table.spec: trap chain marker, break-free cue, reveal for own and computer plays
+- [x] 4.5 No hex literals in fx component CSS
 
 #### Manual
 
-- [ ] 4.6 Damage, trap, heal, sweep and hero bolt look distinct for both sides
-- [ ] 4.7 Trap marker stays until expiry, then breaks free
-- [ ] 4.8 Reduced-motion look is acceptable
+- [x] 4.6 Damage, trap, heal, sweep and hero bolt look distinct for both sides
+- [x] 4.7 Trap marker stays until expiry, then breaks free
+- [x] 4.8 Reduced-motion look is acceptable
 
 ### Phase 5: SPA — opponent hand at the top edge, opponent draws, budget cue
 
