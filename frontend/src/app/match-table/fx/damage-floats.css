@@ -1,23 +1,27 @@
-/* Damage numbers of an attack. Only tokens. */
+/* Floating numbers of the FX (above the fx-layer). Only tokens. */
 :host {
   position: fixed;
   inset: 0;
-  z-index: 16;
+  z-index: 17;
   pointer-events: none;
 }
 
-.damage {
+.float {
   position: absolute;
   translate: -50% 0;
-  color: var(--color-danger);
+  color: var(--color-text);
   font-family: var(--font-display);
   font-size: calc(32px * var(--ui-scale, 1));
   font-weight: 700;
   text-shadow:
     0 2px 0 var(--color-bg),
     0 0 10px var(--color-bg);
-  /* Shows at the impact (the end of the lunge), then rises and fades. */
-  animation: rise 0.9s ease-out 0.18s both;
+  /* Added at the impact, then rises and fades. */
+  animation: rise 0.9s ease-out both;
+}
+
+.damage {
+  color: var(--color-danger);
 }
 
 @keyframes rise {
@@ -46,7 +50,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .damage {
+  .float {
     animation: fade 0.9s linear both;
   }
 }

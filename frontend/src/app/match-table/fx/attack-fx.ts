@@ -1,16 +1,26 @@
 import { Component, Directive, ElementRef, effect, inject, input } from '@angular/core';
+import { Point } from './geometry';
 
 /** A point or offset on screen (px). */
-export type FxPoint = { x: number; y: number };
+export type FxPoint = Point;
 
 /**
- * One element's part in an attack animation: the attacker lunges along `vector` (screen px) and
- * back, the target shakes and flashes at the impact. `key` tells two attacks apart.
+ * One element's part in an animation: an attacker lunges along `vector` (board px) and back, a
+ * target shakes and flashes at the impact. `key` tells two cues apart.
  */
 export type FxCue = { key: number; role: 'lunge' | 'hit'; vector: FxPoint };
 
-/** A damage number rising above a hit card or panel (`x`/`y`: its top centre, screen px). */
-export type DamageFloat = { key: string; x: number; y: number; amount: number };
+/** What a floating number reports: damage (−N), a heal (+N) or a budget gain (+N). */
+export type FloatVariant = 'damage' | 'heal' | 'budget';
+
+/** A number rising above a card or panel (`x`/`y`: its top centre, screen px). */
+export type DamageFloat = {
+  key: string;
+  x: number;
+  y: number;
+  amount: number;
+  variant: FloatVariant;
+};
 
 /** The lunge out (ease-in) and back (ease-out), and when the impact lands within it (ms). */
 const LUNGE_OUT_MS = 180;
@@ -28,7 +38,7 @@ export function prefersReducedMotion(element: Element): boolean {
 }
 
 /**
- * Plays an attack cue on its host (a board character or a status panel) with the Web Animations
+ * Plays a cue on its host (a board character or a status panel) with the Web Animations
  * API, so the board needs no extra CSS. A new cue, or none, cuts the running one; reduced motion
  * plays nothing (the damage numbers still show).
  */
@@ -110,21 +120,24 @@ export function leaveBoard(target: Element, done: () => void, delay: number): vo
   animation.finished.then(done, done);
 }
 
-/** When a hit lands after the attack response (ms): the end of the lunge out. */
-export const IMPACT_MS = LUNGE_OUT_MS;
-/** How long an attack animation, damage numbers included, stays on the board (ms). */
-export const ATTACK_FX_MS = 1200;
+/** When an attack's hit lands after the attack starts (ms): the end of the lunge out. */
+export const ATTACK_IMPACT_MS = LUNGE_OUT_MS;
+/** How long a floating number shows, from its impact (ms; the `rise` animation). */
+export const FLOAT_MS = 900;
 
 /**
- * The damage numbers of an attack ("−N"), rising and fading above the hit cards and panels.
- * Click-through and hidden from assistive tech: the battle log reports the damage.
+ * The floating numbers ("−N" damage, "+N" heals and budget gains), rising and fading above the hit
+ * cards and panels from their impact. Click-through and hidden from assistive tech: the battle log
+ * reports them.
  */
 @Component({
   selector: 'app-damage-floats',
   styleUrl: './damage-floats.css',
   template: `
     @for (f of floats(); track f.key) {
-      <span class="damage" [style.left.px]="f.x" [style.top.px]="f.y">−{{ f.amount }}</span>
+      <span class="float {{ f.variant }}" [style.left.px]="f.x" [style.top.px]="f.y">
+        {{ f.variant === 'damage' ? '−' : '+' }}{{ f.amount }}
+      </span>
     }
   `,
   host: { 'aria-hidden': 'true' },

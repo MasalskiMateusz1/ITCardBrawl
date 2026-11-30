@@ -4,7 +4,6 @@ import {
   Component,
   DestroyRef,
   ElementRef,
-  InjectionToken,
   Injector,
   afterNextRender,
   afterRenderEffect,
@@ -37,15 +36,10 @@ import { AimArrow } from './aim-arrow/aim-arrow';
 import { BoardOverlay } from './board-overlay/board-overlay';
 import { BoardSkeleton } from './board-skeleton/board-skeleton';
 import { BoardSlot } from './board-slot/board-slot';
-import {
-  ATTACK_FX_MS,
-  DamageFloat,
-  DamageFloats,
-  FxCue,
-  FxDirective,
-  IMPACT_MS,
-  leaveBoard,
-} from './attack-fx/attack-fx';
+import { DamageFloats, FxCue, FxDirective, leaveBoard } from './fx/attack-fx';
+import { FxLayer } from './fx/fx-layer';
+import { FxPlayer, FxRects, fxKey } from './fx/fx-player';
+import { centre } from './fx/geometry';
 import { DragGhost } from './drag-ghost/drag-ghost';
 import { DropZone } from './drop-zone/drop-zone';
 import { GraveyardList } from './graveyard-list/graveyard-list';
@@ -62,12 +56,6 @@ type MatchTableError = 'loadMatch' | 'moveRejected' | 'moveFailed';
 /** The overlay opened over the main column; the game over shows on its own (see the template). */
 type BoardOverlayKind =
   'graveyard-player' | 'graveyard-opponent' | 'events-player' | 'events-opponent';
-
-/** Delay between computer moves played back on the table; specs provide their own. */
-export const REPLAY_STEP_MS = new InjectionToken<number>('REPLAY_STEP_MS', {
-  providedIn: 'root',
-  factory: () => 700,
-});
 
 /** The countdown is highlighted from this many seconds left. */
 const URGENT_SECONDS = 10;
@@ -168,15 +156,6 @@ type DropTarget = { instanceId: number | null; side: Side; element: Element };
 /** A point on screen (px). */
 type Point = { x: number; y: number };
 
-/** The board before an attack was sent and where its attacker and target were on screen. */
-type AttackSnapshot = {
-  before: MatchView;
-  attackerId: number;
-  targetId: number | null;
-  attackerRect: DOMRect | null;
-  targetRect: DOMRect | null;
-};
-
 /** The aim arrow: from the attacker's card to the pointer, or to the legal target it is over. */
 type Aim = { from: Point; to: Point; locked: boolean };
 
@@ -192,6 +171,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     BoardSlot,
     DamageFloats,
     FxDirective,
+    FxLayer,
     DragGhost,
     DropZone,
     GraveyardList,
@@ -207,6 +187,8 @@ type Aim = { from: Point; to: Point; locked: boolean };
   selector: 'app-match-table',
   styleUrl: './match-table.css',
   templateUrl: './match-table.html',
+  // One FX engine per table: its cues, floats and timers live and die with the table.
+  providers: [FxPlayer],
   // The hover card is fixed to the viewport: it would drift from its card on scroll or resize.
   host: {
     '(scroll)': 'hidePreview()',
@@ -219,7 +201,8 @@ export class MatchTable {
   private readonly gameService = inject(GameService);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
-  private readonly replayStepMs = inject(REPLAY_STEP_MS);
+  /** Plays the actions of moves: attacks, and the FX of each replay step. */
+  protected readonly fx = inject(FxPlayer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -288,6 +271,8 @@ export class MatchTable {
    * null when no countdown runs.
    */
   protected readonly secondsLeft = signal<number | null>(null);
+  /** The countdown bar's full length: the turn limit plus the card-play bonus granted so far. */
+  protected readonly countdownLimit = signal(0);
   protected readonly urgent = computed(() => {
     const seconds = this.secondsLeft();
     return seconds !== null && seconds <= URGENT_SECONDS;
@@ -472,6 +457,8 @@ export class MatchTable {
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The match and turn the countdown runs for; a response for the same turn keeps it running. */
   private countdownTurn: string | null = null;
+  /** The card-play bonus of the countdown turn already added to the countdown (s). */
+  private countdownBonus = 0;
   /** The countdown hit zero while a request was in flight; the turn is ended once it settles. */
   private endTurnWhenIdle = false;
   /** The card pressed with the pointer; document listeners run only while it is set. */
@@ -488,15 +475,9 @@ export class MatchTable {
   private readonly logBox = viewChild<ElementRef<HTMLElement>>('logBox');
   private logPinned = true;
   private logLastTop = 0;
-  /** The attack being animated: a cue per element and the damage numbers; `null` when none. */
-  private readonly attackFx = signal<{ cues: Map<string, FxCue>; floats: DamageFloat[] } | null>(
-    null,
-  );
-  protected readonly damageFloats = computed(() => this.attackFx()?.floats ?? []);
-  private fxKey = 0;
-  private fxTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.fx.attach(this.host.nativeElement, () => this.uiScale());
     // The first run is the entry (the start response handed over by new-match, or GET /current);
     // each later run follows a language change.
     let entry = true;
@@ -542,7 +523,7 @@ export class MatchTable {
     inject(DestroyRef).onDestroy(() => {
       this.endPress();
       this.trackAim(false);
-      this.clearAttackFx();
+      this.fx.cancel();
       this.stopReplay();
       this.stopCountdown();
       this.loadRequest?.unsubscribe();
@@ -622,96 +603,37 @@ export class MatchTable {
 
   /**
    * `targetId === null` attacks the opponent player; the attacker is the selected one. The
-   * response plays the attack animation, measured on the board as it is now.
+   * response's `ATTACK` action plays the animation, measured on the board as it is now (the
+   * attacker may not survive the attack).
    */
   protected attack(targetId: number | null, attackerId = this.selectedAttacker()): void {
     const match = this.match();
     if (match === null || attackerId === null) {
       return;
     }
-    const attacker = this.fxElement('PLAYER', attackerId);
-    const target = this.fxElement('OPPONENT', targetId);
-    const snapshot: AttackSnapshot = {
-      before: match,
-      attackerId,
-      targetId,
-      attackerRect: attacker?.getBoundingClientRect() ?? null,
-      targetRect: target?.getBoundingClientRect() ?? null,
-    };
+    const rects = new Map<string, DOMRect>();
+    const attackerRect = this.fx.rect('PLAYER', attackerId);
+    const targetRect = this.fx.rect('OPPONENT', targetId);
+    if (attackerRect !== null) {
+      rects.set(fxKey('PLAYER', attackerId), attackerRect);
+    }
+    if (targetRect !== null) {
+      rects.set(fxKey('OPPONENT', targetId), targetRect);
+    }
     this.move(
       this.gameService.attack(match.matchId, match.turn.number, attackerId, targetId),
-      (after) => this.playAttack(snapshot, after),
+      rects,
     );
   }
 
-  /** A side's board item, or its status panel for `instanceId === null`. */
-  private fxElement(side: Side, instanceId: number | null): Element | null {
-    const zone = side === 'PLAYER' ? 'player' : 'opponent';
-    return this.host.nativeElement.querySelector(
-      instanceId === null
-        ? `app-status-panel.status.${zone}`
-        : `.zone.${zone} .character[data-instance-id="${instanceId}"]`,
-    );
-  }
-
-  /**
-   * The attack animation for a response: the attacker lunges at the target, which shakes; the
-   * damage numbers come from the HP before and after (a killed character lost what it had left).
-   */
-  private playAttack(snapshot: AttackSnapshot, after: MatchView): void {
-    const { before, attackerId, targetId, attackerRect, targetRect } = snapshot;
-    if (attackerRect === null || targetRect === null || after.replay.length > 1) {
-      return;
-    }
-    const remaining = (board: BoardCharacter[], id: number | null) => {
-      const c = board.find((candidate) => candidate.instanceId === id);
-      return c === undefined ? 0 : c.health - c.damage;
-    };
-    const dealt =
-      targetId === null
-        ? before.opponent.hp - after.opponent.hp
-        : remaining(before.opponent.board, targetId) - remaining(after.opponent.board, targetId);
-    const taken =
-      targetId === null
-        ? 0
-        : remaining(before.player.board, attackerId) - remaining(after.player.board, attackerId);
-    const key = ++this.fxKey;
-    const from = centre(attackerRect);
-    const to = centre(targetRect);
-    // Screen px; the lunge runs inside the zoomed board, so in board px.
-    const scale = this.uiScale();
-    const vector = { x: (to.x - from.x) / scale, y: (to.y - from.y) / scale };
-    const cues = new Map<string, FxCue>([
-      [`PLAYER:${attackerId}`, { key, role: 'lunge', vector }],
-      [`OPPONENT:${targetId ?? 'panel'}`, { key, role: 'hit', vector }],
-    ]);
-    const floats: DamageFloat[] = [];
-    if (dealt > 0) {
-      floats.push({ key: `${key}:target`, x: to.x, y: targetRect.top, amount: dealt });
-    }
-    if (taken > 0) {
-      floats.push({ key: `${key}:attacker`, x: from.x, y: attackerRect.top, amount: taken });
-    }
-    this.attackFx.set({ cues, floats });
-    this.fxTimer = setTimeout(() => this.clearAttackFx(), ATTACK_FX_MS);
-  }
-
-  /** The attack cue of a board item or of a status panel (`instanceId === null`). */
+  /** The FX cue of a board item or of a status panel (`instanceId === null`). */
   protected fxCue(side: Side, instanceId: number | null): FxCue | null {
-    return this.attackFx()?.cues.get(`${side}:${instanceId ?? 'panel'}`) ?? null;
+    return this.fx.cue(side, instanceId);
   }
 
-  /** A character leaves the board: it fades out, after the impact if an attack is playing. */
+  /** A character leaves the board: it fades out, once the impact that defeated it has landed. */
   protected leaveCharacter(event: AnimationCallbackEvent): void {
-    leaveBoard(event.target, event.animationComplete, this.attackFx() === null ? 0 : IMPACT_MS);
-  }
-
-  private clearAttackFx(): void {
-    if (this.fxTimer !== null) {
-      clearTimeout(this.fxTimer);
-      this.fxTimer = null;
-    }
-    this.attackFx.set(null);
+    leaveBoard(event.target, event.animationComplete, this.fx.impactMs());
   }
 
   /**
@@ -1306,13 +1228,16 @@ export class MatchTable {
     return board.map((character) => this.cardItem(side, character, boardProps(character, texts)));
   }
 
-  /** A move request is in flight or the computer's moves are being played back. */
+  /**
+   * A move request is in flight, the computer's moves are being played back or the FX of the
+   * player's own move are running.
+   */
   protected busy(): boolean {
-    return this.pending() || this.replaying();
+    return this.pending() || this.replaying() || this.fx.playing();
   }
 
-  /** `onResult` runs after a successful response is shown. */
-  private move(request: Observable<MatchView>, onResult?: (match: MatchView) => void): void {
+  /** `rects`: where the move's FX elements were on screen before the request. */
+  private move(request: Observable<MatchView>, rects?: FxRects): void {
     // Guards a second click that lands before the disabled state is rendered.
     if (this.busy()) {
       return;
@@ -1329,8 +1254,7 @@ export class MatchTable {
       .subscribe({
         next: (match) => {
           this.clearSelection();
-          this.show(match);
-          onResult?.(match);
+          this.show(match, rects);
         },
         error: (error: unknown) => {
           this.clearSelection();
@@ -1358,16 +1282,29 @@ export class MatchTable {
   }
 
   /**
-   * Shows a response: an empty `replay` sets the state at once; otherwise step 1 is shown now,
-   * each next one after REPLAY_STEP_MS, and the final state replaces the last step.
+   * Shows a response. Without `replay` the state is set at once, or, when the response carries the
+   * actions of the player's move, at their first impact while they play (`rects`: their elements
+   * before the request). With `replay` each step plays its actions over the previous state, shows
+   * its state at their first impact and stays for its `fxMs`; the final state replaces the last
+   * step.
    */
-  private show(match: MatchView): void {
+  private show(match: MatchView, rects?: FxRects): void {
     this.stopReplay();
-    // A new view cuts a running attack animation to the new state.
-    this.clearAttackFx();
+    // A new view cuts running FX to the new state.
+    this.fx.cancel();
     const steps = match.replay;
     if (steps.length <= 1) {
-      this.setMatch(match);
+      if (match.actions.length === 0) {
+        this.setMatch(match);
+      } else {
+        this.fx.play(match.actions, {
+          before: this.match(),
+          apply: () => this.setMatch(match),
+          done: () => this.endTurnIfTimeUp(),
+          rects,
+        });
+      }
+      // The countdown follows the response at once (e.g. the card-play bonus).
       this.updateCountdown(match);
       return;
     }
@@ -1385,9 +1322,13 @@ export class MatchTable {
         this.finishReplay(match);
         return;
       }
-      this.setMatch(stepView(match, steps[index]));
-      this.replayReason.set(steps[index].reason);
-      this.replayTimer = setTimeout(() => playStep(index + 1), this.replayStepMs);
+      const step = steps[index];
+      this.replayReason.set(step.reason);
+      this.fx.play(step.actions, {
+        before: this.match(),
+        apply: () => this.setMatch(stepView(match, step)),
+      });
+      this.replayTimer = setTimeout(() => playStep(index + 1), step.fxMs);
     };
     playStep(0);
   }
@@ -1458,8 +1399,8 @@ export class MatchTable {
 
   /**
    * Starts the countdown when the player's turn begins, keeps it for another response in the same
-   * turn and stops it outside the player's turn. At zero the target selection is cancelled and the
-   * turn is ended.
+   * turn (adding the card-play bonus granted since) and stops it outside the player's turn. At zero
+   * the target selection is cancelled and the turn is ended.
    */
   private updateCountdown(match: MatchView): void {
     const limit = match.turn.timeLimitSeconds;
@@ -1467,13 +1408,23 @@ export class MatchTable {
       this.stopCountdown();
       return;
     }
+    const bonus = match.turn.bonusSeconds;
     const turn = `${match.matchId}:${match.turn.number}`;
     if (turn === this.countdownTurn) {
+      // The backend extended the turn (a card played): the added seconds show at once.
+      const added = bonus - this.countdownBonus;
+      if (added > 0) {
+        this.secondsLeft.update((left) => (left ?? 0) + added);
+      }
+      this.countdownBonus = bonus;
+      this.countdownLimit.set(limit + bonus);
       return;
     }
     this.stopCountdown();
     this.countdownTurn = turn;
-    this.secondsLeft.set(limit);
+    this.countdownBonus = bonus;
+    this.countdownLimit.set(limit + bonus);
+    this.secondsLeft.set(limit + bonus);
     this.countdownTimer = setInterval(() => {
       const left = Math.max(0, (this.secondsLeft() ?? 0) - 1);
       this.secondsLeft.set(left);
@@ -1505,6 +1456,7 @@ export class MatchTable {
   private stopCountdown(): void {
     this.clearCountdownTimer();
     this.countdownTurn = null;
+    this.countdownBonus = 0;
     this.endTurnWhenIdle = false;
     this.secondsLeft.set(null);
   }
@@ -1550,6 +1502,8 @@ function stepView(final: MatchView, step: ReplayStep): MatchView {
     opponent: step.opponent,
     log: final.log.slice(0, step.logSize),
     replay: [],
+    actions: [],
+    fxMs: 0,
   };
 }
 
@@ -1616,10 +1570,6 @@ function preventDefault(event: Event): void {
 
 function isAttackerAction(action: CardAction | null): boolean {
   return action === 'select' || action === 'cancelAttack';
-}
-
-function centre(rect: DOMRect): Point {
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
 }
 
 /** The character (board `li[data-instance-id]`) or status panel a card is dropped on, if any. */

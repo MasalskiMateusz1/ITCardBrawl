@@ -1,0 +1,9 @@
+<svg>
+  @for (s of sprites(); track s.key) {
+    @switch (s.kind) {
+      @case ('arc') {
+        <path class="sprite arc" [attr.d]="arc(s)" />
+      }
+    }
+  }
+</svg>

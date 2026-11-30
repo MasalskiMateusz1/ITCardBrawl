@@ -186,7 +186,7 @@
                 role="timer"
                 [class.urgent]="urgent()"
                 [seconds]="secondsLeft()!"
-                [limit]="m.turn.timeLimitSeconds ?? secondsLeft()!"
+                [limit]="countdownLimit()"
               />
             }
             <button
@@ -421,7 +421,8 @@
       }
     }
 
-    <app-damage-floats [floats]="damageFloats()" />
+    <app-fx-layer [sprites]="fx.overlay()" />
+    <app-damage-floats [floats]="fx.floats()" />
 
     @if (shownAim(); as a) {
       <app-aim-arrow [from]="a.from" [to]="a.to" [locked]="a.locked" />

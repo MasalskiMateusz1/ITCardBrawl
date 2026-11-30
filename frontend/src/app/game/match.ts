@@ -203,9 +203,132 @@ export type LogEntry = {
 
 /**
  * `timeLimitSeconds` is the player's turn limit (null outside the player's turn); the SPA counts it
- * down from the end of the playback, the backend keeps its own deadline.
+ * down from the end of the playback, the backend keeps its own deadline. `bonusSeconds` is the
+ * card-play bonus granted so far in the player's turn (0 otherwise); the SPA adds its growth to the
+ * countdown.
  */
-export type TurnView = { number: number; active: Side; timeLimitSeconds: number | null };
+export type TurnView = {
+  number: number;
+  active: Side;
+  timeLimitSeconds: number | null;
+  bonusSeconds: number;
+};
+
+/**
+ * A per-target outcome of an effect or ability: `instanceId` is the character (`null` for a hero),
+ * `side` the owner of the character or the hero's side, `delta` the health change actually applied
+ * (negative for damage, 0 for a trap or a heal on a full-HP target).
+ */
+export type Hit = {
+  instanceId: number | null;
+  side: Side;
+  delta: number;
+};
+
+/** The face of a played card, as the card component needs it; texts are already localized. */
+export type CardFace = {
+  cardId: string;
+  faction: string;
+  type: CardType;
+  name: string;
+  cost: number;
+  attack: number | null;
+  health: number | null;
+  text: string;
+  effects: string[];
+  duration: number | null;
+};
+
+/** A card played from `side`'s hand, shown face-up. */
+export type PlayAction = {
+  type: 'PLAY';
+  side: Side;
+  instanceId: number;
+  card: CardFace;
+  durationMs: number;
+};
+
+/** An event card's effect with its per-target outcomes (a TRAP: one hit with delta 0). */
+export type EffectAction = {
+  type: 'EFFECT';
+  side: Side;
+  sourceInstanceId: number;
+  kind: EffectKind;
+  scope: EffectScope;
+  amount: number;
+  targets: Hit[];
+  durationMs: number;
+};
+
+/** A character ability that fired (ON_PLAY_DAMAGE, HEAL, OVERTIME); `targets` are the heroes hit. */
+export type AbilityAction = {
+  type: 'ABILITY';
+  side: Side;
+  sourceInstanceId: number;
+  keyword: AbilityKeyword;
+  targets: Hit[];
+  durationMs: number;
+};
+
+/** `targetId === null`: the attack hit the opponent's hero. */
+export type AttackAction = {
+  type: 'ATTACK';
+  side: Side;
+  attackerId: number;
+  targetId: number | null;
+  damageDealt: number;
+  damageTaken: number;
+  durationMs: number;
+};
+
+/** `instanceId` is `null` for the opponent: their hand never leaves the server. */
+export type DrawAction = {
+  type: 'DRAW';
+  side: Side;
+  instanceId: number | null;
+  durationMs: number;
+};
+
+/** `side` is the owner of the defeated character. */
+export type DefeatedAction = {
+  type: 'DEFEATED';
+  side: Side;
+  instanceId: number;
+  durationMs: number;
+};
+
+/** `side` is the side whose budget changed; the values are after the change. */
+export type BudgetAction = {
+  type: 'BUDGET';
+  side: Side;
+  current: number;
+  max: number;
+  durationMs: number;
+};
+
+/** An active event of `side` that expired; `targetId` is its target character, if it had one. */
+export type ExpiredAction = {
+  type: 'EXPIRED';
+  side: Side;
+  instanceId: number;
+  targetId: number | null;
+  trap: boolean;
+  durationMs: number;
+};
+
+/**
+ * One step of what a move did, in log order (MatchView `ActionView`, discriminated by `type`).
+ * `durationMs` is how long the SPA shows it; the backend's deadline allows exactly that.
+ */
+export type Action =
+  | PlayAction
+  | EffectAction
+  | AbilityAction
+  | AttackAction
+  | DrawAction
+  | DefeatedAction
+  | BudgetAction
+  | ExpiredAction;
 
 /**
  * The table after one computer move. The log is sent once, in the final state:
@@ -220,9 +343,17 @@ export type ReplayStep = {
   opponent: OpponentView;
   logSize: number;
   reason: string | null;
+  /** What this computer move did, played over the step (see `fxMs`). */
+  actions: Action[];
+  /** How long the step is shown (ms): the sum of its actions, at least the minimum step. */
+  fxMs: number;
 };
 
-/** `replay` lists the computer's moves to play back before the final state; usually empty. */
+/**
+ * `replay` lists the computer's moves to play back before the final state; usually empty.
+ * `actions` are what the player's own move (play or attack) did, empty otherwise; `fxMs` is their
+ * total duration.
+ */
 export type MatchView = {
   matchId: string;
   status: MatchStatus;
@@ -232,4 +363,6 @@ export type MatchView = {
   result: MatchResult | null;
   log: LogEntry[];
   replay: ReplayStep[];
+  actions: Action[];
+  fxMs: number;
 };

@@ -1,0 +1,21 @@
+/* FX overlay over the board: above the aim arrow (15), below the floating numbers (17). Only tokens. */
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.arc {
+  fill: none;
+  stroke: var(--color-attack);
+  stroke-width: 4;
+  stroke-linecap: round;
+}

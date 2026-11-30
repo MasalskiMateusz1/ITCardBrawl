@@ -1,12 +1,8 @@
 import { Component, computed, input } from '@angular/core';
+import { Point, arcPath } from '../fx/geometry';
 
 /** A point on screen (px). */
-export type AimPoint = { x: number; y: number };
-
-/** How high the arrow arcs above its ends: a share of their distance, within limits (px). */
-const ARC_SHARE = 0.3;
-const ARC_MIN = 40;
-const ARC_MAX = 200;
+export type AimPoint = Point;
 
 /**
  * The attack aim: a dashed arc from the attacker's card (`from`) to the pointer or the target it is
@@ -38,12 +34,5 @@ export class AimArrow {
   readonly locked = input(false);
 
   /** A quadratic arc whose control point sits above the midpoint, so the arrow bends upwards. */
-  protected readonly path = computed(() => {
-    const a = this.from();
-    const b = this.to();
-    const arc = Math.min(ARC_MAX, Math.max(ARC_MIN, Math.hypot(b.x - a.x, b.y - a.y) * ARC_SHARE));
-    const cx = (a.x + b.x) / 2;
-    const cy = Math.min(a.y, b.y) - arc;
-    return `M ${a.x} ${a.y} Q ${cx} ${cy} ${b.x} ${b.y}`;
-  });
+  protected readonly path = computed(() => arcPath(this.from(), this.to()));
 }

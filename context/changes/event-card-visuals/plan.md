@@ -620,25 +620,25 @@ Bring the e2e suite in line with the new layout and timing, then tune the durati
 
 #### Automated
 
-- [x] 2.1 Backend tests pass: `./mvnw -B verify`
-- [x] 2.2 MatchServiceTests: deadline = Σ fxMs + limit + grace; bonus 7 s per card play, none for attack/end turn, cap 45 s, reset per turn
-- [x] 2.3 MatchViewTests: durationMs per timing table and step fxMs = max(700, Σ)
-- [x] 2.4 MatchControllerTests: turn.bonusSeconds 0 at turn start, 7 after one play
+- [x] 2.1 Backend tests pass: `./mvnw -B verify` — 01cea78
+- [x] 2.2 MatchServiceTests: deadline = Σ fxMs + limit + grace; bonus 7 s per card play, none for attack/end turn, cap 45 s, reset per turn — 01cea78
+- [x] 2.3 MatchViewTests: durationMs per timing table and step fxMs = max(700, Σ) — 01cea78
+- [x] 2.4 MatchControllerTests: turn.bonusSeconds 0 at turn start, 7 after one play — 01cea78
 
 ### Phase 3: SPA — FX layer, attacks for both sides, waiting replay, countdown bonus
 
 #### Automated
 
-- [ ] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 3.2 Production build passes: `cd frontend && npm run build`
-- [ ] 3.3 fx-player.spec covers sequencing, apply at impact, done, cancel, reduced motion
-- [ ] 3.4 Attack animation spec on ATTACK actions for player and computer attacks
-- [ ] 3.5 Playback specs advance by step fxMs
-- [ ] 3.6 Countdown spec: bonusSeconds 7 adds 7 s, bar limit 52
+- [x] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 3.2 Production build passes: `cd frontend && npm run build`
+- [x] 3.3 fx-player.spec covers sequencing, apply at impact, done, cancel, reduced motion
+- [x] 3.4 Attack animation spec on ATTACK actions for player and computer attacks
+- [x] 3.5 Playback specs advance by step fxMs
+- [x] 3.6 Countdown spec: bonusSeconds 7 adds 7 s, bar limit 52
 
 #### Manual
 
-- [ ] 3.7 Computer attack animates like the player's attack
+- [x] 3.7 Computer attack animates like the player's attack
 
 ### Phase 4: SPA — card reveal, projectiles, heal, sweep, abilities, trap marker
 
