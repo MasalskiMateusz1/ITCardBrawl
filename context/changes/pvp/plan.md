@@ -822,11 +822,11 @@ phase.
 
 #### Automated
 
-- [ ] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 3.2 Production build passes: `cd frontend && npm run build`
-- [ ] 3.3 E2E passes: `cd frontend && npm run e2e`
-- [ ] 3.4 `match-table.spec.ts` contains no `/api/matches` URL expectations
-- [ ] 3.5 New spec: an unsolicited view arriving during a replay is shown after the replay finishes, not cutting it
+- [x] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 3.2 Production build passes: `cd frontend && npm run build`
+- [x] 3.3 E2E passes: `cd frontend && npm run e2e`
+- [x] 3.4 `match-table.spec.ts` contains no `/api/matches` URL expectations
+- [x] 3.5 New spec: an unsolicited view arriving during a replay is shown after the replay finishes, not cutting it
 
 #### Manual
 
