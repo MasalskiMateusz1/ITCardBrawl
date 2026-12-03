@@ -667,6 +667,43 @@ class MatchEngineTests {
 		assertIllegal(finished, Side.PLAYER, new Move.EndTurn());
 		assertIllegal(finished, Side.OPPONENT, new Move.EndTurn());
 		assertThat(ENGINE.legalMoves(finished, Side.PLAYER)).isEmpty();
+		assertThatThrownBy(() -> ENGINE.resign(finished, Side.OPPONENT)).isInstanceOf(IllegalMoveException.class);
+	}
+
+	// ---- Resign and abandonment ----
+
+	@Test
+	void resignOnTheOtherSidesTurnFinishesForTheOtherSide() {
+		Match match = match(side().budget(5), side().budget(5));
+
+		Match after = ENGINE.resign(match, Side.OPPONENT);
+
+		assertThat(match.activeSide()).as("tura gospodarza").isEqualTo(Side.PLAYER);
+		assertThat(after.status()).isEqualTo(Status.FINISHED);
+		assertThat(after.result()).isEqualTo(new MatchResult(Side.PLAYER, EndReason.RESIGNED));
+		assertThat(after.log().subList(match.log().size(), after.log().size()))
+			.containsExactly(new MatchEnded(Side.OPPONENT, new MatchResult(Side.PLAYER, EndReason.RESIGNED)));
+		assertThat(after.player()).isEqualTo(match.player());
+		assertThat(after.opponent()).isEqualTo(match.opponent());
+	}
+
+	@Test
+	void resignOnOwnTurnFinishesForTheOtherSide() {
+		Match match = match(side().budget(5), side().budget(5));
+
+		assertThat(ENGINE.resign(match, Side.PLAYER).result())
+			.isEqualTo(new MatchResult(Side.OPPONENT, EndReason.RESIGNED));
+	}
+
+	@Test
+	void abandonFinishesForTheOtherSide() {
+		Match match = match(side().budget(5), side().budget(5));
+
+		Match after = ENGINE.abandon(match, Side.PLAYER);
+
+		assertThat(after.result()).isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
+		assertThat(after.log().getLast())
+			.isEqualTo(new MatchEnded(Side.PLAYER, new MatchResult(Side.OPPONENT, EndReason.ABANDONED)));
 	}
 
 	// ---- legalMoves ----

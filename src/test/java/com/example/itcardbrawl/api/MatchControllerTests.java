@@ -301,11 +301,13 @@ class MatchControllerTests {
 				"activeEvents", "graveyardCount", "lastEvent", "graveyard");
 		Map<String, Object> opponent = match.read("$.opponent");
 		assertThat(opponent).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "handCount", "board",
-				"activeEvents", "graveyardCount", "lastEvent", "graveyard");
+				"activeEvents", "graveyardCount", "lastEvent", "graveyard", "profile");
+		assertThat(opponent.get("profile")).as("komputer nie ma profilu gracza").isNull();
 		// The start response carries no move of its own: a computer turn played first is in the replay.
 		Map<String, Object> view = match.read("$");
 		assertThat(view).containsOnlyKeys("matchId", "status", "turn", "player", "opponent", "result", "log", "replay",
-				"actions", "fxMs");
+				"actions", "fxMs", "mode");
+		assertThat((String) match.read("$.mode")).isEqualTo("COMPUTER");
 		List<?> actions = match.read("$.actions");
 		assertThat(actions).isEmpty();
 		assertThat((Integer) match.read("$.fxMs")).isZero();
@@ -894,7 +896,7 @@ class MatchControllerTests {
 			assertThat(stepPlayer).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "hand", "board",
 					"activeEvents", "graveyardCount", "lastEvent", "graveyard");
 			assertThat(opponent).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "handCount",
-					"board", "activeEvents", "graveyardCount", "lastEvent", "graveyard");
+					"board", "activeEvents", "graveyardCount", "lastEvent", "graveyard", "profile");
 			@SuppressWarnings("unchecked")
 			Map<String, Object> playerBudget = (Map<String, Object>) stepPlayer.get("budget");
 			assertThat(playerBudget).containsOnlyKeys("current", "max");

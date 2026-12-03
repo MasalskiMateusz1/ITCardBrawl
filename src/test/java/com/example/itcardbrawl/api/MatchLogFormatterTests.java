@@ -279,4 +279,25 @@ class MatchLogFormatterTests {
 		assertThat(formatter.format(lost, Side.PLAYER, Language.EN)).startsWith("You lose");
 	}
 
+	@Test
+	void resignAndAbandonmentReadFromEachPlayersSide() {
+		// The guest (OPPONENT) gave up / abandoned: the host (PLAYER) wins.
+		MatchEvent resigned = new MatchEvent.MatchEnded(Side.OPPONENT, new MatchResult(Side.PLAYER, EndReason.RESIGNED));
+		MatchEvent abandoned = new MatchEvent.MatchEnded(Side.OPPONENT,
+				new MatchResult(Side.PLAYER, EndReason.ABANDONED));
+
+		assertThat(formatter.format(resigned, Side.PLAYER, Language.PL)).isEqualTo("Wygrywasz: przeciwnik się poddał");
+		assertThat(formatter.format(resigned, Side.PLAYER, Language.EN)).isEqualTo("You win: your opponent resigned");
+		assertThat(formatter.format(resigned, Side.OPPONENT, Language.PL)).isEqualTo("Przegrywasz: poddajesz partię");
+		assertThat(formatter.format(resigned, Side.OPPONENT, Language.EN)).isEqualTo("You lose: you resigned");
+		assertThat(formatter.format(abandoned, Side.PLAYER, Language.PL))
+			.isEqualTo("Wygrywasz: przeciwnik opuścił partię — 3 tury z rzędu bez ruchu");
+		assertThat(formatter.format(abandoned, Side.PLAYER, Language.EN))
+			.isEqualTo("You win: your opponent abandoned the match — 3 turns in a row timed out");
+		assertThat(formatter.format(abandoned, Side.OPPONENT, Language.PL))
+			.isEqualTo("Przegrywasz: opuszczasz partię — 3 tury z rzędu bez ruchu");
+		assertThat(formatter.format(abandoned, Side.OPPONENT, Language.EN))
+			.isEqualTo("You lose: you abandoned the match — 3 turns in a row timed out");
+	}
+
 }

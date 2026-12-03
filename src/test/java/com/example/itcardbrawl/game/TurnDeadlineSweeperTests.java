@@ -1,0 +1,189 @@
+package com.example.itcardbrawl.game;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.SplittableRandom;
+import java.util.random.RandomGenerator;
+
+import com.example.itcardbrawl.game.Match.Side;
+import com.example.itcardbrawl.game.Match.Status;
+import com.example.itcardbrawl.game.MatchResult.EndReason;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/** The server-side sweep against a fixed clock: expired turns, abandonment after timeouts in a row, expired invites. */
+class TurnDeadlineSweeperTests {
+
+	private static final CardCatalog CATALOG = CardCatalogLoader.load(JsonMapper.builder().build(),
+			new ClassPathResource(CardCatalogLoader.CATALOG_LOCATION));
+
+	private static final Participant.Human HOST = new Participant.Human("github:gospodarz", "Gospodarz", null);
+
+	private static final Participant.Human GUEST = new Participant.Human("google:gosc", "Gość", null);
+
+	// Past the deadline of a turn that starts without a replay to show first.
+	private static final Duration PAST_DEADLINE = MatchRules.TURN_LIMIT.plus(MatchRules.TURN_GRACE).plusSeconds(1);
+
+	private final MatchStore store = new MatchStore();
+
+	private final MutableClock clock = new MutableClock(Instant.parse("2026-01-01T12:00:00Z"));
+
+	private final List<Object> events = new ArrayList<>();
+
+	// The player (host) always starts; shuffling from a fixed seed.
+	private final MatchService service = new MatchService(new MatchFactory(CATALOG, playerStarts()), new MatchEngine(),
+			new ComputerOpponent(new MatchEngine(), new PositionEvaluator(), new SplittableRandom(13)), store, clock,
+			events::add);
+
+	private final InviteService invites = new InviteService(CATALOG, service, clock);
+
+	private final TurnDeadlineSweeper sweeper = new TurnDeadlineSweeper(store, service, invites);
+
+	private static RandomGenerator playerStarts() {
+		SplittableRandom delegate = new SplittableRandom(11);
+		return new RandomGenerator() {
+			@Override
+			public long nextLong() {
+				return delegate.nextLong();
+			}
+
+			@Override
+			public boolean nextBoolean() {
+				return true;
+			}
+		};
+	}
+
+	@Test
+	void turnBeforeItsDeadlineIsLeftAlone() {
+		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		clock.advance(PAST_DEADLINE.minusSeconds(2));
+
+		sweeper.sweep();
+
+		assertThat(store.findCurrent(HOST.playerKey())).containsSame(match);
+		assertThat(events).isEmpty();
+	}
+
+	@Test
+	void expiredPvpTurnIsEndedAndPublishedForBothPlayers() {
+		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		clock.advance(PAST_DEADLINE);
+
+		sweeper.sweep();
+
+		Match after = current();
+		assertThat(after.activeSide()).as("tura przechodzi na gościa").isEqualTo(Side.OPPONENT);
+		assertThat(after.turnNumber()).isEqualTo(match.turnNumber() + 1);
+		assertThat(store.find(match.id()).orElseThrow().turnDeadline()).as("limit tury gościa liczony od teraz")
+			.isEqualTo(clock.instant().plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
+		assertThat(events).hasSize(1);
+		TurnTimedOut event = (TurnTimedOut) events.getFirst();
+		assertThat(event.causedBy()).as("zmianę wykrył sweep, nie żądanie gracza").isNull();
+		assertThat(event.outcome().match()).isSameAs(after);
+		assertThat(event.outcome().playerKeys()).containsValues(HOST.playerKey(), GUEST.playerKey());
+
+		sweeper.sweep();
+		assertThat(events).as("tura gościa jeszcze trwa").hasSize(1);
+	}
+
+	@Test
+	void threeTimeoutsInARowAbandonTheMatch() {
+		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+
+		hostTimesOut();
+		guestEndsTurn();
+		hostTimesOut();
+		guestEndsTurn();
+		assertThat(current().status()).as("dwa przekroczenia z rzędu to jeszcze nie porzucenie")
+			.isEqualTo(Status.IN_PROGRESS);
+		hostTimesOut();
+
+		Match after = current();
+		assertThat(after.status()).isEqualTo(Status.FINISHED);
+		assertThat(after.result()).isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
+		assertThat(after.log().getLast())
+			.isEqualTo(new MatchEvent.MatchEnded(Side.PLAYER, new MatchResult(Side.OPPONENT, EndReason.ABANDONED)));
+		assertThat(store.find(match.id()).orElseThrow().turnDeadline()).isNull();
+		TurnTimedOut last = (TurnTimedOut) events.getLast();
+		assertThat(last.outcome().match().result().reason()).isEqualTo(EndReason.ABANDONED);
+		assertThat(last.outcome().moveBaseLogSize()).as("fragment ruchu to koniec partii")
+			.isEqualTo(after.log().size() - 1);
+	}
+
+	@Test
+	void endingTheTurnYourselfResetsTheCount() {
+		service.startPvp(HOST, "developers", GUEST, "testers");
+
+		hostTimesOut();
+		guestEndsTurn();
+		hostTimesOut();
+		guestEndsTurn();
+		hostEndsTurn();
+		guestEndsTurn();
+		hostTimesOut();
+		guestEndsTurn();
+		hostTimesOut();
+
+		assertThat(current().status()).as("ręczny koniec tury zeruje licznik").isEqualTo(Status.IN_PROGRESS);
+		assertThat(store.findByPlayer(HOST.playerKey()).orElseThrow().timeouts(Side.PLAYER)).isEqualTo(2);
+		assertThat(store.findByPlayer(HOST.playerKey()).orElseThrow().timeouts(Side.OPPONENT)).isZero();
+	}
+
+	@Test
+	void expiredTurnAgainstTheComputerIsFollowedByTheComputerTurn() {
+		Match match = service.start(HOST, "developers").match();
+		clock.advance(PAST_DEADLINE);
+
+		sweeper.sweep();
+
+		Match after = current();
+		assertThat(after.activeSide()).isEqualTo(Side.PLAYER);
+		assertThat(after.turnNumber()).isEqualTo(match.turnNumber() + 2);
+		TurnTimedOut event = (TurnTimedOut) events.getFirst();
+		assertThat(event.outcome().replay()).as("tura komputera do odtworzenia").isNotEmpty();
+		assertThat(event.outcome().playerKeys()).containsOnlyKeys(Side.PLAYER);
+	}
+
+	@Test
+	void expiredInvitesAreDropped() {
+		Invite invite = invites.create(HOST, "developers").invite();
+		clock.advance(Invite.TTL.minusSeconds(1));
+		sweeper.sweep();
+		assertThat(invites.find(invite.code())).contains(invite);
+
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(invites.find(invite.code())).as("kod przestaje działać w chwili wygaśnięcia").isEmpty();
+		sweeper.sweep();
+		assertThat(invites.expire()).as("sweep już usunął wygasłe zaproszenie").isZero();
+	}
+
+	private Match current() {
+		return store.findCurrent(HOST.playerKey()).orElseThrow();
+	}
+
+	private void hostTimesOut() {
+		assertThat(current().activeSide()).isEqualTo(Side.PLAYER);
+		clock.advance(PAST_DEADLINE);
+		sweeper.sweep();
+	}
+
+	private void hostEndsTurn() {
+		Match match = current();
+		service.move(HOST.playerKey(), match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+	}
+
+	private void guestEndsTurn() {
+		Match match = current();
+		assertThat(match.activeSide()).isEqualTo(Side.OPPONENT);
+		service.move(GUEST.playerKey(), match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+	}
+
+}

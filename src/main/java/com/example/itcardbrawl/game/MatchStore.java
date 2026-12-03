@@ -68,6 +68,13 @@ public class MatchStore {
 					turnDeadline);
 		}
 
+		/**
+		 * A match between two players: {@code host} controls {@link Side#PLAYER}, {@code guest} {@link Side#OPPONENT}.
+		 */
+		public static Entry pvp(Match match, Participant.Human host, Participant.Human guest, Instant turnDeadline) {
+			return of(match, MatchMode.PVP, Map.of(Side.PLAYER, host, Side.OPPONENT, guest), turnDeadline);
+		}
+
 		/** The side the player controls in this match, or empty when they are not a member. */
 		public Optional<Side> sideOf(String playerKey) {
 			for (Side side : Side.values()) {
@@ -140,6 +147,19 @@ public class MatchStore {
 			return new Entry(match, mode, sides, turnDeadline, next, bonusSeconds, consecutiveTimeouts);
 		}
 
+		/** The same state with {@code side}'s count of turns in a row ended by the deadline set to {@code count}. */
+		public Entry withTimeouts(Side side, int count) {
+			Map<Side, Integer> next = new EnumMap<>(Side.class);
+			next.putAll(consecutiveTimeouts);
+			next.put(side, count);
+			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, next);
+		}
+
+		/** How many of {@code side}'s turns in a row ended by the deadline. */
+		public int timeouts(Side side) {
+			return consecutiveTimeouts.getOrDefault(side, 0);
+		}
+
 		/** The deadline extended by {@code seconds}, which are added to the bonus as well. */
 		public Entry withBonus(int seconds) {
 			return new Entry(match, mode, sides, turnDeadline == null ? null : turnDeadline.plusSeconds(seconds),
@@ -201,6 +221,11 @@ public class MatchStore {
 	public Optional<Entry> findByPlayer(String playerKey) {
 		UUID matchId = currentMatchByPlayer.get(playerKey);
 		return matchId == null ? Optional.empty() : find(matchId);
+	}
+
+	/** The ids of all stored matches (a snapshot), e.g. for the turn deadline sweep. */
+	public Set<UUID> matchIds() {
+		return Set.copyOf(matches.keySet());
 	}
 
 	public Optional<Match> findCurrent(String playerKey) {

@@ -21,6 +21,7 @@ import com.example.itcardbrawl.game.FxTimings;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEvent;
+import com.example.itcardbrawl.game.MatchMode;
 import com.example.itcardbrawl.game.MatchResult;
 import com.example.itcardbrawl.game.MatchRules;
 import com.example.itcardbrawl.game.MatchSide;
@@ -32,10 +33,12 @@ import com.example.itcardbrawl.game.Target;
  * and every {@link Match.Side} in the view is relative to the viewer ({@link Match.Side#relativeTo}), so
  * {@code PLAYER} always means the viewer. The opponent is visible through the board, active events and counters —
  * their hand and deck order never leave the server. Texts (faction names, card names and text, log) are in the
- * request language; match and card identifiers do not depend on the language.
+ * request language; match and card identifiers do not depend on the language. {@code mode} tells a match against the
+ * computer from one between two players.
  */
 public record MatchView(UUID matchId, Match.Status status, TurnView turn, PlayerView player, OpponentView opponent,
-		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs) {
+		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs,
+		MatchMode mode) {
 
 	/** The number of visible log entries sent (FX-only events do not count). */
 	static final int LOG_LIMIT = 100;
@@ -63,20 +66,35 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
 			int bonusSeconds, Match.Side viewer, Set<Match.Side> humanSides, CardCatalog catalog,
 			MatchLogFormatter formatter, Language language, List<Move> legalMoves) {
+		return of(match, replay, replayBaseLogSize, moveBaseLogSize, bonusSeconds, viewer, humanSides,
+				humanSides.size() > 1 ? MatchMode.PVP : MatchMode.COMPUTER, null, catalog, formatter, language,
+				legalMoves);
+	}
+
+	/**
+	 * @param mode whether the match is played against the computer or between two players
+	 * @param opponentProfile the other player's name and avatar; {@code null} for the computer
+	 * @see #of(Match, List, int, int, int, Match.Side, Set, CardCatalog, MatchLogFormatter, Language, List)
+	 */
+	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
+			int bonusSeconds, Match.Side viewer, Set<Match.Side> humanSides, MatchMode mode,
+			PlayerProfile opponentProfile, CardCatalog catalog, MatchLogFormatter formatter, Language language,
+			List<Move> legalMoves) {
 		List<MatchEvent> visibleLog = match.log().stream().filter(MatchEvent::visibleInLog).toList();
 		int dropped = Math.max(0, visibleLog.size() - LOG_LIMIT);
 		List<ActionView> actions = ActionView.fromLog(match, moveBaseLogSize, viewer, language);
 		return new MatchView(match.id(), match.status(), TurnView.of(match, bonusSeconds, viewer, humanSides),
 				PlayerView.of(match, viewer, catalog, language, legalMoves),
-				OpponentView.of(match, viewer, language, legalMoves), ResultView.of(match.result(), viewer),
+				OpponentView.of(match, viewer, language, legalMoves, opponentProfile),
+				ResultView.of(match.result(), viewer),
 				visibleLog.subList(dropped, visibleLog.size()).stream()
 					.map(event -> LogEntryView.of(event, viewer, formatter, language)).toList(),
 				IntStream.range(0, replay.size())
 					.mapToObj(i -> ReplayStepView.of(replay.get(i), i == 0 ? null : replay.get(i - 1),
 							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, viewer, humanSides,
-							catalog, formatter, language))
+							opponentProfile, catalog, formatter, language))
 					.toList(),
-				actions, actions.stream().mapToInt(ActionView::durationMs).sum());
+				actions, actions.stream().mapToInt(ActionView::durationMs).sum(), mode);
 	}
 
 	/**
@@ -91,11 +109,13 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 			OpponentView opponent, int logSize, String reason, List<ActionView> actions, int fxMs) {
 
 		static ReplayStepView of(Match step, Match previous, int baseLogSize, int droppedLog, Match.Side viewer,
-				Set<Match.Side> humanSides, CardCatalog catalog, MatchLogFormatter formatter, Language language) {
+				Set<Match.Side> humanSides, PlayerProfile opponentProfile, CardCatalog catalog,
+				MatchLogFormatter formatter, Language language) {
 			int visible = (int) step.log().stream().filter(MatchEvent::visibleInLog).count();
 			return new ReplayStepView(TurnView.of(step, 0, viewer, humanSides), step.status(),
 					ResultView.of(step.result(), viewer), PlayerView.of(step, viewer, catalog, language, List.of()),
-					OpponentView.of(step, viewer, language, List.of()), Math.max(0, visible - droppedLog),
+					OpponentView.of(step, viewer, language, List.of(), opponentProfile),
+					Math.max(0, visible - droppedLog),
 					reason(step, previous, viewer, formatter, language),
 					ActionView.fromLog(step, baseLogSize, viewer, language), FxTimings.stepMs(step, baseLogSize, viewer));
 		}
@@ -167,18 +187,21 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 
 	}
 
+	/** {@code profile} is the other player's name and avatar; {@code null} when the opponent is the computer. */
 	public record OpponentView(FactionRef faction, int hp, int maxHp, BudgetView budget, int deckCount,
 			int handCount, List<BoardCharacterView> board, List<ActiveEventView> activeEvents, int graveyardCount,
-			PlayedEventView lastEvent, List<GraveyardCardView> graveyard) {
+			PlayedEventView lastEvent, List<GraveyardCardView> graveyard, PlayerProfile profile) {
 
-		static OpponentView of(Match match, Match.Side viewer, Language language, List<Move> legalMoves) {
+		static OpponentView of(Match match, Match.Side viewer, Language language, List<Move> legalMoves,
+				PlayerProfile profile) {
 			Match.Side side = viewer.opponent();
 			MatchSide opponent = match.side(side);
 			return new OpponentView(FactionRef.of(opponent.faction(), language), opponent.hp(),
 					MatchRules.MAX_HP, BudgetView.of(opponent), opponent.deck().size(), opponent.hand().size(),
 					BoardCharacterView.listOf(match, side, viewer, language, legalMoves),
 					ActiveEventView.listOf(match, side, language), opponent.graveyard().size(),
-					PlayedEventView.last(match, side, language), GraveyardCardView.listOf(opponent, language));
+					PlayedEventView.last(match, side, language), GraveyardCardView.listOf(opponent, language),
+					profile);
 		}
 
 	}
