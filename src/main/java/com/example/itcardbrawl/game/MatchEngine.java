@@ -40,6 +40,38 @@ public class MatchEngine {
 	}
 
 	/**
+	 * {@code side} gives up: the match finishes with the other side as the winner ({@link EndReason#RESIGNED}). Allowed
+	 * on either side's turn.
+	 *
+	 * @throws IllegalMoveException when the match is already finished
+	 */
+	public Match resign(Match match, Side side) {
+		return forfeit(match, side, EndReason.RESIGNED);
+	}
+
+	/**
+	 * {@code side} abandoned the match (its turns kept ending by the deadline): the match finishes with the other side
+	 * as the winner ({@link EndReason#ABANDONED}).
+	 *
+	 * @throws IllegalMoveException when the match is already finished
+	 */
+	public Match abandon(Match match, Side side) {
+		return forfeit(match, side, EndReason.ABANDONED);
+	}
+
+	private static Match forfeit(Match match, Side side, EndReason reason) {
+		if (match.status() != Status.IN_PROGRESS) {
+			throw new IllegalMoveException("Partia jest zakończona");
+		}
+		if (side == null) {
+			throw new IllegalMoveException("Brak strony");
+		}
+		State state = new State(match);
+		state.finish(side.opponent(), reason, side);
+		return state.toMatch();
+	}
+
+	/**
 	 * A side's legal plays and attacks: card plays from the hand first, then attacks. The list does not contain
 	 * {@link Move.EndTurn}, although it is always legal for the active side in a match in progress.
 	 */

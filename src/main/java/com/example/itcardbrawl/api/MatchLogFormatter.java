@@ -199,7 +199,25 @@ public class MatchLogFormatter {
 			case EMPTY_DECK -> won
 					? text(language, "Wygrywasz: przeciwnikowi skończyła się talia", "You win: opponent ran out of cards")
 					: text(language, "Przegrywasz: skończyła się Twoja talia", "You lose: your deck ran out");
+			case RESIGNED -> won
+					? text(language, "Wygrywasz: przeciwnik się poddał", "You win: your opponent resigned")
+					: text(language, "Przegrywasz: poddajesz partię", "You lose: you resigned");
+			case ABANDONED -> won
+					? text(language, "Wygrywasz: przeciwnik opuścił partię — " + timeoutsPl(),
+							"You win: your opponent abandoned the match — " + timeoutsEn())
+					: text(language, "Przegrywasz: opuszczasz partię — " + timeoutsPl(),
+							"You lose: you abandoned the match — " + timeoutsEn());
 		};
+	}
+
+	// "3 tury z rzędu bez ruchu" / "3 turns in a row timed out".
+	private static String timeoutsPl() {
+		int count = MatchRules.ABANDON_AFTER_TIMEOUTS;
+		return "%d %s z rzędu bez ruchu".formatted(count, PolishNumberForms.form(count, "tura", "tury", "tur"));
+	}
+
+	private static String timeoutsEn() {
+		return "%d turns in a row timed out".formatted(MatchRules.ABANDON_AFTER_TIMEOUTS);
 	}
 
 	// Negative HP with a typographic minus sign (U+2212).

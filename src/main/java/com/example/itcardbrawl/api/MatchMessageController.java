@@ -27,7 +27,9 @@ import org.springframework.stereotype.Controller;
  * with the code {@link MatchError#STALE}, {@link MatchError#REJECTED} or {@link MatchError#NOT_FOUND}. STOMP is the only
  * move transport: the REST API keeps only starting a match and reading the current one.
  *
- * <p>The view's language comes from the SEND frame's {@code Accept-Language} native header, as over HTTP.
+ * <p>The view's language comes from the SEND frame's {@code Accept-Language} native header, as over HTTP (and is
+ * remembered for pushes the player does not cause, {@link PlayerLanguages}); without the header, the player's most
+ * recent language. {@code /app/match.resign} gives up the match on either side's turn.
  */
 @Controller
 public class MatchMessageController {
@@ -41,10 +43,14 @@ public class MatchMessageController {
 
 	private final MatchPublisher publisher;
 
-	public MatchMessageController(MatchService matchService, MatchUpdates updates, MatchPublisher publisher) {
+	private final PlayerLanguages languages;
+
+	public MatchMessageController(MatchService matchService, MatchUpdates updates, MatchPublisher publisher,
+			PlayerLanguages languages) {
 		this.matchService = matchService;
 		this.updates = updates;
 		this.publisher = publisher;
+		this.languages = languages;
 	}
 
 	@MessageMapping("/match.play")
@@ -73,8 +79,16 @@ public class MatchMessageController {
 				matchId -> matchService.move(playerKey, matchId, message.turn(), new Move.EndTurn()));
 	}
 
+	@MessageMapping("/match.resign")
+	public void resign(ResignMessage message, Principal principal, SimpMessageHeaderAccessor headers) {
+		String playerKey = PlayerAuthenticationToken.playerKey(principal);
+		handle(playerKey, message.matchId(), message.requestId(), headers,
+				matchId -> matchService.resign(playerKey, matchId));
+	}
+
 	private void handle(String playerKey, UUID matchId, String requestId, SimpMessageHeaderAccessor headers,
 			MoveAction action) {
+		Language language = languages.resolve(playerKey, headers.getFirstNativeHeader(HttpHeaders.ACCEPT_LANGUAGE));
 		Optional<MatchOutcome> outcome;
 		try {
 			if (matchId == null) {
@@ -94,8 +108,7 @@ public class MatchMessageController {
 			publisher.error(playerKey, new MatchError(requestId, MatchError.NOT_FOUND, "Brak bieżącej partii"));
 			return;
 		}
-		updates.moved(outcome.get(), playerKey, requestId,
-				language(headers.getFirstNativeHeader(HttpHeaders.ACCEPT_LANGUAGE)));
+		updates.moved(outcome.get(), playerKey, requestId, language);
 	}
 
 	// Mirrors LocaleConfig: the best supported match of the Accept-Language value, Polish by default.
@@ -130,6 +143,10 @@ public class MatchMessageController {
 
 	/** Ends the sender's turn. {@code turn} lets the server reject a move made against a stale view. */
 	public record EndTurnMessage(UUID matchId, String requestId, int turn) {
+	}
+
+	/** Giving up the match: allowed on either side's turn, so it carries no turn number. */
+	public record ResignMessage(UUID matchId, String requestId) {
 	}
 
 }

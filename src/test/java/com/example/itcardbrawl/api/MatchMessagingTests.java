@@ -591,7 +591,7 @@ class MatchMessagingTests {
 		when(service.sideIn(any(UUID.class), anyString())).thenReturn(Optional.of(Match.Side.PLAYER));
 		when(service.move(anyString(), any(UUID.class), anyInt(), any(Move.class))).thenReturn(Optional.empty());
 		MatchMessageController controller = new MatchMessageController(service, mock(MatchUpdates.class),
-				mock(MatchPublisher.class));
+				mock(MatchPublisher.class), mock(PlayerLanguages.class));
 		Client client = new Client();
 		UUID matchId = UUID.randomUUID();
 
@@ -809,7 +809,7 @@ class MatchMessagingTests {
 			assertThat((Integer) step.get("fxMs")).isGreaterThanOrEqualTo((int) MatchRules.REPLAY_STEP.toMillis());
 			Map<String, Object> opponent = (Map<String, Object>) step.get("opponent");
 			assertThat(opponent).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "handCount",
-					"board", "activeEvents", "graveyardCount", "lastEvent", "graveyard")
+					"board", "activeEvents", "graveyardCount", "lastEvent", "graveyard", "profile")
 				.containsEntry("maxHp", MatchRules.MAX_HP);
 			Map<String, Object> stepPlayer = (Map<String, Object>) step.get("player");
 			assertThat(stepPlayer).containsOnlyKeys("faction", "hp", "maxHp", "budget", "deckCount", "hand", "board",

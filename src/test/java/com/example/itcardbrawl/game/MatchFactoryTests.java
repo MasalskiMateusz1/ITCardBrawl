@@ -55,6 +55,34 @@ class MatchFactoryTests {
 	}
 
 	@Test
+	void twoChosenFactionsMayBeTheSame() {
+		Match mirror = new MatchFactory(CATALOG, random(3, true)).create("testers", "testers");
+
+		assertThat(mirror.player().faction().id()).isEqualTo("testers");
+		assertThat(mirror.opponent().faction().id()).isEqualTo("testers");
+		assertThat(mirror.opponent().hand()).hasSize(MatchRules.STARTING_HAND + 1);
+		Stream<CardInstance> all = Stream.of(mirror.player(), mirror.opponent())
+			.flatMap(side -> Stream.concat(side.hand().stream(), side.deck().stream()));
+		assertThat(all.map(CardInstance::instanceId).distinct().count()).as("numery egzemplarzy są unikalne")
+			.isEqualTo(2L * MatchRules.DECK_SIZE + 1);
+	}
+
+	@Test
+	void computerMatchIsTheTwoFactionMatchWithTheAutomaticOpponent() {
+		Match computer = create("developers", 9, false);
+		Match chosen = new MatchFactory(CATALOG, random(9, false)).create("developers", "testers");
+
+		assertThat(chosen.player()).isEqualTo(computer.player());
+		assertThat(chosen.opponent()).isEqualTo(computer.opponent());
+	}
+
+	@Test
+	void unknownSecondFactionIsRejected() {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> new MatchFactory(CATALOG, random(1, true)).create("developers", "neutral"));
+	}
+
+	@Test
 	void realCatalogConfiguresNeutralSecondPlayerBonus() {
 		assertThat(CATALOG.secondPlayerBonus()).get().satisfies(card -> {
 			assertThat(card.id()).isEqualTo("neu-rubber-duck");

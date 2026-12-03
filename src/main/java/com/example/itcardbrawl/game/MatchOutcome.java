@@ -1,7 +1,9 @@
 package com.example.itcardbrawl.game;
 
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -12,6 +14,8 @@ import java.util.Set;
  * is no computer turn to show.
  *
  * @param viewer the side the player controls; the view is rendered for it
+ * @param mode whether the match is played against the computer or between two players
+ * @param participants who controls each side (for the other player's name and avatar)
  * @param humanSides the sides controlled by players (their turns have a time limit)
  * @param turnDeadline the moment after which the server ends the active side's turn; {@code null} when the active side
  * is not a player
@@ -21,12 +25,31 @@ import java.util.Set;
  * the match); the final log size when the outcome carries no such move
  * @param bonusSeconds the card-play bonus granted so far in the current turn (0 when the active side is not a player)
  */
-public record MatchOutcome(Match match, Match.Side viewer, Set<Match.Side> humanSides, List<Match> replay,
-		Instant turnDeadline, int replayBaseLogSize, int moveBaseLogSize, int bonusSeconds) {
+public record MatchOutcome(Match match, Match.Side viewer, MatchMode mode, Map<Match.Side, Participant> participants,
+		Set<Match.Side> humanSides, List<Match> replay, Instant turnDeadline, int replayBaseLogSize,
+		int moveBaseLogSize, int bonusSeconds) {
 
 	public MatchOutcome {
+		participants = Map.copyOf(participants);
 		humanSides = Set.copyOf(humanSides);
 		replay = List.copyOf(replay);
+	}
+
+	/** The same state change seen by another member of the match: only the viewer differs. */
+	public MatchOutcome seenBy(Match.Side other) {
+		return new MatchOutcome(match, other, mode, participants, humanSides, replay, turnDeadline, replayBaseLogSize,
+				moveBaseLogSize, bonusSeconds);
+	}
+
+	/** The player keys of the match's players by the side they control. */
+	public Map<Match.Side, String> playerKeys() {
+		Map<Match.Side, String> keys = new EnumMap<>(Match.Side.class);
+		participants.forEach((side, participant) -> {
+			if (participant instanceof Participant.Human human) {
+				keys.put(side, human.playerKey());
+			}
+		});
+		return keys;
 	}
 
 }

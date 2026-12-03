@@ -10,6 +10,7 @@ import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.MatchOutcome;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchService;
+import com.example.itcardbrawl.game.PvpMatchInProgressException;
 import com.example.itcardbrawl.game.Target;
 
 import org.springframework.http.HttpStatus;
@@ -54,10 +55,14 @@ public class MatchController {
 			Locale locale) {
 		MatchOutcome outcome;
 		try {
-			outcome = matchService.start(playerKey(authentication), request.factionId());
+			outcome = matchService.start(PlayerProfile.participant(authentication), request.factionId());
 		}
 		catch (IllegalArgumentException ex) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nieznana lub niegrywalna frakcja", ex);
+		}
+		catch (PvpMatchInProgressException ex) {
+			// A match against another player is not replaced by a computer one; it ends by its own rules or resign.
+			throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
 		}
 		return view(outcome, locale);
 	}

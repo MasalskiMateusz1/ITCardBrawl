@@ -9,7 +9,14 @@ public record MatchResult(Match.Side winner, EndReason reason) {
 		/** The loser's HP dropped to 0 or below. */
 		HP_DEPLETED,
 		/** The loser had to draw a card from an empty deck. */
-		EMPTY_DECK
+		EMPTY_DECK,
+		/** The loser gave up ({@link MatchEngine#resign}). */
+		RESIGNED,
+		/**
+		 * The loser's turn ended by the deadline {@link MatchRules#ABANDON_AFTER_TIMEOUTS} times in a row
+		 * ({@link MatchEngine#abandon}).
+		 */
+		ABANDONED
 	}
 
 }

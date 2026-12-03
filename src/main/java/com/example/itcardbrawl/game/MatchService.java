@@ -17,6 +17,8 @@ import com.example.itcardbrawl.game.Match.Status;
 import com.example.itcardbrawl.game.MatchStore.Entry;
 import com.example.itcardbrawl.game.MatchStore.PendingReplay;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,7 +31,10 @@ import org.springframework.stereotype.Component;
  * ({@link FxTimings#replayMs}) + {@link MatchRules#TURN_LIMIT} + {@link MatchRules#TURN_GRACE}. Every card the player
  * plays extends it by {@link MatchRules#CARD_PLAY_BONUS}, until the playable turn reaches {@link MatchRules#TURN_CAP}.
  * It is checked lazily: every {@link #move} and {@link #current} first ends an expired player turn (with the computer
- * turn), in the same atomic update.
+ * turn), in the same atomic update; {@link #expire} does the same from the server-side sweep. Every turn ended by the
+ * deadline is published as a {@link TurnTimedOut} event, so the other players of the match can be told. A side whose
+ * turns end by the deadline {@link MatchRules#ABANDON_AFTER_TIMEOUTS} times in a row abandons the match; ending a turn
+ * itself resets its count.
  */
 @Component
 public class MatchService {
@@ -46,13 +51,24 @@ public class MatchService {
 
 	private final Clock clock;
 
+	private final ApplicationEventPublisher events;
+
+	/** Without anyone listening for {@link TurnTimedOut} (unit tests). */
 	public MatchService(MatchFactory factory, MatchEngine engine, ComputerOpponent opponent, MatchStore store,
 			Clock clock) {
+		this(factory, engine, opponent, store, clock, event -> {
+		});
+	}
+
+	@Autowired
+	public MatchService(MatchFactory factory, MatchEngine engine, ComputerOpponent opponent, MatchStore store,
+			Clock clock, ApplicationEventPublisher events) {
 		this.factory = factory;
 		this.engine = engine;
 		this.opponent = opponent;
 		this.store = store;
 		this.clock = clock;
+		this.events = events;
 	}
 
 	/**
@@ -61,10 +77,17 @@ public class MatchService {
 	 * state and the state after each computer move, otherwise it is empty.
 	 *
 	 * @throws IllegalArgumentException when the faction does not exist or is not playable
+	 * @throws PvpMatchInProgressException when the player is in a PvP match in progress
 	 */
 	public MatchOutcome start(String playerKey, String factionId) {
+		return start(new Participant.Human(playerKey, null, null), factionId);
+	}
+
+	/** {@link #start(String, String)} with the player's name and avatar. */
+	public MatchOutcome start(Participant.Human player, String factionId) {
+		requireNotInPvp(player.playerKey());
 		Match match = factory.create(factionId);
-		Entry entry = Entry.computer(match, new Participant.Human(playerKey, null, null), null);
+		Entry entry = Entry.computer(match, player, null);
 		List<Match> replay = List.of();
 		if (!entry.isHuman(match.activeSide())) {
 			List<Match> steps = opponent.playTurnSteps(match);
@@ -75,6 +98,42 @@ public class MatchService {
 		entry = entry.nextTurn(match, deadline(entry, match, replay, 0, clock.instant()));
 		store.save(entry);
 		return outcome(entry, Side.PLAYER, replay, 0, NO_MOVE);
+	}
+
+	/**
+	 * Creates a match between two players, replacing their previous (computer) matches: {@code host} controls
+	 * {@link Side#PLAYER} with {@code hostFactionId}, {@code guest} {@link Side#OPPONENT} with {@code guestFactionId}.
+	 * The starting side is random, as against the computer, and its turn limit starts now.
+	 *
+	 * @return the new match, seen by the guest
+	 * @throws IllegalArgumentException when a faction does not exist or is not playable, or both players are the same
+	 * @throws PvpMatchInProgressException when either player is in a PvP match in progress
+	 */
+	public MatchOutcome startPvp(Participant.Human host, String hostFactionId, Participant.Human guest,
+			String guestFactionId) {
+		if (host.playerKey().equals(guest.playerKey())) {
+			throw new IllegalArgumentException("Gracz nie może grać sam ze sobą");
+		}
+		requireNotInPvp(host.playerKey());
+		requireNotInPvp(guest.playerKey());
+		Match match = factory.create(hostFactionId, guestFactionId);
+		Entry entry = Entry.pvp(match, host, guest, null);
+		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, clock.instant()));
+		store.save(entry);
+		return outcome(entry, Side.OPPONENT, List.of(), 0, NO_MOVE);
+	}
+
+	/** The player's current match is a PvP match in progress. */
+	public boolean inPvp(String playerKey) {
+		return store.findByPlayer(playerKey)
+			.filter(entry -> entry.mode() == MatchMode.PVP && entry.match().status() == Status.IN_PROGRESS)
+			.isPresent();
+	}
+
+	private void requireNotInPvp(String playerKey) {
+		if (inPvp(playerKey)) {
+			throw new PvpMatchInProgressException("Gracz jest w trakcie partii z innym graczem");
+		}
 	}
 
 	/**
@@ -134,7 +193,7 @@ public class MatchService {
 				// after the 409); the move itself is stale (thrown after the update).
 				timedOut.set(true);
 				// A finishing end of turn (no computer turn) keeps its fragment's base for the next read instead.
-				return endTurn(current, current.match().activeSide(), now, replay, replayBase, moveBase)
+				return timeOut(current, now, replay, replayBase, moveBase)
 					.withPendingReplay(side, new PendingReplay(replay.get(), replayBase.get(), moveBase.get()));
 			}
 			Match match = current.match();
@@ -145,7 +204,8 @@ public class MatchService {
 				throw new StaleMoveException("Ruch dotyczy innej tury niż bieżąca");
 			}
 			if (move instanceof Move.EndTurn) {
-				return endTurn(current, side, now, replay, replayBase, moveBase);
+				// The side ended its turn itself: its run of turns ended by the deadline is over.
+				return endTurn(current.withTimeouts(side, 0), side, now, replay, replayBase, moveBase);
 			}
 			moveBase.set(match.log().size());
 			Match after = engine.apply(match, side, move);
@@ -156,9 +216,66 @@ public class MatchService {
 			return move instanceof Move.PlayCard ? next.withBonus(cardPlayBonus(next.bonusSeconds())) : next;
 		});
 		if (timedOut.get()) {
+			// The caller resyncs after the stale answer (and reads the kept replay); everyone else is told now.
+			updated.ifPresent(entry -> events.publishEvent(new TurnTimedOut(
+					outcome(entry, viewer.get(), replay.get(), replayBase.get(), moveBase.get()), playerKey)));
 			throw new StaleMoveException("Tura zakończyła się automatycznie po upływie limitu czasu");
 		}
 		return updated.map(entry -> outcome(entry, viewer.get(), replay.get(), replayBase.get(), moveBase.get()));
+	}
+
+	/**
+	 * The player gives up their current match, on either side's turn and in both modes; the other side wins
+	 * ({@link MatchResult.EndReason#RESIGNED}). The outcome's move fragment is the end of the match.
+	 *
+	 * @return the finished match, or {@link Optional#empty()} when the player has no current match
+	 * @throws StaleMoveException when {@code matchId} is not the player's current match
+	 * @throws IllegalMoveException when the match is already finished
+	 */
+	public Optional<MatchOutcome> resign(String playerKey, UUID matchId) {
+		AtomicReference<Side> viewer = new AtomicReference<>();
+		AtomicInteger moveBase = new AtomicInteger(NO_MOVE);
+		return store.updateByPlayer(playerKey, current -> {
+			Side side = member(current, playerKey);
+			viewer.set(side);
+			Match match = current.match();
+			if (!match.id().equals(matchId)) {
+				throw new StaleMoveException("Ruch dotyczy innej partii niż bieżąca");
+			}
+			moveBase.set(match.log().size());
+			return current.nextTurn(engine.resign(match, side), null);
+		}).map(entry -> outcome(entry, viewer.get(), List.of(), 0, moveBase.get()));
+	}
+
+	/**
+	 * Ends the match's current turn when its player's deadline has passed (with the computer turn that follows, or
+	 * the end of the match when the player abandons it), and publishes it as a {@link TurnTimedOut} for every player of
+	 * the match. Called by the server-side sweep; requests check the deadline lazily as well.
+	 *
+	 * @return the new state seen by a player of the match, or {@link Optional#empty()} when nothing expired (or there is
+	 * no such match)
+	 */
+	public Optional<MatchOutcome> expire(UUID matchId) {
+		AtomicReference<List<Match>> replay = new AtomicReference<>(List.of());
+		AtomicInteger replayBase = new AtomicInteger();
+		AtomicInteger moveBase = new AtomicInteger(NO_MOVE);
+		AtomicBoolean timedOut = new AtomicBoolean();
+		Optional<Entry> updated = store.update(matchId, current -> {
+			replay.set(List.of());
+			replayBase.set(0);
+			moveBase.set(NO_MOVE);
+			Instant now = clock.instant();
+			timedOut.set(expired(current, now));
+			return timedOut.get() ? timeOut(current, now, replay, replayBase, moveBase) : current;
+		});
+		if (!timedOut.get() || updated.isEmpty()) {
+			return Optional.empty();
+		}
+		Entry entry = updated.get();
+		MatchOutcome outcome = outcome(entry, entry.humanSides().iterator().next(), replay.get(), replayBase.get(),
+				moveBase.get());
+		events.publishEvent(new TurnTimedOut(outcome, null));
+		return Optional.of(outcome);
 	}
 
 	/**
@@ -173,15 +290,18 @@ public class MatchService {
 		AtomicReference<List<Match>> replay = new AtomicReference<>(List.of());
 		AtomicInteger replayBase = new AtomicInteger();
 		AtomicInteger moveBase = new AtomicInteger(NO_MOVE);
-		return store.updateByPlayer(playerKey, current -> {
+		AtomicBoolean timedOut = new AtomicBoolean();
+		Optional<MatchOutcome> result = store.updateByPlayer(playerKey, current -> {
 			replay.set(List.of());
 			replayBase.set(0);
 			moveBase.set(NO_MOVE);
+			timedOut.set(false);
 			Side side = member(current, playerKey);
 			viewer.set(side);
 			Instant now = clock.instant();
 			if (expired(current, now)) {
-				return endTurn(current, current.match().activeSide(), now, replay, replayBase, moveBase);
+				timedOut.set(true);
+				return timeOut(current, now, replay, replayBase, moveBase);
 			}
 			Optional<PendingReplay> pending = current.pendingReplay(side);
 			if (pending.isPresent()) {
@@ -192,12 +312,33 @@ public class MatchService {
 			}
 			return current;
 		}).map(entry -> outcome(entry, viewer.get(), replay.get(), replayBase.get(), moveBase.get()));
+		if (timedOut.get()) {
+			// The caller gets the new state as the answer; the other player of a PvP match is told now.
+			result.ifPresent(outcome -> events.publishEvent(new TurnTimedOut(outcome, playerKey)));
+		}
+		return result;
 	}
 
 	// The player's index entry points at this match, so they are always a member.
 	private static Side member(Entry entry, String playerKey) {
 		return entry.sideOf(playerKey)
 			.orElseThrow(() -> new IllegalStateException("Gracz nie należy do swojej bieżącej partii"));
+	}
+
+	// The active side's turn ended by the deadline: one more in its run of such turns. The run reaching
+	// ABANDON_AFTER_TIMEOUTS finishes the match instead (the side abandoned it), with the end of the match as the
+	// outcome's move fragment; otherwise the turn ends as if the side had ended it.
+	private Entry timeOut(Entry entry, Instant now, AtomicReference<List<Match>> replay, AtomicInteger replayBase,
+			AtomicInteger moveBase) {
+		Side side = entry.match().activeSide();
+		int timeouts = entry.timeouts(side) + 1;
+		Entry counted = entry.withTimeouts(side, timeouts);
+		if (timeouts >= MatchRules.ABANDON_AFTER_TIMEOUTS) {
+			Match match = entry.match();
+			moveBase.set(match.log().size());
+			return counted.nextTurn(engine.abandon(match, side), null);
+		}
+		return endTurn(counted, side, now, replay, replayBase, moveBase);
 	}
 
 	// Ends side's turn and, when the computer is to move next, plays its turn; the steps go to replay, the log size
@@ -246,7 +387,8 @@ public class MatchService {
 	// moveBase == NO_MOVE: the outcome carries no in-turn move (nor a finishing end of turn), so its action fragment is
 	// empty.
 	private static MatchOutcome outcome(Entry entry, Side viewer, List<Match> replay, int replayBase, int moveBase) {
-		return new MatchOutcome(entry.match(), viewer, entry.humanSides(), replay, entry.turnDeadline(),
+		return new MatchOutcome(entry.match(), viewer, entry.mode(), entry.sides(), entry.humanSides(), replay,
+				entry.turnDeadline(),
 				replay.isEmpty() ? 0 : replayBase, moveBase == NO_MOVE ? entry.match().log().size() : moveBase,
 				entry.isHumanTurn() ? entry.bonusSeconds() : 0);
 	}

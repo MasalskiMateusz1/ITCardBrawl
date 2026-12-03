@@ -543,4 +543,81 @@ class MatchServiceTests {
 		assertThat(store.findCurrent(KEY)).containsSame(guestEnded.match());
 	}
 
+	// --- Two-player matches, resign ---
+
+	private static final Participant.Human HOST = new Participant.Human(KEY, "Gospodarz", "https://example.com/h.png");
+
+	private static final Participant.Human GUEST_PLAYER = new Participant.Human(GUEST, "Gość", null);
+
+	@Test
+	void startPvpSeatsHostAndGuestWithTheirFactions() {
+		MatchOutcome outcome = service(true).startPvp(HOST, "developers", GUEST_PLAYER, "developers");
+
+		assertThat(outcome.viewer()).as("wynik widziany przez gościa").isEqualTo(Side.OPPONENT);
+		assertThat(outcome.mode()).isEqualTo(MatchMode.PVP);
+		assertThat(outcome.participants()).containsEntry(Side.PLAYER, HOST).containsEntry(Side.OPPONENT, GUEST_PLAYER);
+		assertThat(outcome.match().player().faction().id()).isEqualTo("developers");
+		assertThat(outcome.match().opponent().faction().id()).as("ta sama frakcja jest dozwolona")
+			.isEqualTo("developers");
+		assertThat(outcome.replay()).as("bez tury komputera").isEmpty();
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(store.findCurrent(KEY)).containsSame(outcome.match());
+		assertThat(store.findCurrent(GUEST)).containsSame(outcome.match());
+	}
+
+	@Test
+	void computerMatchDoesNotReplaceAPvpMatchInProgress() {
+		MatchService service = service(true);
+		MatchOutcome pvp = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers");
+
+		assertThatThrownBy(() -> service.start(KEY, "developers")).isInstanceOf(PvpMatchInProgressException.class);
+		assertThatThrownBy(() -> service.startPvp(GUEST_PLAYER, "developers",
+				new Participant.Human("github:trzeci", null, null), "testers"))
+			.isInstanceOf(PvpMatchInProgressException.class);
+		assertThat(store.findCurrent(KEY)).containsSame(pvp.match());
+
+		service.resign(GUEST, pvp.match().id()).orElseThrow();
+
+		assertThat(service.start(KEY, "developers").mode()).as("zakończona partia PvP nie blokuje")
+			.isEqualTo(MatchMode.COMPUTER);
+	}
+
+	@Test
+	void resignOnTheOpponentsTurnInPvpFinishesForTheOtherSide() {
+		MatchService service = service(true);
+		Match match = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers").match();
+		assertThat(match.activeSide()).as("tura gospodarza").isEqualTo(Side.PLAYER);
+
+		MatchOutcome resigned = service.resign(GUEST, match.id()).orElseThrow();
+
+		assertThat(resigned.viewer()).isEqualTo(Side.OPPONENT);
+		assertThat(resigned.match().status()).isEqualTo(Status.FINISHED);
+		assertThat(resigned.match().result()).isEqualTo(new MatchResult(Side.PLAYER, MatchResult.EndReason.RESIGNED));
+		assertThat(resigned.turnDeadline()).isNull();
+		assertThat(resigned.moveBaseLogSize()).as("fragment ruchu to koniec partii").isEqualTo(match.log().size());
+		assertThatThrownBy(() -> service.resign(KEY, match.id())).isInstanceOf(IllegalMoveException.class);
+	}
+
+	@Test
+	void resignAgainstTheComputerFinishesForTheComputer() {
+		MatchService service = service(false);
+		Match match = service.start(KEY, "developers").match();
+
+		MatchOutcome resigned = service.resign(KEY, match.id()).orElseThrow();
+
+		assertThat(resigned.match().result())
+			.isEqualTo(new MatchResult(Side.OPPONENT, MatchResult.EndReason.RESIGNED));
+		assertThat(resigned.replay()).isEmpty();
+	}
+
+	@Test
+	void resignOfAnotherMatchIsStale() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+
+		assertThatThrownBy(() -> service.resign(KEY, UUID.randomUUID())).isInstanceOf(StaleMoveException.class);
+		assertThat(service.resign("github:nikt", match.id())).isEmpty();
+		assertThat(store.findCurrent(KEY)).containsSame(match);
+	}
+
 }

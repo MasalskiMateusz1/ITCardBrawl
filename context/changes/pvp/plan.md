@@ -853,11 +853,11 @@ phase.
 
 #### Automated
 
-- [ ] 5.1 Backend suite passes: `./mvnw -B verify`
-- [ ] 5.2 New `InviteControllerTests`: create/join/own-code/expiry/cancel/one-live-invite lifecycle
-- [ ] 5.3 New `MatchMessagingTests` PvP cases: pushes to both members without hidden-info leaks; off-turn move → `REJECTED`
-- [ ] 5.4 New sweeper tests: expired PvP turn pushed to both; 3 consecutive timeouts → `ABANDONED`; manual end-turn resets the counter
-- [ ] 5.5 New resign tests: resign on the opponent's turn → `RESIGNED` in both modes
+- [x] 5.1 Backend suite passes: `./mvnw -B verify`
+- [x] 5.2 New `InviteControllerTests`: create/join/own-code/expiry/cancel/one-live-invite lifecycle
+- [x] 5.3 New `MatchMessagingTests` PvP cases: pushes to both members without hidden-info leaks; off-turn move → `REJECTED`
+- [x] 5.4 New sweeper tests: expired PvP turn pushed to both; 3 consecutive timeouts → `ABANDONED`; manual end-turn resets the counter
+- [x] 5.5 New resign tests: resign on the opponent's turn → `RESIGNED` in both modes
 
 ### Phase 6: PvP SPA and E2E
 
