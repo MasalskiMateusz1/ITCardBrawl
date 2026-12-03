@@ -96,7 +96,7 @@ From `context/changes/pvp/research.md`, plus two gap investigations run during p
 - No forfeit on socket disconnect. A dropped socket only triggers reconnect; abandonment counts timed-out
   turns (decision 7).
 - No SockJS fallback. Raw WebSocket only.
-- No spectators, rematch button, chat, ranking or match history.
+- No spectators, chat, ranking or match history. (A rematch from the result screen was added later as Phase 7.)
 - No ban on mirror matches (decision 10).
 - `POST /api/matches` (start a computer match) and `GET /api/matches/current` stay on REST. Decision 13
   removes only the move endpoints.
@@ -742,6 +742,103 @@ phase.
 
 ---
 
+## Phase 7: Rematch
+
+### Overview
+
+Added after manual testing of Phases 1–6. The result screen offers **Rematch** in both modes. In a computer
+match it starts a new computer match with a newly chosen faction. In PvP, one player picks a faction and offers a
+rematch; the other player sees the offer live on their own result screen, picks a faction and accepts, and the
+new PvP match starts for both. Leaving, cancelling or letting the offer expire cancels it, and the other player
+is told why.
+
+### Changes Required:
+
+#### 1. Rematch offers (backend)
+
+**File**: new `game/RematchService.java` (or an extension of `InviteService`), `api/` controller and view
+changes, `game/TurnDeadlineSweeper.java`
+
+**Intent**: A PvP rematch is an offer bound to the finished match and its other member: no code, no link.
+
+**Contract**:
+- One live offer per finished PvP match, held in memory, keyed by the finished match id. It stores the
+  requester key, the requester's faction and `expiresAt` (15 minutes, the invite TTL).
+- REST, all under `/api/matches/{id}/rematch` and member-only (404 for others):
+  - `POST {factionId}`: create the offer → 201. If the *other* member already has a live offer for this match,
+    this counts as accepting it instead (both pressed at once).
+  - `POST /accept {factionId}`: the other member accepts → 201 `MatchView` of the new PvP match. The requester
+    gets a push of the new match (no `requestId`). The requester keeps `Side.PLAYER`, as an invite host does.
+  - `DELETE`: either member cancels (the requester withdraws, or the other member declines/leaves) → 204.
+- Errors:
+  - the match is not `FINISHED` or not PvP → 409
+  - either player already in another in-progress PvP match → 409
+  - accepting your own offer or a non-existent/expired offer → 404
+- The offer state reaches both members through their finished match's view, so a reload restores it. Add
+  `MatchView.rematch`: `null`, or `{state: OFFERED | CANCELLED | EXPIRED, byMe: boolean, factionId,
+  reason: LEFT | WITHDRAWN | EXPIRED | null}`. Each change is pushed to both members through `MatchUpdates`
+  (viewer-relative, no `requestId`).
+- The offer is cancelled with reason `LEFT` when its other member starts or joins any other match (a computer
+  match, an invite, another rematch).
+- The sweeper expires offers past `expiresAt` and pushes `EXPIRED` to both members.
+- Computer mode needs no backend change: the SPA's rematch calls the existing `POST /api/matches`.
+
+#### 2. Result screen (SPA)
+
+**File**: `frontend/src/app/match-table/` (result overlay; extract a `rematch` component if the logic outgrows
+the template), `game/` service for the rematch calls, `ui/faction-picker`, i18n files
+
+**Intent**: Offer, wait for, accept and cancel a rematch without leaving the table.
+
+**Contract**:
+- **Computer match:** the overlay shows **Rewanż** and **Wróć do lobby**. "Zagraj ponownie" is replaced, because
+  Rewanż does the same thing without leaving the table. Rewanż opens the faction picker inside the overlay,
+  then `POST /api/matches` and shows the new match.
+- **PvP, nobody has offered:** the overlay shows **Rewanż** and **Wróć do lobby**.
+  - Rewanż → faction picker → `POST …/rematch` → "Czekamy na przeciwnika…" with a **Anuluj** button.
+- **PvP, the opponent has offered:** the overlay shows "<name> chce rewanżu" with the opponent's faction, the
+  faction picker and **Przyjmij**.
+- **Leaving:** "Wróć do lobby" sends `DELETE …/rematch` (best effort) before navigating, whenever an offer is
+  live.
+- **When the offer ends:** the other member's overlay shows the reason, then returns to plain Rewanż / Wróć do
+  lobby:
+  - `LEFT`: "Przeciwnik wrócił do lobby — rewanż anulowany"
+  - `WITHDRAWN`: "Przeciwnik anulował rewanż"
+  - `EXPIRED`: "Propozycja rewanżu wygasła"
+- **New match:** when the push of the new PvP match arrives, the table shows it like any new match. The previous
+  result overlay disappears, and the hand and turn start fresh.
+- Every string goes in `messages.ts`, `pl.ts` and `en.ts`.
+
+### Success Criteria:
+
+#### Automated Verification:
+
+- Backend suite passes: `./mvnw -B verify`
+- Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- Production build passes: `cd frontend && npm run build`
+- E2E passes, including a rematch scenario: `cd frontend && npm run e2e`
+- New backend tests:
+  - offer → accept creates one new PvP match visible to both
+  - simultaneous offers merge
+  - DELETE by either side pushes the right reason to the other
+  - expiry via `sweep()`
+  - starting another match cancels with `LEFT`
+  - non-members get 404, and an in-progress match gets 409
+- New SPA specs: computer rematch, PvP offer/wait/cancel, incoming offer/accept, and each cancel reason shown
+  (pl via `LANGUAGE_STORAGE_KEY`)
+
+#### Manual Verification:
+
+- Computer match: Rewanż → pick a faction → a new match starts on the table
+- Two browsers: A offers, B sees it live, picks a faction, accepts → both are in the new match
+- A offers, B clicks Wróć do lobby → A sees the "returned to lobby" message
+- A offers then cancels → B's offer disappears with a message
+
+**Implementation Note**: After completing this phase and all automated verification passes, pause here for
+manual confirmation from the human that the manual testing was successful.
+
+---
+
 ## Testing Strategy
 
 ### Unit Tests:
@@ -877,3 +974,21 @@ phase.
 - [ ] 6.9 A `/join/<code>` link opened while signed out survives sign-in
 - [ ] 6.10 Resign from either side ends the match for both with correct pl/en result text
 - [ ] 6.11 After a production deploy, a PvP match works between two real accounts over `wss://`
+
+### Phase 7: Rematch
+
+#### Automated
+
+- [ ] 7.1 Backend suite passes: `./mvnw -B verify`
+- [ ] 7.2 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [ ] 7.3 Production build passes: `cd frontend && npm run build`
+- [ ] 7.4 E2E passes, including a rematch scenario: `cd frontend && npm run e2e`
+- [ ] 7.5 New backend rematch tests: offer/accept, simultaneous offers, cancel reasons, expiry, `LEFT` on another match, 404/409
+- [ ] 7.6 New SPA specs: computer rematch, PvP offer/wait/cancel, incoming offer/accept, cancel reasons in pl
+
+#### Manual
+
+- [ ] 7.7 Computer match: Rewanż → pick a faction → a new match on the table
+- [ ] 7.8 Two browsers: A offers, B sees it live, accepts with a faction → both in the new match
+- [ ] 7.9 A offers, B returns to the lobby → A sees the "returned to lobby" message
+- [ ] 7.10 A offers then cancels → B's offer disappears with a message
