@@ -81,8 +81,8 @@ class MatchLogFormatterTests {
 			.flatMap(card -> Stream.of(card.name().in(Language.PL), card.name().in(Language.EN)))
 			.distinct().toList();
 		for (MatchEvent.MoveExplained reason : everyReason()) {
-			String polish = formatter.format(reason, Language.PL);
-			String english = formatter.format(reason, Language.EN);
+			String polish = formatter.format(reason, Side.PLAYER, Language.PL);
+			String english = formatter.format(reason, Side.PLAYER, Language.EN);
 			assertThat(polish).as("pl: %s", reason).startsWith("Przeciwnik: ").hasSizeGreaterThan("Przeciwnik: ".length());
 			assertThat(english).as("en: %s", reason).startsWith("Opponent: ").hasSizeGreaterThan("Opponent: ".length());
 			for (String name : otherNames) {
@@ -104,22 +104,22 @@ class MatchLogFormatterTests {
 		MatchEvent removes = new MatchEvent.MoveExplained(Side.OPPONENT, MoveReason.REMOVE_THREAT, TECH_LEAD,
 				MANUAL_TESTER, 8);
 
-		assertThat(formatter.format(lethal, Language.PL)).isEqualTo("Przeciwnik: kończy partię — Tech Lead zadaje Ci 5 obrażeń");
-		assertThat(formatter.format(lethal, Language.EN))
+		assertThat(formatter.format(lethal, Side.PLAYER, Language.PL)).isEqualTo("Przeciwnik: kończy partię — Tech Lead zadaje Ci 5 obrażeń");
+		assertThat(formatter.format(lethal, Side.PLAYER, Language.EN))
 			.isEqualTo("Opponent: finishes the match — Tech Lead deals you 5 damage");
-		assertThat(formatter.format(lethalOne, Language.PL)).endsWith("zadaje Ci 1 obrażenie");
-		assertThat(formatter.format(noGain, Language.PL))
+		assertThat(formatter.format(lethalOne, Side.PLAYER, Language.PL)).endsWith("zadaje Ci 1 obrażenie");
+		assertThat(formatter.format(noGain, Side.PLAYER, Language.PL))
 			.isEqualTo("Przeciwnik: kończy turę — żaden ruch nie poprawia jego sytuacji");
-		assertThat(formatter.format(noGain, Language.EN)).isEqualTo("Opponent: ends the turn — no move improves the position");
-		assertThat(formatter.format(removes, Language.PL)).isEqualTo("Przeciwnik: Tech Lead usuwa Twoją postać Tester manualny");
-		assertThat(formatter.format(removes, Language.EN)).isEqualTo("Opponent: Tech Lead removes your Manual Tester");
+		assertThat(formatter.format(noGain, Side.PLAYER, Language.EN)).isEqualTo("Opponent: ends the turn — no move improves the position");
+		assertThat(formatter.format(removes, Side.PLAYER, Language.PL)).isEqualTo("Przeciwnik: Tech Lead usuwa Twoją postać Tester manualny");
+		assertThat(formatter.format(removes, Side.PLAYER, Language.EN)).isEqualTo("Opponent: Tech Lead removes your Manual Tester");
 	}
 
 	@Test
 	void everyEventHasTextInBothLanguages() {
 		for (MatchEvent event : everyEvent()) {
-			String polish = formatter.format(event, Language.PL);
-			String english = formatter.format(event, Language.EN);
+			String polish = formatter.format(event, Side.PLAYER, Language.PL);
+			String english = formatter.format(event, Side.PLAYER, Language.EN);
 			assertThat(polish).as("pl: %s", event).isNotBlank();
 			assertThat(english).as("en: %s", event).isNotBlank();
 			assertThat(english).as("pl/en: %s", event).isNotEqualTo(polish);
@@ -141,10 +141,10 @@ class MatchLogFormatterTests {
 		for (MatchEvent event : events) {
 			for (Language language : Language.values()) {
 				if (MatchEvent.visibleInLog(event)) {
-					assertThat(formatter.format(event, language)).as("%s: %s", language, event).isNotBlank();
+					assertThat(formatter.format(event, Side.PLAYER, language)).as("%s: %s", language, event).isNotBlank();
 				}
 				else {
-					assertThatThrownBy(() -> formatter.format(event, language)).as("%s: %s", language, event)
+					assertThatThrownBy(() -> formatter.format(event, Side.PLAYER, language)).as("%s: %s", language, event)
 						.isInstanceOf(IllegalArgumentException.class);
 				}
 			}
@@ -155,16 +155,16 @@ class MatchLogFormatterTests {
 	void opponentDrawDoesNotRevealCard() {
 		MatchEvent draw = new MatchEvent.CardDrawn(Side.OPPONENT, TECH_LEAD);
 
-		assertThat(formatter.format(draw, Language.PL)).isEqualTo("Przeciwnik dobiera kartę");
-		assertThat(formatter.format(draw, Language.EN)).isEqualTo("Opponent draws a card");
+		assertThat(formatter.format(draw, Side.PLAYER, Language.PL)).isEqualTo("Przeciwnik dobiera kartę");
+		assertThat(formatter.format(draw, Side.PLAYER, Language.EN)).isEqualTo("Opponent draws a card");
 	}
 
 	@Test
 	void playerDrawShowsCardName() {
 		MatchEvent draw = new MatchEvent.CardDrawn(Side.PLAYER, MANUAL_TESTER);
 
-		assertThat(formatter.format(draw, Language.PL)).isEqualTo("Dobierasz: Tester manualny");
-		assertThat(formatter.format(draw, Language.EN)).isEqualTo("You draw: Manual Tester");
+		assertThat(formatter.format(draw, Side.PLAYER, Language.PL)).isEqualTo("Dobierasz: Tester manualny");
+		assertThat(formatter.format(draw, Side.PLAYER, Language.EN)).isEqualTo("You draw: Manual Tester");
 	}
 
 	@Test
@@ -174,14 +174,35 @@ class MatchLogFormatterTests {
 		MatchEvent hp = new MatchEvent.HpChanged(Side.OPPONENT, Side.PLAYER, 24, 16);
 		MatchEvent opponentHp = new MatchEvent.HpChanged(Side.PLAYER, Side.OPPONENT, 2, -3);
 
-		assertThat(formatter.format(played, Language.PL)).isEqualTo("Przeciwnik zagrywa: Tech Lead");
-		assertThat(formatter.format(played, Language.EN)).isEqualTo("Opponent plays: Tech Lead");
-		assertThat(formatter.format(attacked, Language.PL)).isEqualTo("Tech Lead atakuje Cię i zadaje 8 obrażeń");
-		assertThat(formatter.format(attacked, Language.EN)).isEqualTo("Tech Lead attacks you for 8 damage");
-		assertThat(formatter.format(hp, Language.PL)).isEqualTo("Twoje HP: 24 → 16/30");
-		assertThat(formatter.format(hp, Language.EN)).isEqualTo("Your HP: 24 → 16/30");
-		assertThat(formatter.format(opponentHp, Language.PL)).isEqualTo("HP przeciwnika: 2 → −3/30");
-		assertThat(formatter.format(opponentHp, Language.EN)).isEqualTo("Opponent HP: 2 → −3/30");
+		assertThat(formatter.format(played, Side.PLAYER, Language.PL)).isEqualTo("Przeciwnik zagrywa: Tech Lead");
+		assertThat(formatter.format(played, Side.PLAYER, Language.EN)).isEqualTo("Opponent plays: Tech Lead");
+		assertThat(formatter.format(attacked, Side.PLAYER, Language.PL)).isEqualTo("Tech Lead atakuje Cię i zadaje 8 obrażeń");
+		assertThat(formatter.format(attacked, Side.PLAYER, Language.EN)).isEqualTo("Tech Lead attacks you for 8 damage");
+		assertThat(formatter.format(hp, Side.PLAYER, Language.PL)).isEqualTo("Twoje HP: 24 → 16/30");
+		assertThat(formatter.format(hp, Side.PLAYER, Language.EN)).isEqualTo("Your HP: 24 → 16/30");
+		assertThat(formatter.format(opponentHp, Side.PLAYER, Language.PL)).isEqualTo("HP przeciwnika: 2 → −3/30");
+		assertThat(formatter.format(opponentHp, Side.PLAYER, Language.EN)).isEqualTo("Opponent HP: 2 → −3/30");
+	}
+
+	// A viewer on side OPPONENT (the second player in PvP) reads the same events from their own perspective.
+	@Test
+	void sentencesFollowTheViewersSide() {
+		MatchEvent hostDraw = new MatchEvent.CardDrawn(Side.PLAYER, TECH_LEAD);
+		MatchEvent guestDraw = new MatchEvent.CardDrawn(Side.OPPONENT, MANUAL_TESTER);
+		MatchEvent hostAttack = new MatchEvent.Attacked(Side.PLAYER, TECH_LEAD, null, 8, 0);
+		MatchEvent guestHp = new MatchEvent.HpChanged(Side.PLAYER, Side.OPPONENT, 24, 16);
+		MatchEvent guestWon = new MatchEvent.MatchEnded(Side.OPPONENT,
+				new MatchResult(Side.OPPONENT, EndReason.HP_DEPLETED));
+
+		assertThat(formatter.format(hostDraw, Side.OPPONENT, Language.PL)).isEqualTo("Przeciwnik dobiera kartę");
+		assertThat(formatter.format(guestDraw, Side.OPPONENT, Language.EN)).isEqualTo("You draw: Manual Tester");
+		assertThat(formatter.format(hostAttack, Side.OPPONENT, Language.PL))
+			.isEqualTo("Tech Lead atakuje Cię i zadaje 8 obrażeń");
+		assertThat(formatter.format(guestHp, Side.OPPONENT, Language.EN)).isEqualTo("Your HP: 24 → 16/30");
+		assertThat(formatter.format(guestWon, Side.OPPONENT, Language.PL))
+			.isEqualTo("Wygrywasz: HP przeciwnika spadło do 0 lub niżej");
+		assertThat(formatter.format(guestWon, Side.PLAYER, Language.EN))
+			.isEqualTo("You lose: your HP dropped to 0 or below");
 	}
 
 	@Test
@@ -193,16 +214,16 @@ class MatchLogFormatterTests {
 		MatchEvent healByOpponent = new MatchEvent.AbilityTriggered(Side.OPPONENT, TECH_LEAD, AbilityKeyword.HEAL, 3);
 		MatchEvent attackByPlayer = new MatchEvent.Attacked(Side.PLAYER, TECH_LEAD, null, 8, 0);
 
-		assertThat(formatter.format(damageByPlayer, Language.PL)).isEqualTo("Tech Lead zadaje przeciwnikowi 4 obrażenia");
-		assertThat(formatter.format(damageByPlayer, Language.EN)).isEqualTo("Tech Lead deals 4 damage to the opponent");
-		assertThat(formatter.format(overtimeByOpponent, Language.PL)).isEqualTo("Tech Lead zadaje Ci 1 obrażenie");
-		assertThat(formatter.format(overtimeByOpponent, Language.EN)).isEqualTo("Tech Lead deals you 1 damage");
-		assertThat(formatter.format(healByPlayer, Language.PL)).isEqualTo("Tech Lead leczy Twoje HP o 3");
-		assertThat(formatter.format(healByPlayer, Language.EN)).isEqualTo("Tech Lead heals your HP by 3");
-		assertThat(formatter.format(healByOpponent, Language.PL)).isEqualTo("Tech Lead leczy HP przeciwnika o 3");
-		assertThat(formatter.format(healByOpponent, Language.EN)).isEqualTo("Tech Lead heals opponent HP by 3");
-		assertThat(formatter.format(attackByPlayer, Language.PL)).isEqualTo("Tech Lead atakuje przeciwnika i zadaje 8 obrażeń");
-		assertThat(formatter.format(attackByPlayer, Language.EN)).isEqualTo("Tech Lead attacks the opponent for 8 damage");
+		assertThat(formatter.format(damageByPlayer, Side.PLAYER, Language.PL)).isEqualTo("Tech Lead zadaje przeciwnikowi 4 obrażenia");
+		assertThat(formatter.format(damageByPlayer, Side.PLAYER, Language.EN)).isEqualTo("Tech Lead deals 4 damage to the opponent");
+		assertThat(formatter.format(overtimeByOpponent, Side.PLAYER, Language.PL)).isEqualTo("Tech Lead zadaje Ci 1 obrażenie");
+		assertThat(formatter.format(overtimeByOpponent, Side.PLAYER, Language.EN)).isEqualTo("Tech Lead deals you 1 damage");
+		assertThat(formatter.format(healByPlayer, Side.PLAYER, Language.PL)).isEqualTo("Tech Lead leczy Twoje HP o 3");
+		assertThat(formatter.format(healByPlayer, Side.PLAYER, Language.EN)).isEqualTo("Tech Lead heals your HP by 3");
+		assertThat(formatter.format(healByOpponent, Side.PLAYER, Language.PL)).isEqualTo("Tech Lead leczy HP przeciwnika o 3");
+		assertThat(formatter.format(healByOpponent, Side.PLAYER, Language.EN)).isEqualTo("Tech Lead heals opponent HP by 3");
+		assertThat(formatter.format(attackByPlayer, Side.PLAYER, Language.PL)).isEqualTo("Tech Lead atakuje przeciwnika i zadaje 8 obrażeń");
+		assertThat(formatter.format(attackByPlayer, Side.PLAYER, Language.EN)).isEqualTo("Tech Lead attacks the opponent for 8 damage");
 	}
 
 	@Test
@@ -212,13 +233,13 @@ class MatchLogFormatterTests {
 		MatchEvent byOpponent = new MatchEvent.EffectApplied(Side.OPPONENT, deadline, damage, null, Side.PLAYER);
 		MatchEvent byPlayer = new MatchEvent.EffectApplied(Side.PLAYER, deadline, damage, null, Side.OPPONENT);
 
-		assertThat(formatter.format(byOpponent, Language.PL)).startsWith("Wydarzenie przeciwnika ")
+		assertThat(formatter.format(byOpponent, Side.PLAYER, Language.PL)).startsWith("Wydarzenie przeciwnika ")
 			.endsWith(" — Twoje HP");
-		assertThat(formatter.format(byOpponent, Language.EN)).startsWith("Opponent's event ")
+		assertThat(formatter.format(byOpponent, Side.PLAYER, Language.EN)).startsWith("Opponent's event ")
 			.endsWith(" — your HP");
-		assertThat(formatter.format(byPlayer, Language.PL)).startsWith("Twoje wydarzenie ")
+		assertThat(formatter.format(byPlayer, Side.PLAYER, Language.PL)).startsWith("Twoje wydarzenie ")
 			.endsWith(" — HP przeciwnika");
-		assertThat(formatter.format(byPlayer, Language.EN)).startsWith("Your event ")
+		assertThat(formatter.format(byPlayer, Side.PLAYER, Language.EN)).startsWith("Your event ")
 			.endsWith(" — opponent HP");
 	}
 
@@ -228,9 +249,9 @@ class MatchLogFormatterTests {
 		com.example.itcardbrawl.game.Effect draw = stackOverflow.card().effects().getFirst();
 		MatchEvent applied = new MatchEvent.EffectApplied(Side.PLAYER, stackOverflow, draw, null, null);
 
-		assertThat(formatter.format(applied, Language.PL)).isEqualTo("Twoje wydarzenie Kopiuj-wklej ze Stack Overflow: "
+		assertThat(formatter.format(applied, Side.PLAYER, Language.PL)).isEqualTo("Twoje wydarzenie Kopiuj-wklej ze Stack Overflow: "
 				+ draw.describe().in(Language.PL)).doesNotContain(" — ");
-		assertThat(formatter.format(applied, Language.EN)).isEqualTo("Your event Copy-paste from Stack Overflow: "
+		assertThat(formatter.format(applied, Side.PLAYER, Language.EN)).isEqualTo("Your event Copy-paste from Stack Overflow: "
 				+ draw.describe().in(Language.EN)).doesNotContain(" — ");
 	}
 
@@ -238,8 +259,8 @@ class MatchLogFormatterTests {
 	void cardNamesComeFromCatalogInRequestedLanguage() {
 		MatchEvent played = new MatchEvent.CardPlayed(Side.PLAYER, MANUAL_TESTER);
 
-		assertThat(formatter.format(played, Language.PL)).isEqualTo("Zagrywasz: Tester manualny");
-		assertThat(formatter.format(played, Language.EN)).isEqualTo("You play: Manual Tester");
+		assertThat(formatter.format(played, Side.PLAYER, Language.PL)).isEqualTo("Zagrywasz: Tester manualny");
+		assertThat(formatter.format(played, Side.PLAYER, Language.EN)).isEqualTo("You play: Manual Tester");
 	}
 
 	@Test
@@ -250,12 +271,12 @@ class MatchLogFormatterTests {
 		MatchEvent lost = new MatchEvent.MatchEnded(Side.OPPONENT,
 				new MatchResult(Side.OPPONENT, EndReason.EMPTY_DECK));
 
-		assertThat(formatter.format(won, Language.PL)).isEqualTo("Wygrywasz: HP przeciwnika spadło do 0 lub niżej");
-		assertThat(formatter.format(won, Language.EN)).isEqualTo("You win: opponent's HP dropped to 0 or below");
-		assertThat(formatter.format(lostOnHp, Language.PL)).isEqualTo("Przegrywasz: Twoje HP spadło do 0 lub niżej");
-		assertThat(formatter.format(lostOnHp, Language.EN)).isEqualTo("You lose: your HP dropped to 0 or below");
-		assertThat(formatter.format(lost, Language.PL)).startsWith("Przegrywasz");
-		assertThat(formatter.format(lost, Language.EN)).startsWith("You lose");
+		assertThat(formatter.format(won, Side.PLAYER, Language.PL)).isEqualTo("Wygrywasz: HP przeciwnika spadło do 0 lub niżej");
+		assertThat(formatter.format(won, Side.PLAYER, Language.EN)).isEqualTo("You win: opponent's HP dropped to 0 or below");
+		assertThat(formatter.format(lostOnHp, Side.PLAYER, Language.PL)).isEqualTo("Przegrywasz: Twoje HP spadło do 0 lub niżej");
+		assertThat(formatter.format(lostOnHp, Side.PLAYER, Language.EN)).isEqualTo("You lose: your HP dropped to 0 or below");
+		assertThat(formatter.format(lost, Side.PLAYER, Language.PL)).startsWith("Przegrywasz");
+		assertThat(formatter.format(lost, Side.PLAYER, Language.EN)).startsWith("You lose");
 	}
 
 }

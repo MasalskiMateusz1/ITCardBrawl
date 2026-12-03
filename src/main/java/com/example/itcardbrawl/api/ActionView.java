@@ -21,9 +21,10 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 /**
  * One step of what a move did, in log order, for the SPA to animate without diffing states. Projected from the
- * move's log fragment; it reveals nothing the battle log does not: the opponent's drawn cards stay hidden
- * ({@link Draw#instanceId()} is {@code null} for the opponent, burned cards produce no action). {@code durationMs} is
- * how long the SPA shows the action ({@link FxTimings}).
+ * move's log fragment for one viewer; it reveals nothing the battle log does not: the other side's drawn cards stay
+ * hidden ({@link Draw#instanceId()} is {@code null} for them, burned cards produce no action). Every {@code side} is
+ * relative to the viewer ({@link Side#relativeTo}): {@code PLAYER} is the viewer. {@code durationMs} is how long the
+ * SPA shows the action ({@link FxTimings}).
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 @JsonSubTypes({ @JsonSubTypes.Type(value = ActionView.Play.class, name = "PLAY"),
@@ -105,11 +106,11 @@ public sealed interface ActionView {
 	}
 
 	/**
-	 * The actions of the log fragment {@code match.log()[from..]}. {@code match} is the state at the end of the
-	 * fragment; its full log is used to find the owner of a character and the target of an expiring event (indexed
-	 * once per call).
+	 * The actions of the log fragment {@code match.log()[from..]} as {@code viewer} sees them. {@code match} is the
+	 * state at the end of the fragment; its full log is used to find the owner of a character and the target of an
+	 * expiring event (indexed once per call).
 	 */
-	static List<ActionView> fromLog(Match match, int from, Language language) {
+	static List<ActionView> fromLog(Match match, int from, Side viewer, Language language) {
 		List<MatchEvent> log = match.log();
 		// Over the full log, in one pass: the side that first played each card, and the character each event's TARGET
 		// effect was last applied to.
@@ -130,16 +131,16 @@ public sealed interface ActionView {
 		List<Hit> hits = new ArrayList<>();
 		for (int i = Math.min(Math.max(from, 0), log.size()); i < log.size(); i++) {
 			MatchEvent event = log.get(i);
-			int ms = FxTimings.durationMs(event);
+			int ms = FxTimings.durationMs(event, viewer);
 			if (event instanceof MatchEvent.CharacterHealthChanged changed) {
 				if (open != null) {
-					hits.add(new Hit(changed.card().instanceId(), changed.owner(), changed.delta()));
+					hits.add(new Hit(changed.card().instanceId(), changed.owner().relativeTo(viewer), changed.delta()));
 				}
 				continue;
 			}
 			if (event instanceof MatchEvent.HpChanged changed) {
 				if (open != null) {
-					hits.add(new Hit(null, changed.affected(), changed.to() - changed.from()));
+					hits.add(new Hit(null, changed.affected().relativeTo(viewer), changed.to() - changed.from()));
 				}
 				continue;
 			}
@@ -152,26 +153,26 @@ public sealed interface ActionView {
 				hits = new ArrayList<>();
 			}
 			ActionView action = switch (event) {
-				case MatchEvent.CardPlayed e -> new Play(e.side(), e.card().instanceId(),
+				case MatchEvent.CardPlayed e -> new Play(e.side().relativeTo(viewer), e.card().instanceId(),
 						CardFaceView.of(e.card(), language), ms);
 				case MatchEvent.EffectApplied e -> {
 					if (e.effect().kind() == EffectKind.TRAP && e.targetCharacter() != null) {
 						hits.add(new Hit(e.targetCharacter().instanceId(),
-								owner(match, e.targetCharacter().instanceId(), playedBy), 0));
+								relative(owner(match, e.targetCharacter().instanceId(), playedBy), viewer), 0));
 					}
-					yield new Effect(e.side(), e.card().instanceId(), e.effect().kind(), e.effect().scope(),
-							e.effect().amount(), List.of(), ms);
+					yield new Effect(e.side().relativeTo(viewer), e.card().instanceId(), e.effect().kind(),
+							e.effect().scope(), e.effect().amount(), List.of(), ms);
 				}
 				case MatchEvent.AbilityTriggered e -> FxTimings.shownAbility(e.keyword())
-						? new Ability(e.side(), e.card().instanceId(), e.keyword(), List.of(), ms) : null;
-				case MatchEvent.Attacked e -> new Attack(e.side(), e.attacker().instanceId(),
+						? new Ability(e.side().relativeTo(viewer), e.card().instanceId(), e.keyword(), List.of(), ms) : null;
+				case MatchEvent.Attacked e -> new Attack(e.side().relativeTo(viewer), e.attacker().instanceId(),
 						e.target() == null ? null : e.target().instanceId(), e.damageDealt(), e.damageTaken(), ms);
-				case MatchEvent.CardDrawn e -> new Draw(e.side(), e.side() == Side.PLAYER ? e.card().instanceId() : null,
-						ms);
-				case MatchEvent.CharacterDefeated e -> new Defeated(e.side(), e.card().instanceId(), ms);
+				case MatchEvent.CardDrawn e -> new Draw(e.side().relativeTo(viewer),
+						e.side() == viewer ? e.card().instanceId() : null, ms);
+				case MatchEvent.CharacterDefeated e -> new Defeated(e.side().relativeTo(viewer), e.card().instanceId(), ms);
 				case MatchEvent.BudgetChanged e ->
-					new Budget(e.affected(), e.current(), e.max(), e.previousCurrent(), ms);
-				case MatchEvent.EventExpired e -> new Expired(e.side(), e.card().instanceId(),
+					new Budget(e.affected().relativeTo(viewer), e.current(), e.max(), e.previousCurrent(), ms);
+				case MatchEvent.EventExpired e -> new Expired(e.side().relativeTo(viewer), e.card().instanceId(),
 						eventTargets.get(e.card().instanceId()), e.card().card().hasEffect(EffectKind.TRAP), ms);
 				case MatchEvent.MoveExplained e -> null;
 				case MatchEvent.TurnStarted e -> null;
@@ -205,6 +206,10 @@ public sealed interface ActionView {
 					a.durationMs());
 			default -> action;
 		};
+	}
+
+	private static Side relative(Side side, Side viewer) {
+		return side == null ? null : side.relativeTo(viewer);
 	}
 
 	// The board a character is on; for one no longer on the board, the side that played it.

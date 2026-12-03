@@ -3,7 +3,7 @@ project: ItCardBrawl
 version: 1
 status: draft                    # draft | active | locked
 created: 2026-11-16
-updated: 2026-11-22
+updated: 2026-12-03
 prd_version: 1
 main_goal: learn
 top_blocker: skills
@@ -49,6 +49,7 @@ ItCardBrawl to przeglądarkowa gra karciana dla ludzi z IT na wieczór po pracy:
 | S-04 | event-cards                | gracz i komputer zagrywają karty wydarzeń o przewidywalnych efektach       | S-03          | FR-005, US-01                             | done     |
 | S-05 | sensible-computer-opponent | gracz mierzy się z komputerem, który gra sensownie i pokazuje powód ruchu  | S-03          | FR-003, FR-006, US-01, Guardrails         | done     |
 | S-06 | full-faction-decks-balance | gracz gra jedną z 2 pełnych, zbalansowanych talii po 30 kart z humorem IT  | S-04, S-05    | FR-002, US-01, NFR (≤ 15 min), Guardrails | done        |
+| S-07 | pvp                        | gracz zaprasza znajomego kodem i rozgrywa z nim partię, każdy ze swojej strony | S-06     | FR-009                                    | in-progress |
 
 ## Streams
 
@@ -185,6 +186,19 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Risk:** Balans ma sens dopiero przy kompletnych zasadach (wydarzenia) i sensownym przeciwniku, więc idzie na końcu; treść kart to praca autorska, której agent nie wymyśli za autora.
 - **Status:** done
 
+### S-07: Partia ze znajomym (PvP)
+
+- **Outcome:** zalogowany gracz zaprasza znajomego kodem lub linkiem; znajomy wybiera własną frakcję i dołącza, a obaj rozgrywają jedną partię przeciwko sobie — każdy widzi stół ze swojej strony, ruchy przeciwnika na bieżąco i odliczanie tury obu stron; partię kończy też poddanie się albo porzucenie.
+- **Change ID:** pvp
+- **PRD refs:** FR-009, Non-Goals (bez matchmakingu i trwałego zapisu)
+- **Prerequisites:** S-06
+- **Parallel with:** —
+- **Blockers:** —
+- **Unknowns:**
+  - Slice dodany po zamknięciu M-1 (odparkowany z „Parked”); należy do kolejnego kamienia milowego, którego jeszcze nie otwarto. — Owner: user. Block: no.
+- **Risk:** Przejście wszystkich partii (także z komputerem) na STOMP przez WebSocket; restart lub wdrożenie nadal kończy trwające partie.
+- **Status:** in-progress
+
 ## Backlog Handoff
 
 | Roadmap ID | Change ID                  | Suggested issue title                                         | Ready for `/10x-plan` | Notes |
@@ -197,6 +211,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 | S-04       | event-cards                | Karty wydarzeń o przewidywalnych efektach                     | no                    | Czeka na S-03 |
 | S-05       | sensible-computer-opponent | Przeciwnik komputerowy grający sensownie, z powodem ruchu     | no                    | Czeka na S-03 |
 | S-06       | full-faction-decks-balance | Pełne talie 2 frakcji (30 kart) i balans                      | no                    | Czeka na S-04 i S-05 |
+| S-07       | pvp                        | Partia ze znajomym przez kod zaproszenia (PvP)                | yes                   | Plan: `context/changes/pvp/plan.md` |
 
 This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Include one row for every `F-NN` and `S-NN`. It should be compact enough to copy into issues, but it must not duplicate the detailed roadmap body.
 
@@ -208,7 +223,7 @@ This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Includ
 
 ## Parked
 
-- **PvP z ludźmi i matchmaking** — Why parked: PRD §Non-Goals (wersja 2); shape-notes Forward.
+- **Publiczny matchmaking (kolejka, lista graczy online, znajomi)** — Why parked: PRD §Non-Goals; PvP przez kod zaproszenia przeniesione do S-07 (`pvp`).
 - **Budowanie talii, kolekcja kart i odblokowania / system progresu** — Why parked: PRD §Non-Goals; shape-notes Forward (po pierwszej wersji).
 - **Wersja mobilna i tryb offline** — Why parked: PRD §Non-Goals; shape-notes Forward.
 - **Mikropłatności, reklamy i panel admina** — Why parked: PRD §Non-Goals (karty i zasady autor zmienia poza aplikacją).

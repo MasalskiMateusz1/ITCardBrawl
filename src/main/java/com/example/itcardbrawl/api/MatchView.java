@@ -28,9 +28,11 @@ import com.example.itcardbrawl.game.Move;
 import com.example.itcardbrawl.game.Target;
 
 /**
- * The board view from the player's perspective. The opponent is visible through the board, active events and
- * counters — their hand and deck order never leave the server. Texts (faction names, card names and text, log) are
- * in the request language; match and card identifiers do not depend on the language.
+ * The board view from one viewer's perspective: {@code player} is the viewer's side, {@code opponent} the other one,
+ * and every {@link Match.Side} in the view is relative to the viewer ({@link Match.Side#relativeTo}), so
+ * {@code PLAYER} always means the viewer. The opponent is visible through the board, active events and counters —
+ * their hand and deck order never leave the server. Texts (faction names, card names and text, log) are in the
+ * request language; match and card identifiers do not depend on the language.
  */
 public record MatchView(UUID matchId, Match.Status status, TurnView turn, PlayerView player, OpponentView opponent,
 		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs) {
@@ -39,36 +41,40 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 	static final int LOG_LIMIT = 100;
 
 	/**
-	 * A view without actions (an empty move fragment and an empty fragment for the first replay step) and without a
-	 * turn bonus.
+	 * A view for {@code viewer} without actions (an empty move fragment and an empty fragment for the first replay
+	 * step) and without a turn bonus, in which only the viewer's turns have a time limit.
 	 */
-	public static MatchView of(Match match, List<Match> replay, CardCatalog catalog, MatchLogFormatter formatter,
-			Language language, List<Move> legalMoves) {
-		return of(match, replay, replay.isEmpty() ? 0 : replay.getFirst().log().size(), match.log().size(), 0,
-				catalog, formatter, language, legalMoves);
+	public static MatchView of(Match match, List<Match> replay, Match.Side viewer, CardCatalog catalog,
+			MatchLogFormatter formatter, Language language, List<Move> legalMoves) {
+		return of(match, replay, replay.isEmpty() ? 0 : replay.getFirst().log().size(), match.log().size(), 0, viewer,
+				Set.of(viewer), catalog, formatter, language, legalMoves);
 	}
 
 	/**
 	 * @param replayBaseLogSize the log size before the first replay step (its actions start there)
 	 * @param moveBaseLogSize the log size before the player's in-turn move ({@code actions} start there); the final
 	 * log size when the response carries no such move
-	 * @param bonusSeconds the card-play bonus granted so far in the player's current turn
+	 * @param bonusSeconds the card-play bonus granted so far in the current turn
 	 * ({@link com.example.itcardbrawl.game.MatchStore.Entry#bonusSeconds()})
+	 * @param viewer the absolute side the view is rendered for
+	 * @param humanSides the absolute sides controlled by players: their turns have a time limit
+	 * @param legalMoves the viewer's legal moves
 	 */
 	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
-			int bonusSeconds, CardCatalog catalog, MatchLogFormatter formatter, Language language,
-			List<Move> legalMoves) {
+			int bonusSeconds, Match.Side viewer, Set<Match.Side> humanSides, CardCatalog catalog,
+			MatchLogFormatter formatter, Language language, List<Move> legalMoves) {
 		List<MatchEvent> visibleLog = match.log().stream().filter(MatchEvent::visibleInLog).toList();
 		int dropped = Math.max(0, visibleLog.size() - LOG_LIMIT);
-		List<ActionView> actions = ActionView.fromLog(match, moveBaseLogSize, language);
-		return new MatchView(match.id(), match.status(), TurnView.of(match, bonusSeconds),
-				PlayerView.of(match, catalog, language, legalMoves), OpponentView.of(match, language, legalMoves),
-				ResultView.of(match.result()), visibleLog.subList(dropped, visibleLog.size()).stream()
-					.map(event -> LogEntryView.of(event, formatter, language)).toList(),
+		List<ActionView> actions = ActionView.fromLog(match, moveBaseLogSize, viewer, language);
+		return new MatchView(match.id(), match.status(), TurnView.of(match, bonusSeconds, viewer, humanSides),
+				PlayerView.of(match, viewer, catalog, language, legalMoves),
+				OpponentView.of(match, viewer, language, legalMoves), ResultView.of(match.result(), viewer),
+				visibleLog.subList(dropped, visibleLog.size()).stream()
+					.map(event -> LogEntryView.of(event, viewer, formatter, language)).toList(),
 				IntStream.range(0, replay.size())
 					.mapToObj(i -> ReplayStepView.of(replay.get(i), i == 0 ? null : replay.get(i - 1),
-							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, catalog, formatter,
-							language))
+							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, viewer, humanSides,
+							catalog, formatter, language))
 					.toList(),
 				actions, actions.stream().mapToInt(ActionView::durationMs).sum());
 	}
@@ -84,16 +90,18 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 	public record ReplayStepView(TurnView turn, Match.Status status, ResultView result, PlayerView player,
 			OpponentView opponent, int logSize, String reason, List<ActionView> actions, int fxMs) {
 
-		static ReplayStepView of(Match step, Match previous, int baseLogSize, int droppedLog, CardCatalog catalog,
-				MatchLogFormatter formatter, Language language) {
+		static ReplayStepView of(Match step, Match previous, int baseLogSize, int droppedLog, Match.Side viewer,
+				Set<Match.Side> humanSides, CardCatalog catalog, MatchLogFormatter formatter, Language language) {
 			int visible = (int) step.log().stream().filter(MatchEvent::visibleInLog).count();
-			return new ReplayStepView(TurnView.of(step, 0), step.status(), ResultView.of(step.result()),
-					PlayerView.of(step, catalog, language, List.of()), OpponentView.of(step, language, List.of()),
-						Math.max(0, visible - droppedLog), reason(step, previous, formatter, language),
-						ActionView.fromLog(step, baseLogSize, language), FxTimings.stepMs(step, baseLogSize));
+			return new ReplayStepView(TurnView.of(step, 0, viewer, humanSides), step.status(),
+					ResultView.of(step.result(), viewer), PlayerView.of(step, viewer, catalog, language, List.of()),
+					OpponentView.of(step, viewer, language, List.of()), Math.max(0, visible - droppedLog),
+					reason(step, previous, viewer, formatter, language),
+					ActionView.fromLog(step, baseLogSize, viewer, language), FxTimings.stepMs(step, baseLogSize, viewer));
 		}
 
-		private static String reason(Match step, Match previous, MatchLogFormatter formatter, Language language) {
+		private static String reason(Match step, Match previous, Match.Side viewer, MatchLogFormatter formatter,
+				Language language) {
 			if (previous == null) {
 				return null;
 			}
@@ -101,25 +109,26 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 			return log.subList(Math.min(previous.log().size(), log.size()), log.size()).stream()
 				.filter(MatchEvent.MoveExplained.class::isInstance)
 				.reduce((first, second) -> second)
-				.map(event -> formatter.format(event, language))
+				.map(event -> formatter.format(event, viewer, language))
 				.orElse(null);
 		}
 
 	}
 
 	/**
-	 * {@code timeLimitSeconds} is the player's turn limit ({@link MatchRules#TURN_LIMIT}) during the player's turn in
-	 * a match in progress, {@code null} otherwise. The SPA counts it down from the end of the replay; the server keeps
+	 * {@code active} is relative to the viewer. {@code timeLimitSeconds} is the turn limit
+	 * ({@link MatchRules#TURN_LIMIT}) while a player's side is active in a match in progress (the viewer's or, in PvP,
+	 * the other player's), {@code null} otherwise. The SPA counts it down from the end of the replay; the server keeps
 	 * its own deadline, so the countdown does not depend on the client's clock. {@code bonusSeconds} is the card-play
-	 * bonus ({@link MatchRules#CARD_PLAY_BONUS}) granted so far in the player's turn, 0 otherwise; the SPA adds its
-	 * growth to the countdown.
+	 * bonus ({@link MatchRules#CARD_PLAY_BONUS}) granted so far in that turn, 0 otherwise; the SPA adds its growth to
+	 * the countdown.
 	 */
 	public record TurnView(int number, Match.Side active, Integer timeLimitSeconds, int bonusSeconds) {
 
-		static TurnView of(Match match, int bonusSeconds) {
-			boolean playerTurn = match.isPlayerTurn();
-			return new TurnView(match.turnNumber(), match.activeSide(),
-					playerTurn ? (int) MatchRules.TURN_LIMIT.toSeconds() : null, playerTurn ? bonusSeconds : 0);
+		static TurnView of(Match match, int bonusSeconds, Match.Side viewer, Set<Match.Side> humanSides) {
+			boolean humanTurn = match.status() == Match.Status.IN_PROGRESS && humanSides.contains(match.activeSide());
+			return new TurnView(match.turnNumber(), match.activeSide().relativeTo(viewer),
+					humanTurn ? (int) MatchRules.TURN_LIMIT.toSeconds() : null, humanTurn ? bonusSeconds : 0);
 		}
 
 	}
@@ -144,14 +153,16 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 			List<HandCardView> hand, List<BoardCharacterView> board, List<ActiveEventView> activeEvents,
 			int graveyardCount, PlayedEventView lastEvent, List<GraveyardCardView> graveyard) {
 
-		static PlayerView of(Match match, CardCatalog catalog, Language language, List<Move> legalMoves) {
-			MatchSide player = match.player();
+		static PlayerView of(Match match, Match.Side viewer, CardCatalog catalog, Language language,
+				List<Move> legalMoves) {
+			MatchSide player = match.side(viewer);
 			return new PlayerView(FactionRef.of(player.faction(), language), player.hp(), MatchRules.MAX_HP,
 					BudgetView.of(player), player.deck().size(),
-					player.hand().stream().map(card -> HandCardView.of(card, catalog, language, legalMoves)).toList(),
-					BoardCharacterView.listOf(match, Match.Side.PLAYER, language, legalMoves),
-					ActiveEventView.listOf(match, Match.Side.PLAYER, language), player.graveyard().size(),
-					PlayedEventView.last(match, Match.Side.PLAYER, language), GraveyardCardView.listOf(player, language));
+					player.hand().stream()
+						.map(card -> HandCardView.of(card, viewer, catalog, language, legalMoves)).toList(),
+					BoardCharacterView.listOf(match, viewer, viewer, language, legalMoves),
+					ActiveEventView.listOf(match, viewer, language), player.graveyard().size(),
+					PlayedEventView.last(match, viewer, language), GraveyardCardView.listOf(player, language));
 		}
 
 	}
@@ -160,13 +171,14 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 			int handCount, List<BoardCharacterView> board, List<ActiveEventView> activeEvents, int graveyardCount,
 			PlayedEventView lastEvent, List<GraveyardCardView> graveyard) {
 
-		static OpponentView of(Match match, Language language, List<Move> legalMoves) {
-			MatchSide opponent = match.opponent();
+		static OpponentView of(Match match, Match.Side viewer, Language language, List<Move> legalMoves) {
+			Match.Side side = viewer.opponent();
+			MatchSide opponent = match.side(side);
 			return new OpponentView(FactionRef.of(opponent.faction(), language), opponent.hp(),
 					MatchRules.MAX_HP, BudgetView.of(opponent), opponent.deck().size(), opponent.hand().size(),
-					BoardCharacterView.listOf(match, Match.Side.OPPONENT, language, legalMoves),
-					ActiveEventView.listOf(match, Match.Side.OPPONENT, language), opponent.graveyard().size(),
-					PlayedEventView.last(match, Match.Side.OPPONENT, language), GraveyardCardView.listOf(opponent, language));
+					BoardCharacterView.listOf(match, side, viewer, language, legalMoves),
+					ActiveEventView.listOf(match, side, language), opponent.graveyard().size(),
+					PlayedEventView.last(match, side, language), GraveyardCardView.listOf(opponent, language));
 		}
 
 	}
@@ -176,12 +188,13 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 			List<EffectView> effects, boolean requiresTarget, boolean playable, List<TargetView> targets,
 			String faction) {
 
-		static HandCardView of(CardInstance instance, CardCatalog catalog, Language language, List<Move> legalMoves) {
+		static HandCardView of(CardInstance instance, Match.Side viewer, CardCatalog catalog, Language language,
+				List<Move> legalMoves) {
 			Card card = instance.card();
 			List<Move.PlayCard> plays = legalMoves.stream().filter(Move.PlayCard.class::isInstance)
 					.map(Move.PlayCard.class::cast).filter(play -> play.instanceId() == instance.instanceId()).toList();
 			List<TargetView> targets = plays.stream().map(Move.PlayCard::target).filter(target -> target != null)
-					.map(TargetView::of).distinct().toList();
+					.map(target -> TargetView.of(target, viewer)).distinct().toList();
 			return new HandCardView(instance.instanceId(), card.id(), card.name().in(language), card.type(), card.cost(),
 					card.text().in(language), catalog.isNeutral(card), card.attack(), card.health(),
 					AbilityView.of(card.ability(), language), card.duration(),
@@ -197,19 +210,21 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 			boolean canAttack, AbilityView ability, int baseAttack, int baseHealth, Set<AbilityKeyword> keywords,
 			boolean trapped, List<TargetView> attackTargets, int cost, String faction) {
 
-		static List<BoardCharacterView> listOf(Match match, Match.Side owner, Language language, List<Move> legalMoves) {
+		/** {@code owner} is absolute; only the viewer's own characters can attack. */
+		static List<BoardCharacterView> listOf(Match match, Match.Side owner, Match.Side viewer, Language language,
+				List<Move> legalMoves) {
 			return match.side(owner).board().stream()
-					.map(character -> of(match, owner, character, language, legalMoves)).toList();
+					.map(character -> of(match, owner, viewer, character, language, legalMoves)).toList();
 		}
 
-		static BoardCharacterView of(Match match, Match.Side owner, BoardCharacter character, Language language,
-				List<Move> legalMoves) {
+		static BoardCharacterView of(Match match, Match.Side owner, Match.Side viewer, BoardCharacter character,
+				Language language, List<Move> legalMoves) {
 			Card card = character.instance().card();
 			CharacterStats stats = CharacterStats.of(character, owner, match.player().activeEvents(),
 					match.opponent().activeEvents());
 			List<Move.Attack> attacks = legalMoves.stream().filter(Move.Attack.class::isInstance)
 					.map(Move.Attack.class::cast)
-					.filter(attack -> owner == Match.Side.PLAYER && attack.attackerId() == character.instance().instanceId())
+					.filter(attack -> owner == viewer && attack.attackerId() == character.instance().instanceId())
 					.toList();
 			List<TargetView> targets = attacks.stream().map(attack -> attack.targetId() == null
 					? new TargetView("PLAYER", null, Match.Side.OPPONENT)
@@ -242,10 +257,11 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 
 	public record TargetView(String kind, Integer instanceId, Match.Side side) {
 
-		static TargetView of(Target target) {
+		/** {@code side} is relative to {@code viewer}. */
+		static TargetView of(Target target, Match.Side viewer) {
 			return switch (target) {
 				case Target.Character character -> new TargetView("CHARACTER", character.instanceId(), null);
-				case Target.Player player -> new TargetView("PLAYER", null, player.side());
+				case Target.Player player -> new TargetView("PLAYER", null, player.side().relativeTo(viewer));
 			};
 		}
 
@@ -310,8 +326,9 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 
 	public record ResultView(Match.Side winner, MatchResult.EndReason reason) {
 
-		static ResultView of(MatchResult result) {
-			return result == null ? null : new ResultView(result.winner(), result.reason());
+		/** {@code winner} is relative to {@code viewer}. */
+		static ResultView of(MatchResult result, Match.Side viewer) {
+			return result == null ? null : new ResultView(result.winner().relativeTo(viewer), result.reason());
 		}
 
 	}
@@ -319,8 +336,10 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 	/** A log entry; {@code reason} distinguishes the reason for a computer move from the effects of moves. */
 	public record LogEntryView(Match.Side side, String text, boolean reason) {
 
-		static LogEntryView of(MatchEvent event, MatchLogFormatter formatter, Language language) {
-			return new LogEntryView(event.side(), formatter.format(event, language),
+		/** {@code side} is relative to {@code viewer}. */
+		static LogEntryView of(MatchEvent event, Match.Side viewer, MatchLogFormatter formatter, Language language) {
+			return new LogEntryView(event.side() == null ? null : event.side().relativeTo(viewer),
+					formatter.format(event, viewer, language),
 					event instanceof MatchEvent.MoveExplained);
 		}
 

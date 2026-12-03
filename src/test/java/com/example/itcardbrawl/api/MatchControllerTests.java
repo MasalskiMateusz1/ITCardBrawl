@@ -577,7 +577,7 @@ class MatchControllerTests {
 	// Starts a match over HTTP, then replaces the hand, budget and boards with known cards.
 	private DocumentContext seededTable(String sub) throws Exception {
 		DocumentContext started = start(player(sub), "developers");
-		store.update("github:" + sub, entry -> entry.withMatch(seeded(entry.match())));
+		store.updateByPlayer("github:" + sub, entry -> entry.withMatch(seeded(entry.match())));
 		return started;
 	}
 
@@ -830,7 +830,7 @@ class MatchControllerTests {
 		// After an opponent DRAW event (its only card in hand), the cards it draws stay hidden too.
 		String sub = "draw-" + UUID.randomUUID();
 		DocumentContext started = start(player(sub), "developers");
-		store.update("github:" + sub, entry -> entry.withMatch(withOpponentDrawEvent(entry.match())));
+		store.updateByPlayer("github:" + sub, entry -> entry.withMatch(withOpponentDrawEvent(entry.match())));
 		DocumentContext afterDrawEvent = endTurn(player(sub), started);
 
 		List<Map<String, Object>> drawEffects = afterDrawEvent
@@ -992,7 +992,7 @@ class MatchControllerTests {
 		if ("IN_PROGRESS".equals(after.read("$.status"))) {
 			List<Integer> stepFxMs = after.read("$.replay[*].fxMs");
 			long replayMs = stepFxMs.stream().mapToLong(Integer::longValue).sum();
-			assertThat(store.find("github:" + sub).orElseThrow().playerTurnDeadline())
+			assertThat(store.findByPlayer("github:" + sub).orElseThrow().turnDeadline())
 				.isEqualTo(now.plusMillis(replayMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
 		}
 	}
@@ -1073,7 +1073,7 @@ class MatchControllerTests {
 		String sub = "player-" + UUID.randomUUID();
 		RequestPostProcessor player = player(sub);
 		DocumentContext started = start(player, "developers");
-		store.update("github:" + sub, entry -> entry.withMatch(withPlayerOvertimeAndOpponentAtOneHp(entry.match())));
+		store.updateByPlayer("github:" + sub, entry -> entry.withMatch(withPlayerOvertimeAndOpponentAtOneHp(entry.match())));
 
 		DocumentContext after = endTurn(player, started);
 

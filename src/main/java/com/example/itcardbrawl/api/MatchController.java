@@ -83,8 +83,11 @@ public class MatchController {
 	@PostMapping(path = "/matches/{matchId}/play", consumes = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<MatchView> play(@PathVariable UUID matchId, @RequestBody PlayRequest request,
 			OAuth2AuthenticationToken authentication, Locale locale) {
+		// The target side arrives relative to the caller; the sides of a match never change, so it can be resolved
+		// before the move. A caller outside the match gets a stale/404 answer from the service anyway.
+		Match.Side viewer = matchService.sideIn(matchId, playerKey(authentication)).orElse(Match.Side.PLAYER);
 		return move(authentication, matchId, request.turn(),
-				new Move.PlayCard(request.instanceId(), target(request.target())), locale);
+				new Move.PlayCard(request.instanceId(), target(request.target(), viewer)), locale);
 	}
 
 	@PostMapping(path = "/matches/{matchId}/attack", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -123,7 +126,8 @@ public class MatchController {
 
 	private MatchView view(MatchOutcome outcome, Locale locale) {
 		return MatchView.of(outcome.match(), outcome.replay(), outcome.replayBaseLogSize(), outcome.moveBaseLogSize(),
-				outcome.bonusSeconds(), catalog, logFormatter, Language.from(locale), engine.legalMoves(outcome.match(), Match.Side.PLAYER));
+				outcome.bonusSeconds(), outcome.viewer(), outcome.humanSides(), catalog, logFormatter,
+				Language.from(locale), engine.legalMoves(outcome.match(), outcome.viewer()));
 	}
 
 	// The registration + principal name uniquely identify the player across providers.
@@ -140,10 +144,11 @@ public class MatchController {
 	public record PlayRequest(int turn, int instanceId, TargetRequest target) {
 	}
 
+	/** {@code side} is relative to the caller: {@code PLAYER} is their own side. */
 	public record TargetRequest(String kind, Integer instanceId, Match.Side side) {
 	}
 
-	private static Target target(TargetRequest request) {
+	private static Target target(TargetRequest request, Match.Side viewer) {
 		if (request == null) {
 			return null;
 		}
@@ -151,7 +156,7 @@ public class MatchController {
 			return new Target.Character(request.instanceId());
 		}
 		if ("PLAYER".equals(request.kind()) && request.instanceId() == null && request.side() != null) {
-			return new Target.Player(request.side());
+			return new Target.Player(request.side().absoluteFrom(viewer));
 		}
 		throw new IllegalMoveException("Nieprawidłowy cel wydarzenia");
 	}
