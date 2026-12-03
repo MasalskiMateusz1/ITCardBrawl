@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   AnimationCallbackEvent,
   Component,
@@ -15,19 +14,23 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
 import {
   Action,
   BoardCharacter,
   CardType,
   HandCard,
+  MatchError,
+  MatchMoveRequest,
+  MatchPush,
   MatchView,
   ReplayStep,
   Side,
   Target,
 } from '../game/match';
+import { MatchTransport } from '../game/match-transport';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
 import { Messages } from '../i18n/messages';
@@ -61,6 +64,19 @@ type BoardOverlayKind =
 
 /** The countdown is highlighted from this many seconds left. */
 const URGENT_SECONDS = 10;
+
+/** A move left unanswered this long is given up: the table resyncs instead (ms). */
+const MOVE_TIMEOUT_MS = 10_000;
+
+/**
+ * The move in flight: the `requestId` its answer carries, where its FX elements were on screen
+ * before it was sent, and its timeout.
+ */
+type PendingMove = {
+  requestId: string;
+  rects?: FxRects;
+  timer: ReturnType<typeof setTimeout>;
+};
 
 /** Board slots per side (`MatchRules.BOARD_LIMIT`); free ones render as dashed empty slots. */
 const BOARD_SLOTS = 5;
@@ -205,6 +221,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
 })
 export class MatchTable {
   private readonly gameService = inject(GameService);
+  private readonly transport = inject(MatchTransport);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
   /** Plays the actions of moves: attacks, and the FX of each replay step. */
@@ -478,8 +495,18 @@ export class MatchTable {
     return { key: `${ref.zone}:${id}`, props, anchor: ref.anchor, placement };
   });
 
-  /** The GET /current in flight; a newer one cancels it, so a stale response cannot win. */
-  private loadRequest: Subscription | null = null;
+  /** The move sent and not answered yet; `pending` is true while it is set. */
+  private pendingMove: PendingMove | null = null;
+  /**
+   * A resync was asked for and its view has not arrived yet: that view replaces the table at once,
+   * like a reload. Cleared when a playback starts (the resync is redone after it, see `show`).
+   */
+  private awaitingResync = false;
+  /**
+   * Views no move of this table asked for that arrived while it was busy: shown in order once it
+   * is idle, so they never cut a playback or a move's FX. A resync drops them (it is newer).
+   */
+  private readonly queuedViews: MatchView[] = [];
   private replayTimer: ReturnType<typeof setTimeout> | null = null;
   /** A language change during playback refetches the table once playback ends. */
   private reloadAfterReplay = false;
@@ -507,6 +534,8 @@ export class MatchTable {
 
   constructor() {
     this.fx.attach(this.host.nativeElement, () => this.uiScale());
+    this.transport.views.pipe(takeUntilDestroyed()).subscribe((push) => this.onView(push));
+    this.transport.errors.pipe(takeUntilDestroyed()).subscribe((error) => this.onError(error));
     // The first run is the entry (the start response handed over by new-match, or GET /current);
     // each later run follows a language change.
     let entry = true;
@@ -555,7 +584,7 @@ export class MatchTable {
       this.fx.cancel();
       this.stopReplay();
       this.stopCountdown();
-      this.loadRequest?.unsubscribe();
+      this.forgetPendingMove();
     });
   }
 
@@ -653,7 +682,13 @@ export class MatchTable {
       rects.set(fxKey('OPPONENT', targetId), targetRect);
     }
     this.move(
-      this.gameService.attack(match.matchId, match.turn.number, attackerId, targetId),
+      {
+        kind: 'attack',
+        matchId: match.matchId,
+        turn: match.turn.number,
+        attackerId,
+        targetId,
+      },
       rects,
     );
   }
@@ -1239,7 +1274,7 @@ export class MatchTable {
     if (match === null) {
       return;
     }
-    this.move(this.gameService.endTurn(match.matchId, match.turn.number));
+    this.move({ kind: 'end-turn', matchId: match.matchId, turn: match.turn.number });
   }
 
   /**
@@ -1260,7 +1295,7 @@ export class MatchTable {
       rects.set(fxHandKey(instanceId), slot.getBoundingClientRect());
     }
     this.move(
-      this.gameService.playCard(match.matchId, match.turn.number, instanceId, target),
+      { kind: 'play', matchId: match.matchId, turn: match.turn.number, instanceId, target },
       rects,
     );
   }
@@ -1341,44 +1376,112 @@ export class MatchTable {
     return this.pending() || this.replaying() || this.fx.playing();
   }
 
-  /** `rects`: where the move's FX elements were on screen before the request. */
-  private move(request: Observable<MatchView>, rects?: FxRects): void {
+  /**
+   * Sends a move; its answer is the view (or error) carrying the returned `requestId` (see
+   * `onView`/`onError`). `rects`: where the move's FX elements were on screen before it was sent.
+   */
+  private move(move: MatchMoveRequest, rects?: FxRects): void {
     // Guards a second click that lands before the disabled state is rendered.
     if (this.busy()) {
       return;
     }
     this.error.set(null);
     this.pending.set(true);
-    request
-      .pipe(
-        finalize(() => {
-          this.pending.set(false);
-          this.endTurnIfTimeUp();
-        }),
-      )
-      .subscribe({
-        next: (match) => {
-          this.clearSelection();
-          this.show(match, rects);
-        },
-        error: (error: unknown) => {
-          this.clearSelection();
-          if (!(error instanceof HttpErrorResponse)) {
-            this.error.set('moveFailed');
-          } else if (error.status === 409 || error.status === 404) {
-            // 409: the view was stale (another turn or match) — refresh it silently.
-            // 404: the match is gone (e.g. backend restart) — loadMatch sends the player to /new-match.
-            // The refreshed view decides the turn — an end of turn owed by the countdown is dropped.
-            this.endTurnWhenIdle = false;
-            this.loadMatch();
-          } else if (error.status === 400) {
-            this.error.set('moveRejected');
-          } else if (error.status !== 401) {
-            // A 401 is handled by authInterceptor, which redirects to /sign-in.
-            this.error.set('moveFailed');
-          }
-        },
-      });
+    const requestId = this.transport.send(move);
+    this.pendingMove = {
+      requestId,
+      rects,
+      timer: setTimeout(() => this.moveTimedOut(requestId), MOVE_TIMEOUT_MS),
+    };
+  }
+
+  /**
+   * A view from the transport. The answer to the move in flight is shown with that move's FX. A
+   * resync's view replaces the table at once. Any other view (e.g. an answer that came after its
+   * move timed out) waits until the table is idle, so it never cuts a playback or FX.
+   */
+  private onView({ requestId, view }: MatchPush): void {
+    const pending = this.pendingMove;
+    if (pending !== null && requestId === pending.requestId) {
+      this.forgetPendingMove();
+      this.clearSelection();
+      this.show(view, pending.rects);
+      this.pending.set(false);
+      this.whenIdle();
+    } else if (requestId === null && this.awaitingResync) {
+      this.awaitingResync = false;
+      this.show(view);
+      this.error.set(null);
+    } else if (this.busy()) {
+      this.queuedViews.push(view);
+    } else {
+      this.show(view);
+    }
+  }
+
+  /** An error from the transport: a failed resync (`requestId === null`) or a failed move. */
+  private onError(error: MatchError): void {
+    if (error.requestId === null) {
+      this.resyncFailed(error);
+      return;
+    }
+    if (this.pendingMove?.requestId !== error.requestId) {
+      // The answer to a move that already timed out: the resync then replaced it.
+      return;
+    }
+    this.forgetPendingMove();
+    this.clearSelection();
+    switch (error.code) {
+      case 'STALE':
+      case 'NOT_FOUND':
+        // STALE: the view was stale (another turn or match) — refresh it silently.
+        // NOT_FOUND: the match is gone (e.g. backend restart) — the resync sends the player to
+        // /new-match. The refreshed view decides the turn — an end of turn owed by the countdown
+        // is dropped.
+        this.endTurnWhenIdle = false;
+        this.loadMatch();
+        break;
+      case 'REJECTED':
+        this.error.set('moveRejected');
+        break;
+      case 'UNAUTHORIZED':
+        // Handled by authInterceptor, which redirects to /sign-in.
+        break;
+      default:
+        this.error.set('moveFailed');
+    }
+    this.pending.set(false);
+    this.whenIdle();
+  }
+
+  /** The move got no answer in time: it is given up and the table resyncs. */
+  private moveTimedOut(requestId: string): void {
+    if (this.pendingMove?.requestId !== requestId) {
+      return;
+    }
+    this.pendingMove = null;
+    this.clearSelection();
+    this.pending.set(false);
+    this.endTurnWhenIdle = false;
+    this.loadMatch();
+  }
+
+  private forgetPendingMove(): void {
+    if (this.pendingMove !== null) {
+      clearTimeout(this.pendingMove.timer);
+      this.pendingMove = null;
+    }
+  }
+
+  /**
+   * Runs once a move settles or a playback or FX ends: the views that waited are shown, then an
+   * end of turn owed by the countdown is sent.
+   */
+  private whenIdle(): void {
+    while (this.queuedViews.length > 0 && !this.busy()) {
+      this.show(this.queuedViews.shift()!);
+    }
+    this.endTurnIfTimeUp();
   }
 
   private clearSelection(): void {
@@ -1405,7 +1508,7 @@ export class MatchTable {
         this.fx.play(match.actions, {
           before: this.match(),
           apply: () => this.setMatch(match),
-          done: () => this.endTurnIfTimeUp(),
+          done: () => this.whenIdle(),
           rects,
         });
       }
@@ -1415,9 +1518,10 @@ export class MatchTable {
     }
     // The turn changes with the playback — the countdown starts again once it ends.
     this.stopCountdown();
-    // A GET /current still in flight would overwrite the playback — redo it once playback ends.
-    if (this.loadRequest !== null && !this.loadRequest.closed) {
-      this.loadRequest.unsubscribe();
+    // A resync still in flight would overwrite the playback — redo it once playback ends (its
+    // view, if it still comes, waits in the queue that the redone resync drops).
+    if (this.awaitingResync) {
+      this.awaitingResync = false;
       this.reloadAfterReplay = true;
     }
     this.replaying.set(true);
@@ -1454,7 +1558,7 @@ export class MatchTable {
       this.reloadAfterReplay = false;
       this.loadMatch();
     }
-    this.endTurnIfTimeUp();
+    this.whenIdle();
   }
 
   /**
@@ -1581,26 +1685,32 @@ export class MatchTable {
     }
   }
 
+  /**
+   * Resyncs the table with the current match (see `onView`); views that waited are dropped, the
+   * resync's view is newer.
+   */
   private loadMatch(): void {
-    this.loadRequest?.unsubscribe();
-    this.loadRequest = this.gameService.currentMatch().subscribe({
-      next: (match) => {
-        this.show(match);
-        this.error.set(null);
-      },
-      error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 404) {
-          // No match in progress (e.g. after a backend restart) — pick a faction again.
-          void this.router.navigateByUrl('/new-match');
-        } else if (!(error instanceof HttpErrorResponse && error.status === 401)) {
-          // A 401 is handled by authInterceptor, which redirects to /sign-in.
-          // Drop data from an earlier load so it isn't shown in the old language next to the error.
-          this.setMatch(null);
-          this.stopCountdown();
-          this.error.set('loadMatch');
-        }
-      },
-    });
+    this.queuedViews.length = 0;
+    this.awaitingResync = true;
+    this.transport.resync();
+  }
+
+  private resyncFailed(error: MatchError): void {
+    if (!this.awaitingResync) {
+      // A resync the table no longer waits for (a playback started meanwhile).
+      return;
+    }
+    this.awaitingResync = false;
+    if (error.code === 'NOT_FOUND') {
+      // No match in progress (e.g. after a backend restart) — pick a faction again.
+      void this.router.navigateByUrl('/new-match');
+    } else if (error.code !== 'UNAUTHORIZED') {
+      // UNAUTHORIZED is handled by authInterceptor, which redirects to /sign-in.
+      // Drop data from an earlier load so it isn't shown in the old language next to the error.
+      this.setMatch(null);
+      this.stopCountdown();
+      this.error.set('loadMatch');
+    }
   }
 }
 
