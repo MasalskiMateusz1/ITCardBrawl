@@ -529,7 +529,8 @@ class MatchControllerTests {
 		when(authentication.getAuthorizedClientRegistrationId()).thenReturn("github");
 		when(authentication.getName()).thenReturn("target-test");
 		when(service.move(anyString(), any(UUID.class), anyInt(), any(Move.class))).thenReturn(Optional.empty());
-		MatchController controller = new MatchController(catalog, service, logFormatter, engine);
+		MatchController controller = new MatchController(catalog, service,
+				new MatchViewRenderer(catalog, logFormatter, engine));
 		UUID matchId = UUID.randomUUID();
 
 		controller.play(matchId, new MatchController.PlayRequest(2, 12,
@@ -551,7 +552,8 @@ class MatchControllerTests {
 	void playRequestRejectsInvalidTargetShapesAsBadRequest() throws Exception {
 		MatchService service = mock(MatchService.class);
 		OAuth2AuthenticationToken authentication = mock(OAuth2AuthenticationToken.class);
-		MatchController controller = new MatchController(catalog, service, logFormatter, engine);
+		MatchController controller = new MatchController(catalog, service,
+				new MatchViewRenderer(catalog, logFormatter, engine));
 		UUID matchId = UUID.randomUUID();
 
 		assertThatThrownBy(() -> controller.play(matchId,

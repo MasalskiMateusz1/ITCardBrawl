@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
@@ -22,6 +23,11 @@ class BackendRoutesTests {
 	@Qualifier("requestMappingHandlerMapping")
 	private RequestMappingHandlerMapping handlerMapping;
 
+	// The STOMP handshake endpoints (WebSocketConfig) live in their own handler mapping, not in the MVC one.
+	@Autowired
+	@Qualifier("stompWebSocketHandlerMapping")
+	private SimpleUrlHandlerMapping stompMapping;
+
 	@Test
 	void everyBackendEndpointIsUnderBackendPrefix() {
 		List<String> publicByAccident = handlerMapping.getHandlerMethods().entrySet().stream()
@@ -32,6 +38,16 @@ class BackendRoutesTests {
 
 		assertThat(publicByAccident)
 			.as("endpointy poza /api, /oauth2, /login, /error sa traktowane jak trasy SPA (permitAll)")
+			.isEmpty();
+	}
+
+	@Test
+	void everyStompEndpointIsUnderBackendPrefix() {
+		List<String> paths = stompMapping.getUrlMap().keySet().stream().toList();
+
+		assertThat(paths).as("mapowanie STOMP zawiera endpoint /api/ws").contains("/api/ws");
+		assertThat(paths.stream().filter(SpaForwardController::isSpaRoute).toList())
+			.as("endpointy STOMP poza /api, /oauth2, /login, /error sa traktowane jak trasy SPA (permitAll)")
 			.isEmpty();
 	}
 

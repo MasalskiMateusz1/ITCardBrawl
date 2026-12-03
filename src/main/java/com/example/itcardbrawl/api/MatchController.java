@@ -4,12 +4,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.example.itcardbrawl.config.PlayerAuthenticationToken;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.IllegalMoveException;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.MatchOutcome;
 import com.example.itcardbrawl.game.Match;
-import com.example.itcardbrawl.game.MatchEngine;
 import com.example.itcardbrawl.game.MatchService;
 import com.example.itcardbrawl.game.Move;
 import com.example.itcardbrawl.game.StaleMoveException;
@@ -37,16 +37,12 @@ public class MatchController {
 
 	private final MatchService matchService;
 
-	private final MatchLogFormatter logFormatter;
+	private final MatchViewRenderer renderer;
 
-	private final MatchEngine engine;
-
-	public MatchController(CardCatalog catalog, MatchService matchService, MatchLogFormatter logFormatter,
-			MatchEngine engine) {
+	public MatchController(CardCatalog catalog, MatchService matchService, MatchViewRenderer renderer) {
 		this.catalog = catalog;
 		this.matchService = matchService;
-		this.logFormatter = logFormatter;
-		this.engine = engine;
+		this.renderer = renderer;
 	}
 
 	@GetMapping("/factions")
@@ -125,14 +121,11 @@ public class MatchController {
 	}
 
 	private MatchView view(MatchOutcome outcome, Locale locale) {
-		return MatchView.of(outcome.match(), outcome.replay(), outcome.replayBaseLogSize(), outcome.moveBaseLogSize(),
-				outcome.bonusSeconds(), outcome.viewer(), outcome.humanSides(), catalog, logFormatter,
-				Language.from(locale), engine.legalMoves(outcome.match(), outcome.viewer()));
+		return renderer.render(outcome, Language.from(locale));
 	}
 
-	// The registration + principal name uniquely identify the player across providers.
 	private static String playerKey(OAuth2AuthenticationToken authentication) {
-		return authentication.getAuthorizedClientRegistrationId() + ":" + authentication.getName();
+		return PlayerAuthenticationToken.playerKey(authentication);
 	}
 
 	public record FactionSummary(String id, String name, String description) {
@@ -148,7 +141,8 @@ public class MatchController {
 	public record TargetRequest(String kind, Integer instanceId, Match.Side side) {
 	}
 
-	private static Target target(TargetRequest request, Match.Side viewer) {
+	/** The event target in absolute sides; {@code request.side()} is relative to {@code viewer}. */
+	static Target target(TargetRequest request, Match.Side viewer) {
 		if (request == null) {
 			return null;
 		}

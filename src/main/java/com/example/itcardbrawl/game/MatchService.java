@@ -3,7 +3,9 @@ package com.example.itcardbrawl.game;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -81,6 +83,20 @@ public class MatchService {
 	 */
 	public Optional<Side> sideIn(UUID matchId, String playerKey) {
 		return store.find(matchId).flatMap(entry -> entry.sideOf(playerKey));
+	}
+
+	/**
+	 * The players of the match by the side they control (one entry in a computer match, two in PvP); empty when there
+	 * is no such match.
+	 */
+	public Map<Side, String> players(UUID matchId) {
+		Map<Side, String> players = new EnumMap<>(Side.class);
+		store.find(matchId).ifPresent(entry -> entry.sides().forEach((side, participant) -> {
+			if (participant instanceof Participant.Human human) {
+				players.put(side, human.playerKey());
+			}
+		}));
+		return players;
 	}
 
 	/**

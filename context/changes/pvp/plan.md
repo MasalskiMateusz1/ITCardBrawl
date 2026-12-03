@@ -813,10 +813,10 @@ phase.
 
 #### Automated
 
-- [ ] 2.1 Backend suite passes: `./mvnw -B verify`
-- [ ] 2.2 New channel-level `MatchMessagingTests`: CONNECT CSRF, user-destination push with `requestId`, non-user SUBSCRIBE denied, stale `turn` → `MatchError{code=STALE}` to the sender only
-- [ ] 2.3 `MockMvc` test: unauthenticated `GET /api/ws` returns 401
-- [ ] 2.4 `BackendRoutesTests` covers the STOMP handshake mapping and passes
+- [x] 2.1 Backend suite passes: `./mvnw -B verify`
+- [x] 2.2 New channel-level `MatchMessagingTests`: CONNECT CSRF, user-destination push with `requestId`, non-user SUBSCRIBE denied, stale `turn` → `MatchError{code=STALE}` to the sender only
+- [x] 2.3 `MockMvc` test: unauthenticated `GET /api/ws` returns 401
+- [x] 2.4 `BackendRoutesTests` covers the STOMP handshake mapping and passes
 
 ### Phase 3: SPA transport seam
 
