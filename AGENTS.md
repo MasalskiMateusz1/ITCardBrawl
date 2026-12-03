@@ -34,9 +34,12 @@ ItCardBrawl is a browser card game. It has a Spring Boot 4 / Java 21 JSON API (`
 
 ## UI
 
-- Colours, radii, fonts, spacing and shadows come from the tokens in @frontend/src/styles.css. No hex or px-radius literals in component CSS.
+- Every screen owns its header and the full viewport. The app shell renders only the router outlet.
+- Use the `.btn*` classes from @frontend/src/styles.css for every button and button-like link. Check `ui/` (`card`, `card-back`, `brand-mark`, `notice`) before creating a component.
+- Colours, radii, fonts, spacing and shadows come from the tokens in @frontend/src/styles.css. No literal colours, sizes or px values in component CSS: add a role-named token to `styles.css` first.
 - Faction looks come from the `data-faction` attribute plus `--faction-*` properties. Never name a faction hex or background file in a component.
 - Render cards with `ui/card`. No per-screen card markup.
+- The visual gate is the Playwright screenshot suites `frontend/e2e/screens.spec.ts` and `frontend/e2e/match-board.spec.ts`. Baselines are Linux-only: check or regenerate them with `npm run e2e:linux` (Docker).
 - Assets referenced by CSS live under `frontend/src/` (e.g. `frontend/src/assets-media/`) and are referenced via `url()` from `styles.css`. The build emits them under `/media/`.
 - Card art lives in `frontend/public/media/cards/<cardId>.webp`. No other naming and no art field in the data. The Card component is the only place that builds that URL.
 

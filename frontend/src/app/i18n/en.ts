@@ -10,6 +10,9 @@ export const en: Messages = {
     languageGroup: 'Language',
     pl: 'PL',
     en: 'EN',
+    brandMark: '</>',
+    brandName: 'ITCard',
+    brandAccent: 'Brawl',
   },
   signIn: {
     withGithub: 'Sign in with GitHub',

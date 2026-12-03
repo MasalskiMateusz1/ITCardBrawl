@@ -18,6 +18,9 @@ export const pl: Messages = {
     languageGroup: 'Język',
     pl: 'PL',
     en: 'EN',
+    brandMark: '</>',
+    brandName: 'ITCard',
+    brandAccent: 'Brawl',
   },
   signIn: {
     withGithub: 'Zaloguj przez GitHub',
