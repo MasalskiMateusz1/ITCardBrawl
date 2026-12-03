@@ -39,7 +39,7 @@ const CARD_PARTS: readonly { selector: string; anchor: 'top-left' | 'top-right' 
   { selector: '.cost', anchor: 'top-left' },
   { selector: '.name', anchor: 'right' },
   { selector: '.art', anchor: 'right' },
-  { selector: '.stat.attack', anchor: 'top-left' },
+  { selector: '.stat.attack', anchor: 'top-right' },
   { selector: '.type-line', anchor: 'right' },
   { selector: '.body', anchor: 'right' },
   { selector: '.text', anchor: 'right' },
