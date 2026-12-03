@@ -27,84 +27,16 @@
   }
 
   <nav class="tiles" [attr.aria-label]="texts().newMatch.factionsLabel">
-    @for (tile of tiles(); track tile.faction.id) {
+    @for (faction of factions(); track faction.id) {
       <button
-        type="button"
-        class="faction-tile"
-        [attr.data-faction]="tile.faction.id"
-        [attr.aria-label]="texts().newMatch.playAs(tile.faction.name)"
+        appFactionTile
+        [faction]="faction"
+        [pillLabel]="texts().newMatch.play"
+        [accessibleName]="texts().newMatch.playAs(faction.name)"
         [disabled]="starting()"
-        (click)="start(tile.faction.id)"
-      >
-        <span class="title-row">
-          <span class="name">{{ tile.faction.name }}</span>
-          <span class="play">
-            <svg
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M7 4l12 8-12 8z"></path>
-            </svg>
-            {{
-              startingFactionId() === tile.faction.id
-                ? texts().newMatch.starting
-                : texts().newMatch.play
-            }}
-          </span>
-        </span>
-        <span class="description">{{ tile.faction.description }}</span>
-        @if (tile.faction.keywords.length > 0) {
-          <span class="keywords">
-            @for (keyword of tile.faction.keywords; track keyword) {
-              <span class="keyword">{{ keyword }}</span>
-            }
-          </span>
-        }
-        <span class="deck">{{ texts().newMatch.deckLine(rules.deckSize) }}</span>
-        <!-- The button's name carries the action; the cards only illustrate the faction. -->
-        <span class="showcase" aria-hidden="true">
-          @if (tile.full; as card) {
-            <app-card
-              variant="full"
-              [cardId]="card.cardId"
-              [faction]="card.faction"
-              [type]="card.type"
-              [name]="card.name"
-              [cost]="card.cost"
-              [attack]="card.attack"
-              [health]="card.health"
-              [keyword]="card.keyword"
-              [ability]="card.ability"
-              [text]="card.text"
-              [effects]="card.effects"
-              [duration]="card.duration"
-            />
-          }
-          @for (card of tile.compact; track card.cardId) {
-            <app-card
-              variant="compact"
-              [cardId]="card.cardId"
-              [faction]="card.faction"
-              [type]="card.type"
-              [name]="card.name"
-              [cost]="card.cost"
-              [attack]="card.attack"
-              [health]="card.health"
-              [keyword]="card.keyword"
-              [ability]="card.ability"
-              [text]="card.text"
-              [effects]="card.effects"
-              [duration]="card.duration"
-            />
-          }
-        </span>
-      </button>
+        [busyLabel]="startingFactionId() === faction.id ? texts().newMatch.starting : null"
+        (click)="start(faction.id)"
+      ></button>
     }
   </nav>
 

@@ -138,6 +138,9 @@
   /* Screen layout widths: the sign-in content column (L:48) and the lobby menu panel (M:45). */
   --layout-sign-in-content: 460px;
   --layout-menu-panel: 560px;
+  /* The play-a-friend invite panel (sized like the lobby panel) and its spaced-out invite code. */
+  --layout-invite-panel: 560px;
+  --tracking-code: 0.2em;
 
   /* Spacing */
   --space-1: 6px;
