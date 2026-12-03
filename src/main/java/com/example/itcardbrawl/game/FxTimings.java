@@ -30,7 +30,7 @@ public final class FxTimings {
 
 	public static final int ATTACK_MS = 900;
 
-	/** The opponent's draw flying into its hand; the player's own draw has no FX. */
+	/** The opponent's draw flying into its hand; the viewer's own draw has no FX. */
 	public static final int OPPONENT_DRAW_MS = 600;
 
 	/** A budget whose current value went up. */
@@ -48,14 +48,17 @@ public final class FxTimings {
 				|| keyword == AbilityKeyword.OVERTIME;
 	}
 
-	/** The duration of the action projected from {@code event}; 0 for an event without an action or without FX. */
-	public static int durationMs(MatchEvent event) {
+	/**
+	 * The duration of the action projected from {@code event} on {@code viewer}'s screen; 0 for an event without an
+	 * action or without FX.
+	 */
+	public static int durationMs(MatchEvent event, Side viewer) {
 		return switch (event) {
 			case MatchEvent.CardPlayed e -> PLAY_MS;
 			case MatchEvent.EffectApplied e -> effect(e.effect().kind(), e.effect().scope());
 			case MatchEvent.AbilityTriggered e -> shownAbility(e.keyword()) ? ABILITY_MS : 0;
 			case MatchEvent.Attacked e -> ATTACK_MS;
-			case MatchEvent.CardDrawn e -> e.side() == Side.OPPONENT ? OPPONENT_DRAW_MS : 0;
+			case MatchEvent.CardDrawn e -> e.side() != viewer ? OPPONENT_DRAW_MS : 0;
 			case MatchEvent.BudgetChanged e -> e.current() > e.previousCurrent() ? BUDGET_UP_MS : 0;
 			case MatchEvent.EventExpired e -> e.card().card().hasEffect(EffectKind.TRAP) ? TRAP_EXPIRED_MS : 0;
 			case MatchEvent.CharacterDefeated e -> 0;
@@ -69,11 +72,11 @@ public final class FxTimings {
 		};
 	}
 
-	/** The total duration of the log fragment {@code log[from..]}: a response's {@code fxMs}. */
-	public static int fragmentMs(List<MatchEvent> log, int from) {
+	/** The total duration of the log fragment {@code log[from..]} for {@code viewer}: a response's {@code fxMs}. */
+	public static int fragmentMs(List<MatchEvent> log, int from, Side viewer) {
 		int sum = 0;
 		for (int i = Math.min(Math.max(from, 0), log.size()); i < log.size(); i++) {
-			sum += durationMs(log.get(i));
+			sum += durationMs(log.get(i), viewer);
 		}
 		return sum;
 	}
@@ -82,19 +85,19 @@ public final class FxTimings {
 	 * How long a replay step is shown: its fragment {@code step.log()[baseLogSize..]}, but at least
 	 * {@link MatchRules#REPLAY_STEP}, so a step without FX keeps the plain pace.
 	 */
-	public static int stepMs(Match step, int baseLogSize) {
-		return Math.max((int) MatchRules.REPLAY_STEP.toMillis(), fragmentMs(step.log(), baseLogSize));
+	public static int stepMs(Match step, int baseLogSize, Side viewer) {
+		return Math.max((int) MatchRules.REPLAY_STEP.toMillis(), fragmentMs(step.log(), baseLogSize, viewer));
 	}
 
 	/**
-	 * How long the SPA plays a computer turn before the player's turn starts counting: the {@link #stepMs} of every
-	 * step, the last included (the SPA plays it over the final view before the countdown starts). Step {@code i}
+	 * How long {@code viewer}'s SPA plays a computer turn before their turn starts counting: the {@link #stepMs} of
+	 * every step, the last included (the SPA plays it over the final view before the countdown starts). Step {@code i}
 	 * starts at the previous step's log size, the first at {@code replayBaseLogSize}.
 	 */
-	public static long replayMs(List<Match> replay, int replayBaseLogSize) {
+	public static long replayMs(List<Match> replay, int replayBaseLogSize, Side viewer) {
 		long sum = 0;
 		for (int i = 0; i < replay.size(); i++) {
-			sum += stepMs(replay.get(i), i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size());
+			sum += stepMs(replay.get(i), i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), viewer);
 		}
 		return sum;
 	}

@@ -1,4 +1,4 @@
-import { AbilityKeyword, CardType, EndReason } from '../game/match';
+import { AbilityKeyword, CardType } from '../game/match';
 
 /** Every user-visible UI text, grouped per screen. Each language must provide all of them. */
 export interface Messages {
@@ -17,8 +17,14 @@ export interface Messages {
   lobby: {
     welcome: (name: string) => string;
     newMatch: string;
+    /** The link to the invite screen (a match against a friend). */
+    playFriend: string;
+    resumeMatch: string;
     logout: string;
     logoutFailed: string;
+    /** Shown after the waiting screen sent the host back: the invite expired or was cancelled. */
+    inviteExpired: string;
+    inviteCancelled: string;
   };
   newMatch: {
     title: string;
@@ -27,6 +33,43 @@ export interface Messages {
     backToLobby: string;
     loadFactionsFailed: string;
     startFailed: string;
+  };
+  /** The host's screen: pick a faction, create an invite, share it and wait. */
+  playFriend: {
+    title: string;
+    chooseFaction: string;
+    create: string;
+    code: string;
+    link: string;
+    copyLink: string;
+    linkCopied: string;
+    waiting: string;
+    /** When the invite stops working (a local time, e.g. 14:05). */
+    validUntil: (time: string) => string;
+    cancel: string;
+    backToLobby: string;
+    loadFactionsFailed: string;
+    createFailed: string;
+    cancelFailed: string;
+    /** 409: the host is already playing a match against another player. */
+    busy: string;
+  };
+  /** The joining player's screen: who invites, pick a faction, join. */
+  joinMatch: {
+    title: string;
+    invitedBy: (name: string) => string;
+    hostFaction: (factionName: string) => string;
+    chooseFaction: string;
+    join: string;
+    backToLobby: string;
+    loadFactionsFailed: string;
+    /** 404: the code is unknown, used, cancelled or expired. */
+    notFound: string;
+    /** 400: the player opened their own invite. */
+    ownCode: string;
+    /** 409: one of the players is already in a match against another player. */
+    busy: string;
+    joinFailed: string;
   };
   matchTable: {
     opponentZone: string;
@@ -59,6 +102,16 @@ export interface Messages {
     timeLeft: (seconds: number) => string;
     cancelAttack: string;
     opponentMoving: string;
+    /** The other player's turn in a match between two players. */
+    waitingForOpponent: string;
+    /** Remaining time of the other player's turn (PvP). */
+    opponentTimeLeft: (seconds: number) => string;
+    /** The resign button and its confirm step (an overlay over the board). */
+    resign: string;
+    resignTitle: string;
+    resignText: string;
+    resignConfirm: string;
+    resignCancel: string;
     board: string;
     activeEvents: string;
     /** Accessible name of a zone's active events stack (opens the active events overlay). */
@@ -91,8 +144,22 @@ export interface Messages {
     moveFailed: string;
     resultWin: string;
     resultLose: string;
-    reason: Record<EndReason, string>;
-    playAgain: string;
+    reason: Record<'HP_DEPLETED' | 'EMPTY_DECK', string>;
+    /** Mirrors the backend's log sentence (MatchLogFormatter) for a resigned match. */
+    resigned: (won: boolean) => string;
+    /** … and for an abandoned one (`turns` timed-out turns in a row). */
+    abandoned: (won: boolean, turns: number) => string;
+    rematch: string;
+    waitingRematch: string;
+    cancelRematch: string;
+    acceptRematch: string;
+    rematchLEFT: string;
+    rematchWITHDRAWN: string;
+    rematchEXPIRED: string;
+    rematchFailed: string;
+    incomingRematch: (name: string) => string;
+    /** Leaves the result overlay for the lobby. */
+    resultBackToLobby: string;
   };
   cardType: Record<CardType, string>;
   /** Labels of the shared card (ui/card). */

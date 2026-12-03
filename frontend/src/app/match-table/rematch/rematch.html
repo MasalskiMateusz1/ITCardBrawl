@@ -1,0 +1,27 @@
+@let t = texts().matchTable;
+@if (offer(); as o) {
+  @if (o.state === 'OFFERED') {
+    @if (o.byMe) {
+      <p role="status">{{ t.waitingRematch }}</p>
+      <button (click)="cancel(false)" [disabled]="busy()">{{ t.cancelRematch }}</button>
+    } @else {
+      <p>{{ t.incomingRematch(match().opponent.profile?.displayName ?? match().opponent.faction.name) }} · {{ factionName() }}</p>
+    }
+  } @else if (o.reason && (o.reason === 'EXPIRED' || (o.reason === 'LEFT' ? o.byMe : !o.byMe))) {
+    <p role="status">{{ o.reason === 'LEFT' ? t.rematchLEFT : o.reason === 'WITHDRAWN' ? t.rematchWITHDRAWN : t.rematchEXPIRED }}</p>
+  }
+}
+@if (picking() && !(offer()?.state === 'OFFERED' && offer()?.byMe)) {
+  <app-faction-picker [legend]="texts().newMatch.chooseFaction" [factions]="factions()"
+    [selected]="selected()" (selectedChange)="selected.set($event)" />
+  <button [disabled]="busy() || !selected()" (click)="submit()">{{ incoming() ? t.acceptRematch : t.rematch }}</button>
+} @else if (!closed() && offer()?.state !== 'OFFERED') {
+  <button (click)="choosing.set(true)">{{ t.rematch }}</button>
+}
+@if (failed()) {
+  <p role="alert">{{ t.rematchFailed }}</p>
+  @if (picking() && !factions().length) {
+    <button (click)="retry.set(retry() + 1)">{{ t.rematch }}</button>
+  }
+}
+<button (click)="cancel(true)" [disabled]="busy()">{{ t.resultBackToLobby }}</button>

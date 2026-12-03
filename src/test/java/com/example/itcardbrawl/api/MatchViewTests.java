@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.SplittableRandom;
 import java.util.UUID;
@@ -61,7 +62,7 @@ class MatchViewTests {
 		Match step = match(5);
 		Match last = match(8);
 
-		MatchView view = MatchView.of(last, List.of(step, last), CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(last, List.of(step, last), Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 
 		assertThat(view.log()).hasSize(8);
 		assertThat(view.replay()).extracting(MatchView.ReplayStepView::logSize).containsExactly(5, 8);
@@ -73,7 +74,7 @@ class MatchViewTests {
 		Match step = match(total - 5);
 		Match last = match(total);
 
-		MatchView view = MatchView.of(last, List.of(step, last), CATALOG, formatter, Language.EN, List.of());
+		MatchView view = MatchView.of(last, List.of(step, last), Side.PLAYER, CATALOG, formatter, Language.EN, List.of());
 
 		assertThat(view.log()).hasSize(MatchView.LOG_LIMIT);
 		// The first entry sent is TurnStarted for turn 31 — the 30 oldest entries were skipped.
@@ -87,7 +88,7 @@ class MatchViewTests {
 		Match old = match(10);
 		Match last = match(MatchView.LOG_LIMIT + 50);
 
-		MatchView view = MatchView.of(last, List.of(old, last), CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(last, List.of(old, last), Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 
 		assertThat(view.replay().getFirst().logSize()).isZero();
 	}
@@ -104,7 +105,7 @@ class MatchViewTests {
 			replay.add(start);
 			replay.addAll(new ComputerOpponent(engine, new PositionEvaluator(), new SplittableRandom(seed)).playTurnSteps(start));
 
-			MatchView view = MatchView.of(replay.getLast(), replay, CATALOG, formatter, Language.PL, List.of());
+			MatchView view = MatchView.of(replay.getLast(), replay, Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 
 			List<Integer> logSizes = view.replay().stream().map(MatchView.ReplayStepView::logSize).toList();
 			for (int i = 1; i < logSizes.size(); i++) {
@@ -136,7 +137,7 @@ class MatchViewTests {
 		replay.add(secondTurn);
 		replay.addAll(opponent.playTurnSteps(secondTurn));
 
-		MatchView view = MatchView.of(replay.getLast(), replay, CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(replay.getLast(), replay, Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 
 		assertThat(view.replay().getFirst().reason()).isNull();
 		assertThat(view.replay().subList(1, view.replay().size()))
@@ -151,7 +152,7 @@ class MatchViewTests {
 						new MatchEvent.MoveExplained(Side.OPPONENT, MoveReason.PRESSURE, attacker, null, 8),
 						new MatchEvent.Attacked(Side.OPPONENT, attacker, null, 8, 0)));
 
-		MatchView view = MatchView.of(match, List.of(), CATALOG, formatter, Language.EN, List.of());
+		MatchView view = MatchView.of(match, List.of(), Side.PLAYER, CATALOG, formatter, Language.EN, List.of());
 		DocumentContext json = JsonPath.parse(JsonMapper.builder().build().writeValueAsString(view));
 
 		assertThat(view.log()).extracting(MatchView.LogEntryView::reason).containsExactly(false, true, false);
@@ -171,7 +172,7 @@ class MatchViewTests {
 				List.of(), List.of());
 		List<Move> legalMoves = new MatchEngine().legalMoves(match, Side.PLAYER);
 
-		MatchView view = MatchView.of(match, List.of(), CATALOG, formatter, Language.PL, legalMoves);
+		MatchView view = MatchView.of(match, List.of(), Side.PLAYER, CATALOG, formatter, Language.PL, legalMoves);
 		MatchView.HandCardView handCard = view.player().hand().getFirst();
 
 		assertThat(handCard.requiresTarget()).isTrue();
@@ -201,7 +202,7 @@ class MatchViewTests {
 				List.of(new ActiveEvent(ownAura, 2)), List.of(new ActiveEvent(enemyTrap, 2, 42)), List.of());
 		List<Move> legalMoves = new MatchEngine().legalMoves(match, Side.PLAYER);
 
-		MatchView view = MatchView.of(match, List.of(), CATALOG, formatter, Language.PL, legalMoves);
+		MatchView view = MatchView.of(match, List.of(), Side.PLAYER, CATALOG, formatter, Language.PL, legalMoves);
 		MatchView.BoardCharacterView ownView = view.player().board().getFirst();
 		MatchView.BoardCharacterView enemyView = view.opponent().board().getFirst();
 
@@ -225,7 +226,7 @@ class MatchViewTests {
 		Match match = matchWithSides(List.of(), List.of(ownCharacter), List.of(), List.of(new ActiveEvent(ownHealthAura, 2)),
 				List.of(new ActiveEvent(enemyAttackAura, 2)), List.of());
 
-		MatchView view = MatchView.of(match, List.of(), CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(match, List.of(), Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 		MatchView.BoardCharacterView ownView = view.player().board().getFirst();
 
 		// Attack −2 from the opponent's event, HP +2 from its own.
@@ -245,9 +246,9 @@ class MatchViewTests {
 				List.of(new MatchEvent.CardPlayed(Side.PLAYER, playerEvent),
 						new MatchEvent.CardPlayed(Side.OPPONENT, opponentEvent)));
 
-		MatchView polish = MatchView.of(finalMatch, List.of(afterPlayerEvent, finalMatch), CATALOG, formatter,
+		MatchView polish = MatchView.of(finalMatch, List.of(afterPlayerEvent, finalMatch), Side.PLAYER, CATALOG, formatter,
 				Language.PL, List.of());
-		MatchView english = MatchView.of(finalMatch, List.of(afterPlayerEvent, finalMatch), CATALOG, formatter,
+		MatchView english = MatchView.of(finalMatch, List.of(afterPlayerEvent, finalMatch), Side.PLAYER, CATALOG, formatter,
 				Language.EN, List.of());
 
 		assertThat(polish.player().lastEvent().name()).isEqualTo("Daily standup");
@@ -269,7 +270,7 @@ class MatchViewTests {
 		Match finished = new Match(ID, 3, Side.PLAYER, winner, loser, Status.FINISHED,
 				new MatchResult(Side.PLAYER, MatchResult.EndReason.HP_DEPLETED), List.of());
 
-		MatchView view = MatchView.of(finished, List.of(finished), CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(finished, List.of(finished), Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 		DocumentContext json = JsonPath.parse(JsonMapper.builder().build().writeValueAsString(view));
 
 		assertThat((String) json.read("$.result.reason")).isEqualTo("HP_DEPLETED");
@@ -296,7 +297,7 @@ class MatchViewTests {
 		Match match = matchWithSides(List.of(neutralInHand), List.of(ownCharacter), List.of(),
 				List.of(new ActiveEvent(neutralEvent, 2)), List.of(), List.of());
 
-		MatchView view = MatchView.of(match, List.of(), CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(match, List.of(), Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 
 		assertThat(view.player().hand().getFirst().faction()).as("neutralna karta w ręce").isEqualTo("neutral");
 		assertThat(view.player().board().getFirst().cost()).as("koszt postaci na stole").isEqualTo(10);
@@ -318,7 +319,7 @@ class MatchViewTests {
 		Match afterAttack = engine.apply(match, Side.PLAYER, new Move.Attack(90, 91));
 		Match afterTurn = engine.apply(afterAttack, Side.PLAYER, new Move.EndTurn());
 
-		MatchView view = MatchView.of(afterTurn, List.of(), CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(afterTurn, List.of(), Side.PLAYER, CATALOG, formatter, Language.PL, List.of());
 		DocumentContext json = JsonPath.parse(JsonMapper.builder().build().writeValueAsString(view));
 
 		assertThat(view.player().graveyard()).as("cmentarz gracza").isEmpty();
@@ -476,7 +477,8 @@ class MatchViewTests {
 		Match afterOpponentEnd = engine.apply(afterPlayerEnd, Side.OPPONENT, new Move.EndTurn());
 
 		MatchView view = MatchView.of(afterOpponentEnd, List.of(afterPlayerEnd, afterOpponentEnd),
-				before.log().size(), afterOpponentEnd.log().size(), 0, CATALOG, formatter, Language.PL, List.of());
+				before.log().size(), afterOpponentEnd.log().size(), 0,
+				Side.PLAYER, Set.of(Side.PLAYER), CATALOG, formatter, Language.PL, List.of());
 
 		assertThat(view.actions()).isEmpty();
 		assertThat(view.fxMs()).isZero();
@@ -564,7 +566,8 @@ class MatchViewTests {
 				new MatchEvent.CharacterDefeated(Side.OPPONENT, enemy.instance()));
 		Match match = withLog(base, log);
 
-		MatchView view = MatchView.of(match, List.of(), 0, 0, 0, CATALOG, formatter, Language.PL, List.of());
+		MatchView view = MatchView.of(match, List.of(), 0, 0, 0,
+				Side.PLAYER, Set.of(Side.PLAYER), CATALOG, formatter, Language.PL, List.of());
 
 		assertThat(view.actions()).extracting(action -> action.getClass().getSimpleName(), ActionView::durationMs)
 			.containsExactly(tuple("Budget", 500), // BUDGET with current up
@@ -587,7 +590,7 @@ class MatchViewTests {
 					tuple("Expired", 0), // EXPIRED otherwise
 					tuple("Defeated", 0)); // DEFEATED
 		assertThat(view.fxMs()).isEqualTo(view.actions().stream().mapToInt(ActionView::durationMs).sum())
-			.isEqualTo(FxTimings.fragmentMs(log, 0));
+			.isEqualTo(FxTimings.fragmentMs(log, 0, Side.PLAYER));
 	}
 
 	// The view's turn reports the card-play bonus on the player's turn only.
@@ -597,16 +600,79 @@ class MatchViewTests {
 		Match opponentTurn = new Match(ID, 3, Side.OPPONENT, playerTurn.player(), playerTurn.opponent(),
 				Status.IN_PROGRESS, null, List.of());
 
-		assertThat(MatchView.of(playerTurn, List.of(), 0, 0, 14, CATALOG, formatter, Language.PL, List.of()).turn())
+		assertThat(MatchView.of(playerTurn, List.of(), 0, 0, 14,
+				Side.PLAYER, Set.of(Side.PLAYER), CATALOG, formatter, Language.PL, List.of()).turn())
 			.isEqualTo(new MatchView.TurnView(2, Side.PLAYER, 45, 14));
-		assertThat(MatchView.of(opponentTurn, List.of(), 0, 0, 14, CATALOG, formatter, Language.PL, List.of()).turn())
+		assertThat(MatchView.of(opponentTurn, List.of(), 0, 0, 14,
+				Side.PLAYER, Set.of(Side.PLAYER), CATALOG, formatter, Language.PL, List.of()).turn())
 			.isEqualTo(new MatchView.TurnView(3, Side.OPPONENT, null, 0));
+	}
+
+	// A PvP viewer on side OPPONENT sees their own side as "player" and every side relative to themselves.
+	@Test
+	void viewerOnTheOpponentSideSeesTheMatchFromTheirSide() {
+		Faction hostFaction = new Faction("host", new LocalizedText("Gospodarz", "Host"),
+				new LocalizedText("Gospodarz", "Host"), true);
+		BoardCharacter guestCharacter = character(320, "dev-tech-lead");
+		MatchSide host = new MatchSide(hostFaction, List.of(), List.of(card(300, "tst-manual"), card(301, "tst-manual")),
+				MatchRules.MAX_HP, MatchRules.BUDGET_CAP, MatchRules.BUDGET_CAP, List.of(), List.of(), List.of());
+		MatchSide guest = side(List.of(card(310, "tst-edge-case")), List.of(guestCharacter), List.of());
+		Match match = new Match(ID, 4, Side.OPPONENT, host, guest, Status.IN_PROGRESS, null,
+				List.of(new MatchEvent.CardDrawn(Side.PLAYER, card(301, "tst-manual")),
+						new MatchEvent.CardDrawn(Side.OPPONENT, card(310, "tst-edge-case")),
+						new MatchEvent.TurnStarted(Side.OPPONENT, 4)));
+		List<Move> legalMoves = new MatchEngine().legalMoves(match, Side.OPPONENT);
+
+		MatchView view = MatchView.of(match, List.of(), 0, 0, 0, Side.OPPONENT, Set.of(Side.PLAYER, Side.OPPONENT),
+				CATALOG, formatter, Language.PL, legalMoves);
+
+		assertThat(view.player().faction().id()).isEqualTo("test");
+		assertThat(view.player().hand()).extracting(MatchView.HandCardView::instanceId).containsExactly(310);
+		assertThat(view.opponent().faction().id()).isEqualTo("host");
+		assertThat(view.opponent().handCount()).isEqualTo(2);
+		assertThat(view.player().board()).singleElement().satisfies(own -> {
+			assertThat(own.canAttack()).as("własna postać widza może atakować").isTrue();
+			assertThat(own.attackTargets()).contains(new MatchView.TargetView("PLAYER", null, Side.OPPONENT));
+		});
+		assertThat(view.turn()).isEqualTo(new MatchView.TurnView(4, Side.PLAYER,
+				(int) MatchRules.TURN_LIMIT.toSeconds(), 0));
+		assertThat(view.actions()).filteredOn(ActionView.Draw.class::isInstance)
+			.as("dobór gospodarza ukryty, własny dobór widoczny")
+			.containsExactly(new ActionView.Draw(Side.OPPONENT, null, FxTimings.OPPONENT_DRAW_MS),
+					new ActionView.Draw(Side.PLAYER, 310, 0));
+		assertThat(view.log()).extracting(MatchView.LogEntryView::side, MatchView.LogEntryView::text)
+			.containsExactly(tuple(Side.OPPONENT, "Przeciwnik dobiera kartę"),
+					tuple(Side.PLAYER, "Dobierasz: Przypadek brzegowy"),
+					tuple(Side.PLAYER, "Twoja tura 4"));
+
+		Match finished = new Match(ID, 4, Side.OPPONENT, host, guest, Status.FINISHED,
+				new MatchResult(Side.OPPONENT, MatchResult.EndReason.HP_DEPLETED), List.of());
+		MatchView finishedView = MatchView.of(finished, List.of(), 0, 0, 0, Side.OPPONENT,
+				Set.of(Side.PLAYER, Side.OPPONENT), CATALOG, formatter, Language.PL, List.of());
+		MatchView hostView = MatchView.of(finished, List.of(), 0, 0, 0, Side.PLAYER,
+				Set.of(Side.PLAYER, Side.OPPONENT), CATALOG, formatter, Language.PL, List.of());
+
+		assertThat(finishedView.result().winner()).as("zwycięzca względem widza").isEqualTo(Side.PLAYER);
+		assertThat(hostView.result().winner()).isEqualTo(Side.OPPONENT);
+		assertThat(hostView.turn().active()).isEqualTo(Side.OPPONENT);
+	}
+
+	// In PvP the other player's turn also carries the time limit, so the viewer can see their countdown.
+	@Test
+	void turnCarriesTheLimitOnEveryHumanTurn() {
+		Match opponentTurn = new Match(ID, 3, Side.OPPONENT, side(List.of(), List.of(), List.of()),
+				side(List.of(), List.of(), List.of()), Status.IN_PROGRESS, null, List.of());
+
+		assertThat(MatchView.of(opponentTurn, List.of(), 0, 0, 7, Side.PLAYER, Set.of(Side.PLAYER, Side.OPPONENT),
+				CATALOG, formatter, Language.PL, List.of()).turn())
+			.isEqualTo(new MatchView.TurnView(3, Side.OPPONENT, (int) MatchRules.TURN_LIMIT.toSeconds(), 7));
 	}
 
 	// The view of the player's in-turn move: the actions start at the log size before the move.
 	private MatchView moveView(Match before, Move move) {
 		Match after = new MatchEngine().apply(before, Side.PLAYER, move);
-		return MatchView.of(after, List.of(), 0, before.log().size(), 0, CATALOG, formatter, Language.PL, List.of());
+		return MatchView.of(after, List.of(), 0, before.log().size(), 0,
+				Side.PLAYER, Set.of(Side.PLAYER), CATALOG, formatter, Language.PL, List.of());
 	}
 
 	// A match whose log consists of consecutive TurnStarted entries (turn 1..logSize), sides without cards.

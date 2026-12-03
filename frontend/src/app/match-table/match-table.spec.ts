@@ -2,6 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { FakeMatchTransport } from '../game/fake-match-transport';
+import { AuthService } from '../auth.service';
 import { GameService } from '../game/game.service';
 import {
   Action,
@@ -18,6 +20,7 @@ import {
   Side,
   Target,
 } from '../game/match';
+import { MatchTransport } from '../game/match-transport';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { FxPlayer } from './fx/fx-player';
 import { MatchTable } from './match-table';
@@ -202,12 +205,14 @@ function matchView(active: Side = 'PLAYER'): MatchView {
       graveyardCount: 0,
       lastEvent: null,
       graveyard: [],
+      profile: null,
     },
     result: null,
     log: [],
     replay: [],
     actions: [],
     fxMs: 0,
+    mode: 'COMPUTER',
   };
 }
 
@@ -275,13 +280,21 @@ function finishedView(winner: Side, reason: EndReason): MatchView {
 
 describe('MatchTable', () => {
   let httpTesting: HttpTestingController;
+  /** Moves and resyncs go through the transport; the table itself makes no HTTP call. */
+  let transport: FakeMatchTransport;
 
   beforeEach(async () => {
     // Polish before LanguageService is created (jsdom reports navigator.language = en-US).
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'pl');
+    transport = new FakeMatchTransport();
     await TestBed.configureTestingModule({
       imports: [MatchTable],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: MatchTransport, useValue: transport },
+      ],
     }).compileComponents();
 
     httpTesting = TestBed.inject(HttpTestingController);
@@ -291,6 +304,7 @@ describe('MatchTable', () => {
     // Restore shared state first, so a failing verify() cannot leak fake timers or the locale.
     vi.useRealTimers();
     localStorage.clear();
+    transport.verify();
     httpTesting.verify();
   });
 
@@ -302,7 +316,7 @@ describe('MatchTable', () => {
 
   async function renderFixture(match: MatchView): Promise<ComponentFixture<MatchTable>> {
     const fixture = await render();
-    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(match);
+    transport.expectResync().reply(match);
     await fixture.whenStable();
     return fixture;
   }
@@ -437,9 +451,7 @@ describe('MatchTable', () => {
     const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await render();
 
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush('Not Found', { status: 404, statusText: 'Not Found' });
+    transport.expectResync().fail('NOT_FOUND');
     await fixture.whenStable();
 
     expect(navigateByUrl).toHaveBeenCalledWith('/new-match');
@@ -450,9 +462,7 @@ describe('MatchTable', () => {
     const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await render();
 
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    transport.expectResync().fail('FAILED');
     await fixture.whenStable();
 
     expect(navigateByUrl).not.toHaveBeenCalled();
@@ -470,7 +480,7 @@ describe('MatchTable', () => {
     expect(text(status)).toBe('Ładowanie partii…');
     expect(element.querySelectorAll('app-board-skeleton .slot').length).toBe(10);
 
-    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(matchView());
+    transport.expectResync().reply(matchView());
     await fixture.whenStable();
     expect(element.querySelector('app-board-skeleton')).toBeNull();
     expect(element.querySelector('.zone.player')).not.toBeNull();
@@ -543,14 +553,14 @@ describe('MatchTable', () => {
 
   it('refetches the current match once on a language change and renders it in English', async () => {
     const fixture = await render();
-    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(matchView());
+    transport.expectResync().reply(matchView());
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
     expect(text(element.querySelector('.turn'))).toBe('Tura 1 — Twoja tura');
 
     TestBed.inject(LanguageService).setLanguage('en');
     await fixture.whenStable();
-    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(matchViewEn());
+    transport.expectResync().reply(matchViewEn());
     await fixture.whenStable();
 
     expect(text(element.querySelector('.turn'))).toBe('Turn 1 — your turn');
@@ -562,7 +572,8 @@ describe('MatchTable', () => {
     expect(text(element.querySelector('app-hover-card .text'))).toBe('Writes code.');
   });
 
-  it('cancels in-flight match requests on rapid language switches and renders only the last', async () => {
+  // The transport cancels a superseded resync (see stomp-match-transport.spec.ts).
+  it('resyncs on each rapid language switch and renders only the last', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
     const language = TestBed.inject(LanguageService);
@@ -572,12 +583,12 @@ describe('MatchTable', () => {
     language.setLanguage('pl');
     await fixture.whenStable();
 
-    const requests = httpTesting.match({ method: 'GET', url: '/api/matches/current' });
-    expect(requests.length).toBe(3);
-    expect(requests[0].cancelled).toBe(true);
-    expect(requests[1].cancelled).toBe(true);
-    expect(requests[2].cancelled).toBe(false);
-    requests[2].flush(matchView());
+    const resyncs = transport.matchResyncs();
+    expect(resyncs.length).toBe(3);
+    expect(resyncs[0].cancelled).toBe(true);
+    expect(resyncs[1].cancelled).toBe(true);
+    expect(resyncs[2].cancelled).toBe(false);
+    resyncs[2].reply(matchView());
     await fixture.whenStable();
 
     expect(text(element.querySelector('.turn'))).toBe('Tura 1 — Twoja tura');
@@ -587,15 +598,13 @@ describe('MatchTable', () => {
   it('drops the Polish table when the refetch after switching to English fails', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(matchView());
+    transport.expectResync().reply(matchView());
     await fixture.whenStable();
     expect(handCards(element).length).toBe(5);
 
     TestBed.inject(LanguageService).setLanguage('en');
     await fixture.whenStable();
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    transport.expectResync().fail('FAILED');
     await fixture.whenStable();
 
     expect(handCards(element).length).toBe(0);
@@ -606,9 +615,7 @@ describe('MatchTable', () => {
   it('shows a load error in English after switching from Polish', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    transport.expectResync().fail('FAILED');
     await fixture.whenStable();
     expect(element.textContent).toContain('Nie udało się wczytać partii — spróbuj ponownie.');
 
@@ -616,9 +623,7 @@ describe('MatchTable', () => {
     await fixture.whenStable();
 
     expect(element.textContent).toContain('Could not load the match — please try again.');
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    transport.expectResync().fail('FAILED');
     await fixture.whenStable();
     expect(element.textContent).toContain('Could not load the match — please try again.');
   });
@@ -630,10 +635,16 @@ describe('MatchTable', () => {
     playButtons(element)[0].click();
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
-    expect(request.request.body).toEqual({ turn: 1, instanceId: 1, target: null });
+    const request = transport.expectSend('play');
+    expect(request.move).toEqual({
+      kind: 'play',
+      matchId: MATCH_ID,
+      turn: 1,
+      instanceId: 1,
+      target: null,
+    });
     const after = matchView();
-    request.flush({
+    request.reply({
       ...after,
       player: {
         ...after.player,
@@ -699,9 +710,15 @@ describe('MatchTable', () => {
     await fixture.whenStable();
 
     expect(element.querySelector('.cancel-target')).toBeNull();
-    const request = httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
-    expect(request.request.body).toEqual({ turn: 1, instanceId: 4, target: null });
-    request.flush(matchView());
+    const request = transport.expectSend('play');
+    expect(request.move).toEqual({
+      kind: 'play',
+      matchId: MATCH_ID,
+      turn: 1,
+      instanceId: 4,
+      target: null,
+    });
+    request.reply(matchView());
     await fixture.whenStable();
   });
 
@@ -822,12 +839,15 @@ describe('MatchTable', () => {
     attackPlayer.click();
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne({
-      method: 'POST',
-      url: `/api/matches/${MATCH_ID}/attack`,
+    const request = transport.expectSend('attack');
+    expect(request.move).toEqual({
+      kind: 'attack',
+      matchId: MATCH_ID,
+      turn: 5,
+      attackerId: 10,
+      targetId: null,
     });
-    expect(request.request.body).toEqual({ turn: 5, attackerId: 10, targetId: null });
-    request.flush(boardView());
+    request.reply(boardView());
     await fixture.whenStable();
 
     expect(statusTarget(element, 'opponent')).toBeNull();
@@ -850,12 +870,15 @@ describe('MatchTable', () => {
     targets[1].click();
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne({
-      method: 'POST',
-      url: `/api/matches/${MATCH_ID}/attack`,
+    const request = transport.expectSend('attack');
+    expect(request.move).toEqual({
+      kind: 'attack',
+      matchId: MATCH_ID,
+      turn: 5,
+      attackerId: 10,
+      targetId: 21,
     });
-    expect(request.request.body).toEqual({ turn: 5, attackerId: 10, targetId: 21 });
-    request.flush(boardView());
+    request.reply(boardView());
     await fixture.whenStable();
   });
 
@@ -878,7 +901,7 @@ describe('MatchTable', () => {
     expect(own().classList).not.toContain('selected');
     expect(element.querySelector('.cancel-attack')).toBeNull();
     expect(statusTarget(element, 'opponent')).toBeNull();
-    httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+    transport.expectNoSend('attack');
   });
 
   /** A primary-button press on `target`, bubbling to the table as in a browser. */
@@ -912,7 +935,7 @@ describe('MatchTable', () => {
     pressOn(element.querySelector('section.zone.opponent')!);
     await fixture.whenStable();
     expect(element.querySelector('.cancel-attack')).toBeNull();
-    httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+    transport.expectNoSend('attack');
   });
 
   it('cancels event targeting on a press on a character the event cannot target', async () => {
@@ -929,7 +952,7 @@ describe('MatchTable', () => {
     pressOn(illegal);
     await fixture.whenStable();
     expect(element.querySelector('.cancel-target')).toBeNull();
-    httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+    transport.expectNoSend('play');
   });
 
   it('renders a card with no legal action as a disabled button named after the card', async () => {
@@ -942,7 +965,7 @@ describe('MatchTable', () => {
     expect(enemy.hasAttribute('aria-pressed')).toBe(false);
     enemy.click();
     await fixture.whenStable();
-    httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+    transport.expectNoSend('attack');
 
     // boardView() has budget 3: "Stażysta" (cost 4) cannot be played.
     const tooExpensive = handCards(element)[4];
@@ -1070,9 +1093,7 @@ describe('MatchTable', () => {
 
     playButtons(element)[0].click();
     await fixture.whenStable();
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-      .flush({ ...match, opponent: { ...match.opponent, handCount: 8 } });
+    transport.expectSend('play').reply({ ...match, opponent: { ...match.opponent, handCount: 8 } });
     await fixture.whenStable();
     expect(backs().length).toBe(8);
   });
@@ -1101,9 +1122,9 @@ describe('MatchTable', () => {
     button(element, '.end-turn').click();
     await fixture.whenStable();
     const drawnCard: HandCard = { ...HAND[0], instanceId: 6, name: 'Nowy Dev' };
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-      .flush({ ...match, player: { ...match.player, hand: [...match.player.hand, drawnCard] } });
+    transport
+      .expectSend('end-turn')
+      .reply({ ...match, player: { ...match.player, hand: [...match.player.hand, drawnCard] } });
     await fixture.whenStable();
 
     const cards = handCards(element);
@@ -1154,9 +1175,7 @@ describe('MatchTable', () => {
     await fixture.whenStable();
     // The move is in flight: the selection is still set, but the lifted card is gone.
     expect(element.querySelector('.lifted')).toBeNull();
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-      .flush(boardView());
+    transport.expectSend('play').reply(boardView());
     await fixture.whenStable();
     expect(element.querySelector('.lifted')).toBeNull();
     expect(main.classList).not.toContain('targeting');
@@ -1184,7 +1203,7 @@ describe('MatchTable', () => {
     playButtons(element)[2].click();
     await fixture.whenStable();
 
-    httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+    transport.expectNoSend('play');
     expect(text(element.querySelector('.choose-target'))).toBe('Wybierz cel wydarzenia');
     expect(text(element.querySelector('.hand > li.card.selected .name'))).toBe('Hotfix');
     expect(playButtons(element)[2].getAttribute('aria-pressed')).toBe('true');
@@ -1203,13 +1222,15 @@ describe('MatchTable', () => {
     enemy[1].click();
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
-    expect(request.request.body).toEqual({
+    const request = transport.expectSend('play');
+    expect(request.move).toEqual({
+      kind: 'play',
+      matchId: MATCH_ID,
       turn: 5,
       instanceId: 3,
       target: { kind: 'CHARACTER', instanceId: 21 },
     });
-    request.flush(boardView());
+    request.reply(boardView());
     await fixture.whenStable();
     expect(statusTarget(element, 'opponent')).toBeNull();
     expect(element.querySelector('.cancel-target')).toBeNull();
@@ -1225,13 +1246,15 @@ describe('MatchTable', () => {
     statusTarget(element, 'opponent')!.click();
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
-    expect(request.request.body).toEqual({
+    const request = transport.expectSend('play');
+    expect(request.move).toEqual({
+      kind: 'play',
+      matchId: MATCH_ID,
       turn: 5,
       instanceId: 3,
       target: { kind: 'PLAYER', side: 'OPPONENT' },
     });
-    request.flush(boardView());
+    request.reply(boardView());
     await fixture.whenStable();
   });
 
@@ -1270,7 +1293,7 @@ describe('MatchTable', () => {
     playButtons(element)[2].click();
     await fixture.whenStable();
     expect(element.querySelector('.choose-target')).toBeNull();
-    httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+    transport.expectNoSend('play');
   });
 
   it('disables "Zagraj", "Cel" and "Anuluj" while an event request is in flight', async () => {
@@ -1292,9 +1315,7 @@ describe('MatchTable', () => {
     expect(statusTarget(element, 'opponent')!.disabled).toBe(true);
     expect(button(element, '.cancel-target').disabled).toBe(true);
 
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-      .flush(boardView());
+    transport.expectSend('play').reply(boardView());
     await fixture.whenStable();
     expect(playButtons(element)[0].disabled).toBe(false);
   });
@@ -1396,12 +1417,9 @@ describe('MatchTable', () => {
     endTurn.click();
     await fixture.whenStable();
 
-    const request = httpTesting.expectOne({
-      method: 'POST',
-      url: `/api/matches/${MATCH_ID}/end-turn`,
-    });
-    expect(request.request.body).toEqual({ turn: 1 });
-    request.flush({
+    const request = transport.expectSend('end-turn');
+    expect(request.move).toEqual({ kind: 'end-turn', matchId: MATCH_ID, turn: 1 });
+    request.reply({
       ...matchView(),
       turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
     });
@@ -1416,12 +1434,10 @@ describe('MatchTable', () => {
 
     button(element, '.end-turn').click();
     await fixture.whenStable();
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-      .flush({ message: 'stale' }, { status: 409, statusText: 'Conflict' });
+    transport.expectSend('end-turn').fail('STALE');
     await fixture.whenStable();
 
-    httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush({
+    transport.expectResync().reply({
       ...matchView(),
       turn: { number: 3, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
     });
@@ -1438,14 +1454,10 @@ describe('MatchTable', () => {
 
     button(element, '.end-turn').click();
     await fixture.whenStable();
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-      .flush(null, { status: 404, statusText: 'Not Found' });
+    transport.expectSend('end-turn').fail('NOT_FOUND');
     await fixture.whenStable();
 
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/matches/current' })
-      .flush(null, { status: 404, statusText: 'Not Found' });
+    transport.expectResync().fail('NOT_FOUND');
     await fixture.whenStable();
 
     expect(navigateByUrl).toHaveBeenCalledWith('/new-match');
@@ -1458,9 +1470,7 @@ describe('MatchTable', () => {
 
     playButtons(element)[0].click();
     await fixture.whenStable();
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-      .flush({ message: 'Za mało budżetu' }, { status: 400, statusText: 'Bad Request' });
+    transport.expectSend('play').fail('REJECTED');
     await fixture.whenStable();
 
     expect(text(element.querySelector('.message'))).toBe('Ten ruch jest niedozwolony.');
@@ -1474,9 +1484,7 @@ describe('MatchTable', () => {
 
     button(element, '.end-turn').click();
     await fixture.whenStable();
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    transport.expectSend('end-turn').fail('FAILED');
     await fixture.whenStable();
 
     expect(text(element.querySelector('.message'))).toBe(
@@ -1495,9 +1503,7 @@ describe('MatchTable', () => {
     expect(buttons.length).toBeGreaterThan(0);
     expect(buttons.every((candidate) => candidate.disabled)).toBe(true);
 
-    httpTesting
-      .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-      .flush(boardView());
+    transport.expectSend('end-turn').reply(boardView());
     await fixture.whenStable();
 
     expect(button(element, '.end-turn').disabled).toBe(false);
@@ -1579,19 +1585,22 @@ describe('MatchTable', () => {
       expect(card.querySelector('app-hand-slot')?.classList).toContain('dragged');
       expect(element.querySelector('app-drop-zone')?.classList).toContain('over');
       expect(hoverCard(element)).toBeNull();
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
 
       await release(fixture);
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/play`,
+      const request = transport.expectSend('play');
+      expect(request.move).toEqual({
+        kind: 'play',
+        matchId: MATCH_ID,
+        turn: 1,
+        instanceId: 1,
+        target: null,
       });
-      expect(request.request.body).toEqual({ turn: 1, instanceId: 1, target: null });
       expect(ghost(element)).toBeNull();
       expect(element.querySelector('app-drop-zone')).toBeNull();
       expect(element.querySelector('main.main')?.classList).not.toContain('dragging');
-      request.flush(matchView());
+      request.reply(matchView());
       await fixture.whenStable();
     });
 
@@ -1606,9 +1615,7 @@ describe('MatchTable', () => {
       playButtons(element)[0].click();
       await fixture.whenStable();
 
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-        .flush(matchView());
+      transport.expectSend('play').reply(matchView());
       await fixture.whenStable();
     });
 
@@ -1623,12 +1630,15 @@ describe('MatchTable', () => {
       playButtons(element)[0].click();
       await fixture.whenStable();
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/play`,
+      const request = transport.expectSend('play');
+      expect(request.move).toEqual({
+        kind: 'play',
+        matchId: MATCH_ID,
+        turn: 1,
+        instanceId: 1,
+        target: null,
       });
-      expect(request.request.body).toEqual({ turn: 1, instanceId: 1, target: null });
-      request.flush(matchView());
+      request.reply(matchView());
       await fixture.whenStable();
     });
 
@@ -1643,7 +1653,7 @@ describe('MatchTable', () => {
       playButtons(element)[0].click();
       await fixture.whenStable();
 
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
       expect(ghost(element)).toBeNull();
       expect(element.querySelector('main.main')?.classList).not.toContain('dragging');
       expect(handCards(element).length).toBe(5);
@@ -1661,7 +1671,7 @@ describe('MatchTable', () => {
       await release(fixture);
       playButtons(element)[0].click();
       await fixture.whenStable();
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
 
       // A new task: the click swallowed after the release above is not pending any more.
       await new Promise((resolve) => setTimeout(resolve));
@@ -1671,7 +1681,7 @@ describe('MatchTable', () => {
       await fixture.whenStable();
       expect(ghost(element)).toBeNull();
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
     });
 
     it('plays a targeted event dragged onto a legal opponent character with that target', async () => {
@@ -1692,16 +1702,15 @@ describe('MatchTable', () => {
 
       await release(fixture);
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/play`,
-      });
-      expect(request.request.body).toEqual({
+      const request = transport.expectSend('play');
+      expect(request.move).toEqual({
+        kind: 'play',
+        matchId: MATCH_ID,
         turn: 5,
         instanceId: 3,
         target: { kind: 'CHARACTER', instanceId: 21 },
       });
-      request.flush(boardView());
+      request.reply(boardView());
       await fixture.whenStable();
     });
 
@@ -1735,18 +1744,17 @@ describe('MatchTable', () => {
       pointAt(legal.querySelector('.name'));
       await release(fixture);
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/play`,
-      });
-      expect(request.request.body).toEqual({
+      const request = transport.expectSend('play');
+      expect(request.move).toEqual({
+        kind: 'play',
+        matchId: MATCH_ID,
         turn: 5,
         instanceId: 3,
         target: { kind: 'CHARACTER', instanceId: 21 },
       });
       expect(element.querySelector('app-aim-arrow')).toBeNull();
       expect(element.querySelector('.lifted')).toBeNull();
-      request.flush(boardView());
+      request.reply(boardView());
       await fixture.whenStable();
     });
 
@@ -1765,7 +1773,7 @@ describe('MatchTable', () => {
       expect(element.querySelector('.lifted')).toBeNull();
       expect(element.querySelector('app-aim-arrow')).toBeNull();
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
       expect(element.querySelector('.choose-target')).toBeNull();
     });
 
@@ -1777,16 +1785,15 @@ describe('MatchTable', () => {
       pointAt(statusTarget(element, 'opponent'));
       await release(fixture);
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/play`,
-      });
-      expect(request.request.body).toEqual({
+      const request = transport.expectSend('play');
+      expect(request.move).toEqual({
+        kind: 'play',
+        matchId: MATCH_ID,
         turn: 5,
         instanceId: 3,
         target: { kind: 'PLAYER', side: 'OPPONENT' },
       });
-      request.flush(boardView());
+      request.reply(boardView());
       await fixture.whenStable();
     });
 
@@ -1798,7 +1805,7 @@ describe('MatchTable', () => {
       await dragBy(fixture, handCards(element)[2]);
       await release(fixture);
 
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
       expect(element.querySelector('.choose-target')).toBeNull();
       expect(characterButtons(element, 'opponent').every((b) => b.disabled)).toBe(true);
       expect(statusTarget(element, 'opponent')).toBeNull();
@@ -1815,7 +1822,7 @@ describe('MatchTable', () => {
       playButtons(element)[2].click();
       await fixture.whenStable();
 
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
       expect(text(element.querySelector('.choose-target'))).toBe('Wybierz cel wydarzenia');
       expect(playButtons(element)[2].getAttribute('aria-pressed')).toBe('true');
       expect(text(element.querySelector('.lifted .name'))).toBe('Hotfix');
@@ -1833,19 +1840,16 @@ describe('MatchTable', () => {
       expect(ghost(element)).toBeNull();
       expect(element.querySelector('main.main')?.classList).not.toContain('dragging');
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectNoSend('play');
 
       playButtons(element)[0].click();
       await fixture.whenStable();
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/play`,
-      });
+      const request = transport.expectSend('play');
       await dragBy(fixture, handCards(element)[0]);
       expect(ghost(element)).toBeNull();
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
-      request.flush(matchView());
+      transport.expectNoSend('play');
+      request.reply(matchView());
       await fixture.whenStable();
     });
   });
@@ -1888,13 +1892,16 @@ describe('MatchTable', () => {
       characterButtons(element, 'player')[0].click();
       await fixture.whenStable();
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/attack`,
+      const request = transport.expectSend('attack');
+      expect(request.move).toEqual({
+        kind: 'attack',
+        matchId: MATCH_ID,
+        turn: 5,
+        attackerId: 10,
+        targetId: 21,
       });
-      expect(request.request.body).toEqual({ turn: 5, attackerId: 10, targetId: 21 });
       expect(arrow(element)).toBeNull();
-      request.flush(boardView());
+      request.reply(boardView());
       await fixture.whenStable();
       expect(arrow(element)).toBeNull();
       expect(element.querySelector('.cancel-attack')).toBeNull();
@@ -1908,12 +1915,15 @@ describe('MatchTable', () => {
       pointAt(statusTarget(element, 'opponent'));
       await release(fixture);
 
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/attack`,
+      const request = transport.expectSend('attack');
+      expect(request.move).toEqual({
+        kind: 'attack',
+        matchId: MATCH_ID,
+        turn: 5,
+        attackerId: 10,
+        targetId: null,
       });
-      expect(request.request.body).toEqual({ turn: 5, attackerId: 10, targetId: null });
-      request.flush(boardView());
+      request.reply(boardView());
       await fixture.whenStable();
     });
 
@@ -1927,14 +1937,14 @@ describe('MatchTable', () => {
       expect(arrow(element)).not.toBeNull();
       expect(locked(element)).toBe(false);
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+      transport.expectNoSend('attack');
       expect(arrow(element)).toBeNull();
 
       await new Promise((resolve) => setTimeout(resolve));
       pointAt(element.querySelector('.turn-bar'));
       await dragBy(fixture, playerCharacter(element));
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+      transport.expectNoSend('attack');
 
       // Escape cancels the drag even over a legal target.
       await new Promise((resolve) => setTimeout(resolve));
@@ -1945,7 +1955,7 @@ describe('MatchTable', () => {
       await fixture.whenStable();
       expect(arrow(element)).toBeNull();
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+      transport.expectNoSend('attack');
       expect(element.querySelector('.cancel-attack')).toBeNull();
     });
 
@@ -1963,7 +1973,7 @@ describe('MatchTable', () => {
       expect(arrow(element)).toBeNull();
       expect(element.querySelector('main.main')?.classList).not.toContain('dragging');
       await release(fixture);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+      transport.expectNoSend('attack');
     });
 
     it('aims the arrow from a click-selected attacker, locks it on legal targets and removes it on cancel and attack', async () => {
@@ -2010,9 +2020,7 @@ describe('MatchTable', () => {
       statusTarget(element, 'opponent')!.click();
       await fixture.whenStable();
       expect(arrow(element)).toBeNull();
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
-        .flush(boardView());
+      transport.expectSend('attack').reply(boardView());
       await fixture.whenStable();
       expect(arrow(element)).toBeNull();
     });
@@ -2049,9 +2057,7 @@ describe('MatchTable', () => {
         text: `Wpis ${index + 1}`,
         reason: false,
       }));
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-        .flush({ ...matchView(), log });
+      transport.expectSend('end-turn').reply({ ...matchView(), log });
       await fixture.whenStable();
     }
 
@@ -2179,9 +2185,7 @@ describe('MatchTable', () => {
       const element = fixture.nativeElement as HTMLElement;
       expect(element.querySelector('[data-fx]')).toBeNull();
       const healthBefore = qaLeadHealth(element);
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
-        .flush(afterCharacterAttack());
+      transport.expectSend('attack').reply(afterCharacterAttack());
       fixture.detectChanges();
 
       const lunging = element.querySelector('.zone.player .character[data-fx="lunge"]');
@@ -2208,16 +2212,14 @@ describe('MatchTable', () => {
     it('cuts the animation to a new view', async () => {
       const fixture = await attackQaLead();
       const element = fixture.nativeElement as HTMLElement;
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
-        .flush(afterCharacterAttack());
+      transport.expectSend('attack').reply(afterCharacterAttack());
       advance(fixture, IMPACT_MS);
       expect(floats(element).length).toBe(2);
 
       // A language change reloads the table: the new view cuts the running FX.
       TestBed.inject(LanguageService).setLanguage('en');
       fixture.detectChanges();
-      httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush(boardView());
+      transport.expectResync().reply(boardView());
       fixture.detectChanges();
       expect(element.querySelector('[data-fx]')).toBeNull();
       expect(floats(element)).toEqual([]);
@@ -2234,7 +2236,7 @@ describe('MatchTable', () => {
       statusTarget(element, 'opponent')!.click();
       fixture.detectChanges();
       const after = boardView();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` }).flush({
+      transport.expectSend('attack').reply({
         ...after,
         opponent: { ...after.opponent, hp: 26 },
         actions: [attackAction('PLAYER', 10, null, 4)],
@@ -2257,7 +2259,7 @@ describe('MatchTable', () => {
       const fixture = await attackQaLead();
       const element = fixture.nativeElement as HTMLElement;
       const after = afterCharacterAttack();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` }).flush({
+      transport.expectSend('attack').reply({
         ...after,
         opponent: { ...after.opponent, board: [after.opponent.board[0]] },
         actions: [
@@ -2282,9 +2284,7 @@ describe('MatchTable', () => {
       });
       const fixture = await attackQaLead();
       const element = fixture.nativeElement as HTMLElement;
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` })
-        .flush(afterCharacterAttack());
+      transport.expectSend('attack').reply(afterCharacterAttack());
       fixture.detectChanges();
 
       advance(fixture, IMPACT_MS);
@@ -2303,7 +2303,7 @@ describe('MatchTable', () => {
       const [first, , last] = response.replay;
       const hitPlayer = { ...first.player, hp: 27 };
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         replay: [
           first,
@@ -2352,7 +2352,7 @@ describe('MatchTable', () => {
       vi.useFakeTimers();
       playButtons(element)[0].click();
       const card = CARDS[0];
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+      transport.expectSend('play').reply({
         ...matchView(),
         actions: [
           {
@@ -2415,7 +2415,7 @@ describe('MatchTable', () => {
       playButtons(element)[0].click();
       const card = CARDS[0];
       const after = matchView();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+      transport.expectSend('play').reply({
         ...after,
         player: {
           ...after.player,
@@ -2435,6 +2435,7 @@ describe('MatchTable', () => {
               cost: card.cost,
               attack: card.attack,
               health: card.health,
+              ability: card.ability,
               text: card.text,
               effects: [],
               duration: null,
@@ -2465,7 +2466,7 @@ describe('MatchTable', () => {
       const response = endTurnResponse();
       const [first, second, last] = response.replay;
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         replay: [
           first,
@@ -2484,6 +2485,7 @@ describe('MatchTable', () => {
                   cost: 2,
                   attack: 2,
                   health: 3,
+                  ability: null,
                   text: '',
                   effects: [],
                   duration: null,
@@ -2525,7 +2527,7 @@ describe('MatchTable', () => {
         player: { ...response.player, hp: 0 },
       };
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...finished,
         replay: [
           first,
@@ -2547,6 +2549,7 @@ describe('MatchTable', () => {
                   cost: 2,
                   attack: 2,
                   health: 3,
+                  ability: null,
                   text: '',
                   effects: [],
                   duration: null,
@@ -2598,7 +2601,7 @@ describe('MatchTable', () => {
       };
       const draw: Action = { type: 'DRAW', side: 'PLAYER', instanceId: 99, durationMs: 0 };
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         turn: { ...response.turn, timeLimitSeconds: 45 },
         replay: [first, second, { ...last, actions: [overtime, draw], fxMs: 750 }],
@@ -2633,7 +2636,7 @@ describe('MatchTable', () => {
       const response = endTurnResponse();
       const [first, ...rest] = response.replay;
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         replay: [
           {
@@ -2715,7 +2718,7 @@ describe('MatchTable', () => {
       const response = endTurnResponse();
       const [first, ...rest] = response.replay;
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         replay: [
           {
@@ -2754,7 +2757,7 @@ describe('MatchTable', () => {
       const response = endTurnResponse();
       const [first, ...rest] = response.replay;
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         replay: [
           {
@@ -2796,7 +2799,7 @@ describe('MatchTable', () => {
       const response = endTurnResponse();
       const [first, ...rest] = response.replay;
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         replay: [
           {
@@ -2828,7 +2831,7 @@ describe('MatchTable', () => {
       vi.useFakeTimers();
       expect(element.querySelectorAll('.status.player .pip.fresh').length).toBe(0);
       playButtons(element)[0].click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+      transport.expectSend('play').reply({
         ...match,
         player: { ...match.player, budget: { current: 3, max: 3 } },
         actions: [budgetAction('PLAYER', 3, 3, 1)],
@@ -2856,7 +2859,7 @@ describe('MatchTable', () => {
       const card = match.player.hand[0];
       playButtons(element)[0].click();
       // The cost (1) is paid without an action: 3 → 2, then the card's gain 2 → 4.
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` }).flush({
+      transport.expectSend('play').reply({
         ...match,
         player: { ...match.player, budget: { current: 4, max: 5 } },
         actions: [
@@ -2872,6 +2875,7 @@ describe('MatchTable', () => {
               cost: 1,
               attack: card.attack,
               health: card.health,
+              ability: card.ability,
               text: card.text,
               effects: [],
               duration: null,
@@ -2898,7 +2902,7 @@ describe('MatchTable', () => {
       const [first, second, last] = response.replay;
       const grown = { ...response.player, budget: { current: 4, max: 4 } };
       button(element, '.end-turn').click();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` }).flush({
+      transport.expectSend('end-turn').reply({
         ...response,
         player: grown,
         replay: [
@@ -3003,9 +3007,7 @@ describe('MatchTable', () => {
     }
 
     function flushEndTurn(): void {
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-        .flush(endTurnResponse());
+      transport.expectSend('end-turn').reply(endTurnResponse());
     }
 
     it('sends exactly one end-turn request on a quick double click', async () => {
@@ -3074,9 +3076,7 @@ describe('MatchTable', () => {
       const element = fixture.nativeElement as HTMLElement;
 
       button(element, '.end-turn').click();
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-        .flush(reasonResponse());
+      transport.expectSend('end-turn').reply(reasonResponse());
       fixture.detectChanges();
 
       // Step 0: the log ends with the previous turn's reason, but no move of this turn is shown yet.
@@ -3121,18 +3121,18 @@ describe('MatchTable', () => {
 
       TestBed.inject(LanguageService).setLanguage('en');
       fixture.detectChanges();
-      httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
+      transport.expectNoResync();
       expect(text(element.querySelector('.opponent-moving'))).toBe('Opponent is moving…');
 
       advance(fixture, FIRST_STEP_MS);
-      httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
+      transport.expectNoResync();
       expect(logTexts(element).length).toBe(3);
 
       advance(fixture, STEP_MS);
-      httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
+      transport.expectNoResync();
 
       advance(fixture, STEP_MS);
-      httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' }).flush({
+      transport.expectResync().reply({
         ...endTurnResponse(),
         replay: [],
         log: [{ side: 'PLAYER', text: 'You end your turn', reason: false }],
@@ -3150,7 +3150,7 @@ describe('MatchTable', () => {
       const fixture = TestBed.createComponent(MatchTable);
       fixture.detectChanges();
       const element = fixture.nativeElement as HTMLElement;
-      httpTesting.expectNone({ method: 'GET', url: '/api/matches/current' });
+      transport.expectNoResync();
       expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
       expect(logTexts(element).length).toBe(2);
 
@@ -3158,6 +3158,152 @@ describe('MatchTable', () => {
       expect(element.querySelector('.opponent-moving')).toBeNull();
       expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
       expect(TestBed.inject(GameService).takeStartedMatch()).toBeNull();
+    });
+
+    it('shows a view nobody asked for that arrives during the playback only after it', async () => {
+      const fixture = await renderBoardThenFakeClock();
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      flushEndTurn();
+      fixture.detectChanges();
+      advance(fixture, FIRST_STEP_MS);
+      expect(text(element.querySelector('.status.player .hp dd'))).toBe('26/30');
+
+      // E.g. a push from the backend: it must neither cut the playback nor be lost.
+      transport.emit({
+        ...endTurnResponse(),
+        turn: { number: 9, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+        replay: [],
+      });
+      fixture.detectChanges();
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+      expect(text(element.querySelector('.status.player .hp dd'))).toBe('26/30');
+
+      advance(fixture, STEP_MS);
+      expect(text(element.querySelector('.turn'))).toBe('Tura 7 — Twoja tura');
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Ruch przeciwnika…');
+
+      advance(fixture, STEP_MS);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.turn'))).toBe('Tura 9 — Twoja tura');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+  });
+
+  describe('move correlation', () => {
+    it('settles a move only on the view carrying its requestId', async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      await fixture.whenStable();
+      const sent = transport.expectSend('end-turn');
+
+      // Another move's answer (e.g. one that came after it timed out) waits; the move stays pending.
+      transport.emit(
+        {
+          ...matchView(),
+          turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+        },
+        'another-request',
+      );
+      await fixture.whenStable();
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      expect(text(element.querySelector('.turn'))).toBe('Tura 1 — Twoja tura');
+
+      sent.reply({
+        ...matchView(),
+        turn: { number: 3, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+      });
+      await fixture.whenStable();
+      // The answer is shown, then the view that waited for the table to be idle.
+      expect(text(element.querySelector('.turn'))).toBe('Tura 2 — Twoja tura');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('ignores an error carrying another requestId', async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      await fixture.whenStable();
+      const sent = transport.expectSend('end-turn');
+      transport.fail('REJECTED', 'another-request');
+      await fixture.whenStable();
+      expect(element.querySelector('.message')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      sent.reply(matchView());
+      await fixture.whenStable();
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('shows a view nobody asked for at once while the table is idle', async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+
+      transport.emit({
+        ...matchView('OPPONENT'),
+        turn: { number: 2, active: 'OPPONENT', timeLimitSeconds: null, bonusSeconds: 0 },
+      });
+      await fixture.whenStable();
+
+      expect(text(element.querySelector('.turn'))).toBe('Tura 2 — tura przeciwnika');
+    });
+
+    it('ignores a view nobody asked for that repeats the table, so the hand keeps flying in', async () => {
+      const match = matchView();
+      const fixture = await renderFixture(match);
+      const element = fixture.nativeElement as HTMLElement;
+      expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
+
+      // E.g. the resync after the socket connects: the same state, as a new object.
+      transport.emit(structuredClone(match));
+      await fixture.whenStable();
+
+      expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
+    });
+
+    it('gives up a move unanswered for 10 s and resyncs', async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+      vi.useFakeTimers();
+
+      button(element, '.end-turn').click();
+      fixture.detectChanges();
+      const sent = transport.expectSend('end-turn');
+      vi.advanceTimersByTime(9_999);
+      transport.expectNoResync();
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      transport.expectResync().reply({
+        ...matchView(),
+        turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+      });
+      fixture.detectChanges();
+      expect(text(element.querySelector('.turn'))).toBe('Tura 2 — Twoja tura');
+
+      // A late error for the given-up move is ignored: the resync already replaced it.
+      sent.fail('FAILED');
+      fixture.detectChanges();
+      expect(element.querySelector('.message')).toBeNull();
+    });
+
+    it('shows no message when a move is answered with UNAUTHORIZED (the interceptor redirects)', async () => {
+      const fixture = await renderFixture(matchView());
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      await fixture.whenStable();
+      transport.expectSend('end-turn').fail('UNAUTHORIZED');
+      await fixture.whenStable();
+
+      expect(element.querySelector('.message')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(false);
     });
   });
 
@@ -3235,15 +3381,12 @@ describe('MatchTable', () => {
 
       advance(fixture, (LIMIT - 1) * 1000);
       expect(timer(element)).toBe('Pozostało: 1 s');
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
+      transport.expectNoSend('end-turn');
 
       advance(fixture, 1000);
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/end-turn`,
-      });
-      expect(request.request.body).toEqual({ turn: 5 });
-      request.flush(timedEndTurnResponse());
+      const request = transport.expectSend('end-turn');
+      expect(request.move).toEqual({ kind: 'end-turn', matchId: MATCH_ID, turn: 5 });
+      request.reply(timedEndTurnResponse());
       fixture.detectChanges();
 
       // The playback of the computer turn stops the countdown; the next turn starts it again.
@@ -3258,19 +3401,16 @@ describe('MatchTable', () => {
 
       advance(fixture, (LIMIT - 1) * 1000);
       playButtons(element)[0].click();
-      const play = httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      const play = transport.expectSend('play');
 
       advance(fixture, 1000);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
+      transport.expectNoSend('end-turn');
       expect(timer(element)).toBe('Pozostało: 0 s');
 
-      play.flush(timed(matchView()));
+      play.reply(timed(matchView()));
       fixture.detectChanges();
-      const request = httpTesting.expectOne({
-        method: 'POST',
-        url: `/api/matches/${MATCH_ID}/end-turn`,
-      });
-      expect(request.request.body).toEqual({ turn: 1 });
+      const request = transport.expectSend('end-turn');
+      expect(request.move).toEqual({ kind: 'end-turn', matchId: MATCH_ID, turn: 1 });
     });
 
     it('drops the owed end-turn when the request in flight at zero gets a 409', () => {
@@ -3279,13 +3419,13 @@ describe('MatchTable', () => {
 
       advance(fixture, (LIMIT - 1) * 1000);
       playButtons(element)[0].click();
-      const play = httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      const play = transport.expectSend('play');
       advance(fixture, 1000);
 
-      play.flush({ message: 'stale' }, { status: 409, statusText: 'Conflict' });
+      play.fail('STALE');
       fixture.detectChanges();
-      httpTesting.expectOne({ method: 'GET', url: '/api/matches/current' });
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
+      transport.expectResync();
+      transport.expectNoSend('end-turn');
     });
 
     it('cancels the attack selection at zero and ends the turn', () => {
@@ -3301,8 +3441,8 @@ describe('MatchTable', () => {
       expect(statusTarget(element, 'opponent')).toBeNull();
       expect(element.querySelector('.cancel-attack')).toBeNull();
       expect(element.querySelector('.lifted')).toBeNull();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/attack` });
+      transport.expectSend('end-turn');
+      transport.expectNoSend('attack');
     });
 
     it('cancels the event target selection at zero and ends the turn', () => {
@@ -3317,8 +3457,8 @@ describe('MatchTable', () => {
       advance(fixture, 1000);
       expect(element.querySelector('.choose-target')).toBeNull();
       expect(statusTarget(element, 'opponent')).toBeNull();
-      httpTesting.expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` });
+      transport.expectSend('end-turn');
+      transport.expectNoSend('play');
     });
 
     it('keeps counting through a move in the same turn', () => {
@@ -3327,9 +3467,7 @@ describe('MatchTable', () => {
 
       advance(fixture, 5000);
       playButtons(element)[0].click();
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-        .flush(timed(matchView()));
+      transport.expectSend('play').reply(timed(matchView()));
       fixture.detectChanges();
 
       expect(timer(element)).toBe('Pozostało: 40 s');
@@ -3344,9 +3482,7 @@ describe('MatchTable', () => {
       expect(timer(element)).toBe('Pozostało: 40 s');
       playButtons(element)[0].click();
       const played = timed(matchView());
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/play` })
-        .flush({ ...played, turn: { ...played.turn, bonusSeconds: 7 } });
+      transport.expectSend('play').reply({ ...played, turn: { ...played.turn, bonusSeconds: 7 } });
       fixture.detectChanges();
 
       expect(timer(element)).toBe('Pozostało: 47 s');
@@ -3363,7 +3499,7 @@ describe('MatchTable', () => {
       expect(timer(element)).toBeNull();
 
       advance(fixture, LIMIT * 1000);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
+      transport.expectNoSend('end-turn');
       fixture.destroy();
     });
 
@@ -3372,14 +3508,12 @@ describe('MatchTable', () => {
       const element = fixture.nativeElement as HTMLElement;
 
       button(element, '.end-turn').click();
-      httpTesting
-        .expectOne({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` })
-        .flush(finishedView('PLAYER', 'HP_DEPLETED'));
+      transport.expectSend('end-turn').reply(finishedView('PLAYER', 'HP_DEPLETED'));
       fixture.detectChanges();
 
       expect(timer(element)).toBeNull();
       advance(fixture, LIMIT * 1000);
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
+      transport.expectNoSend('end-turn');
     });
 
     it('stops when the component is destroyed', () => {
@@ -3388,11 +3522,280 @@ describe('MatchTable', () => {
       fixture.destroy();
       vi.advanceTimersByTime(LIMIT * 1000);
 
-      httpTesting.expectNone({ method: 'POST', url: `/api/matches/${MATCH_ID}/end-turn` });
+      transport.expectNoSend('end-turn');
     });
   });
 
-  it('shows the win with its reason and a link to /new-match, with no move left', async () => {
+  describe('against another player, and resigning', () => {
+    const LIMIT = 45;
+
+    /** A match against Ada (a human), on `active`'s turn with the turn limit. */
+    function pvpView(active: Side = 'OPPONENT'): MatchView {
+      const match = matchView(active);
+      return {
+        ...match,
+        mode: 'PVP',
+        turn: { ...match.turn, timeLimitSeconds: LIMIT },
+        opponent: {
+          ...match.opponent,
+          profile: { displayName: 'Ada', avatarUrl: 'https://example.com/ada.png' },
+        },
+      };
+    }
+
+    function finished(winner: Side, reason: EndReason, mode: MatchView['mode']): MatchView {
+      return { ...finishedView(winner, reason), mode };
+    }
+
+    /** Shows a match handed over by the join or invite screen, under the fake clock. */
+    function renderStarted(match: MatchView): ComponentFixture<MatchTable> {
+      TestBed.inject(GameService).setStartedMatch(match);
+      vi.useFakeTimers();
+      const fixture = TestBed.createComponent(MatchTable);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    it('shows each player’s own name, avatar and faction in their status panel', async () => {
+      TestBed.inject(AuthService).loadMe().subscribe();
+      httpTesting.expectOne('/api/me').flush({
+        provider: 'github',
+        displayName: 'Grace',
+        avatarUrl: 'https://example.com/grace.png',
+      });
+      const element = await renderWithMatch(pvpView());
+
+      const panel = element.querySelector('.status.opponent')!;
+      expect(text(panel.querySelector('.name'))).toBe('Ada');
+      expect(text(panel.querySelector('.faction-name'))).toBe('Testerzy');
+      expect(panel.querySelector('img.avatar')?.getAttribute('src')).toBe(
+        'https://example.com/ada.png',
+      );
+      const ownPanel = element.querySelector('.status.player')!;
+      expect(text(ownPanel.querySelector('.name'))).toBe('Grace');
+      expect(text(ownPanel.querySelector('.faction-name'))).toBe('Developerzy');
+      expect(ownPanel.querySelector('img.avatar')?.getAttribute('src')).toBe(
+        'https://example.com/grace.png',
+      );
+    });
+
+    it('waits for the other player with their countdown, and never ends their turn', () => {
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Czekamy na ruch przeciwnika…');
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 45 s');
+      expect(element.querySelector('.opponent-timer')?.getAttribute('role')).toBe('timer');
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      advance(fixture, 10_000);
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 35 s');
+      advance(fixture, 40_000);
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 0 s');
+      // The server ends the other player's turn; this table sends nothing.
+      transport.expectNoSend();
+    });
+
+    it("switches from the other player's countdown to the player's own when the turn passes", () => {
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+      advance(fixture, 20_000);
+
+      transport.emit({ ...pvpView('PLAYER'), turn: { ...pvpView('PLAYER').turn, number: 2 } });
+      fixture.detectChanges();
+
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 45 s');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    /** The end of `side`'s turn: its OVERTIME on the other hero, then the other side's draw. */
+    function endOfTurnActions(side: Side): Action[] {
+      const other: Side = side === 'PLAYER' ? 'OPPONENT' : 'PLAYER';
+      return [
+        {
+          type: 'ABILITY',
+          side,
+          sourceInstanceId: 7,
+          keyword: 'OVERTIME',
+          targets: [{ instanceId: null, side: other, delta: -1 }],
+          durationMs: 750,
+        },
+        other === 'PLAYER'
+          ? { type: 'DRAW', side: 'PLAYER', instanceId: 99, durationMs: 0 }
+          : { type: 'DRAW', side: 'OPPONENT', instanceId: null, durationMs: 600 },
+      ];
+    }
+
+    it("plays the other player's end-of-turn OVERTIME before the player's countdown starts", () => {
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+      const fxPlay = vi.spyOn(fixture.debugElement.injector.get(FxPlayer), 'play');
+      const actions = endOfTurnActions('OPPONENT');
+      advance(fixture, 20_000);
+
+      transport.emit({
+        ...pvpView('PLAYER'),
+        turn: { ...pvpView('PLAYER').turn, number: 2 },
+        actions,
+        fxMs: 750,
+      });
+      fixture.detectChanges();
+
+      expect(fxPlay).toHaveBeenLastCalledWith(actions, expect.anything());
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+      expect(element.querySelector('.turn-timer')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      advance(fixture, 749);
+      expect(element.querySelector('.turn-timer')).toBeNull();
+
+      advance(fixture, 1);
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 45 s');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      advance(fixture, 1000);
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 44 s');
+    });
+
+    it("plays the player's own end-of-turn OVERTIME before the other player's countdown starts", () => {
+      const fixture = renderStarted(pvpView('PLAYER'));
+      const element = fixture.nativeElement as HTMLElement;
+      const fxPlay = vi.spyOn(fixture.debugElement.injector.get(FxPlayer), 'play');
+      const actions = endOfTurnActions('PLAYER');
+
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn').reply({
+        ...pvpView('OPPONENT'),
+        turn: { ...pvpView('OPPONENT').turn, number: 2 },
+        actions,
+        fxMs: 1350,
+      });
+      fixture.detectChanges();
+
+      expect(fxPlay).toHaveBeenLastCalledWith(actions, expect.anything());
+      expect(element.querySelector('.turn-timer')).toBeNull();
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+      advance(fixture, 1349);
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+
+      advance(fixture, 1);
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 45 s');
+    });
+
+    it('shows the waiting text and the countdown in English', () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Waiting for your opponent…');
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Opponent: 45 s');
+    });
+
+    it("resigns after the confirm step, also on the other player's turn", async () => {
+      const fixture = await renderFixture(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.aside.right .resign').click();
+      await fixture.whenStable();
+      const overlay = element.querySelector('.resign-overlay')!;
+      expect(text(overlay.querySelector('h2'))).toBe('Poddać partię?');
+      expect(text(overlay)).toContain('Przeciwnik wygra tę partię.');
+      transport.expectNoSend();
+
+      button(overlay, '.resign-confirm').click();
+      await fixture.whenStable();
+      const request = transport.expectSend('resign');
+      expect(request.move).toEqual({ kind: 'resign', matchId: MATCH_ID });
+      expect(element.querySelector('.resign-overlay')).toBeNull();
+      expect(button(element, '.aside.right .resign').disabled).toBe(true);
+
+      request.reply(finished('OPPONENT', 'RESIGNED', 'PVP'));
+      await fixture.whenStable();
+      expect(text(element.querySelector('.result h2'))).toBe('Przegrana');
+      expect(text(element.querySelector('.result-reason'))).toBe('Przegrywasz: poddajesz partię');
+      expect(element.querySelector('.aside.right .resign')).toBeNull();
+    });
+
+    it('resigns while the computer moves are played back', () => {
+      const fixture = renderStarted(endTurnResponse());
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('.opponent-moving')).not.toBeNull();
+
+      button(element, '.aside.right .resign').click();
+      fixture.detectChanges();
+      button(element, '.resign-confirm').click();
+      fixture.detectChanges();
+
+      transport.expectSend('resign').reply(finished('OPPONENT', 'RESIGNED', 'COMPUTER'));
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.result-reason'))).toBe('Przegrywasz: poddajesz partię');
+    });
+
+    it('closes the confirm step without resigning and gives focus back to the button', async () => {
+      const fixture = await renderFixture(pvpView('PLAYER'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.aside.right .resign').click();
+      await fixture.whenStable();
+      button(element, '.resign-cancel').click();
+      await fixture.whenStable();
+
+      expect(element.querySelector('.resign-overlay')).toBeNull();
+      expect(document.activeElement).toBe(element.querySelector('.aside.right .resign'));
+      transport.expectNoSend();
+    });
+
+    it('tells a resign or an abandonment as the backend log does', async () => {
+      const cases: [Side, EndReason, string][] = [
+        ['PLAYER', 'RESIGNED', 'Wygrywasz: przeciwnik się poddał'],
+        ['OPPONENT', 'RESIGNED', 'Przegrywasz: poddajesz partię'],
+        ['PLAYER', 'ABANDONED', 'Wygrywasz: przeciwnik opuścił partię — 3 tury z rzędu bez ruchu'],
+        ['OPPONENT', 'ABANDONED', 'Przegrywasz: opuszczasz partię — 3 tury z rzędu bez ruchu'],
+      ];
+      const fixture = await renderFixture(finished('PLAYER', 'RESIGNED', 'PVP'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      for (const [winner, reason, expected] of cases) {
+        transport.emit(finished(winner, reason, 'PVP'));
+        await fixture.whenStable();
+        expect(text(element.querySelector('.result-reason'))).toBe(expected);
+      }
+    });
+
+    it('links a finished PvP match back to the lobby instead of a computer rematch', async () => {
+      for (const winner of ['PLAYER', 'OPPONENT'] as const) {
+        const element = await renderWithMatch(finished(winner, 'HP_DEPLETED', 'PVP'));
+        expect(text(element.querySelector('app-rematch'))).toContain('Wróć do lobby');
+        expect(text(element.querySelector('app-rematch button'))).toBe('Rewanż');
+      }
+    });
+
+    it('tells a resign or an abandonment in English', async () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+      const fixture = await renderFixture(finished('PLAYER', 'RESIGNED', 'PVP'));
+      const element = fixture.nativeElement as HTMLElement;
+      expect(text(element.querySelector('.result-reason'))).toBe('You win: your opponent resigned');
+
+      for (const [winner, expected] of [
+        ['OPPONENT', 'You lose: you resigned'],
+        ['PLAYER', 'You win: your opponent abandoned the match — 3 turns in a row timed out'],
+        ['OPPONENT', 'You lose: you abandoned the match — 3 turns in a row timed out'],
+      ] as const) {
+        const reason: EndReason = expected.includes('resigned') ? 'RESIGNED' : 'ABANDONED';
+        transport.emit(finished(winner, reason, 'PVP'));
+        await fixture.whenStable();
+        expect(text(element.querySelector('.result-reason'))).toBe(expected);
+      }
+    });
+  });
+
+  it('shows the win with its reason and rematch action, with no move left', async () => {
     const element = await renderWithMatch(finishedView('PLAYER', 'HP_DEPLETED'));
 
     const result = element.querySelector('.result')!;
@@ -3402,15 +3805,67 @@ describe('MatchTable', () => {
     expect(text(result.querySelector('.result-reason'))).toBe(
       'Przyczyna: HP spadło do 0 lub niżej',
     );
-    const link = result.querySelector('a.play-again');
-    expect(text(link)).toBe('Zagraj ponownie');
-    expect(link?.getAttribute('href')).toBe('/new-match');
+    expect(text(result.querySelector('app-rematch button'))).toBe('Rewanż');
     expect(element.querySelector('.end-turn')).toBeNull();
     expect(element.querySelector('.status-target')).toBeNull();
     const buttons = moveButtons(element);
     expect(buttons.length).toBe(5);
     expect(buttons.every((candidate) => candidate.classList.contains('card-action'))).toBe(true);
     expect(buttons.every((candidate) => candidate.disabled)).toBe(true);
+  });
+
+  it.each(['computer', 'offer', 'accept'] as const)('picks a faction for %s', async (flow) => {
+    const offer = { state: 'OFFERED' as const, byMe: false, factionId: 'developers', reason: null };
+    const game: MatchView = {
+      ...finishedView('PLAYER', 'HP_DEPLETED'),
+      mode: flow === 'computer' ? 'COMPUTER' : 'PVP',
+      rematch: flow === 'accept' ? offer : null,
+    };
+    const fixture = await renderFixture(game);
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (label: string) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('app-rematch button')).find(
+        candidate => text(candidate) === label,
+      )!;
+    if (flow !== 'accept') {
+      button('Rewanż').click();
+      await fixture.whenStable();
+    }
+    httpTesting.expectOne('/api/factions').flush([{ id: 'testers', name: 'Testerzy', description: '' }]);
+    await fixture.whenStable();
+    root.querySelector<HTMLInputElement>('app-faction-picker input')!.click();
+    await fixture.whenStable();
+    button(flow === 'accept' ? 'Przyjmij' : 'Rewanż').click();
+    const url = '/api/matches/' + game.matchId + '/rematch';
+    const request = httpTesting.expectOne(flow === 'computer' ? '/api/matches' : flow === 'accept' ? url + '/accept' : url);
+    expect(request.request.body).toEqual({ factionId: 'testers' });
+    if (flow === 'offer') {
+      request.flush({ ...game, rematch: { ...offer, byMe: true } });
+      await fixture.whenStable();
+      expect(text(root.querySelector('app-rematch'))).toContain('Czekamy na przeciwnika');
+      button('Anuluj').click();
+      const cancel = httpTesting.expectOne(url);
+      expect(cancel.request.method).toBe('DELETE');
+      cancel.flush(null);
+    } else {
+      request.flush({ ...matchView(), matchId: 'new-match' });
+      await fixture.whenStable();
+      expect(root.querySelector('.result')).toBeNull();
+    }
+  });
+
+  it.each([
+    ['LEFT', true, 'Przeciwnik wrócił do lobby — rewanż anulowany'],
+    ['WITHDRAWN', false, 'Przeciwnik anulował rewanż'],
+    ['EXPIRED', true, 'Propozycja rewanżu wygasła'],
+  ] as const)('explains a rematch ending with %s', async (reason, byMe, message) => {
+    const root = await renderWithMatch({
+      ...finishedView('PLAYER', 'RESIGNED'),
+      mode: 'PVP',
+      rematch: { state: reason === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED', factionId: 'testers', byMe, reason },
+    });
+    expect(text(root.querySelector('app-rematch [role=status]'))).toBe(message);
+    expect(text(root.querySelector('app-rematch button'))).toBe(reason === 'LEFT' ? 'Wróć do lobby' : 'Rewanż');
   });
 
   it('shows the loss and the real HP below zero', async () => {
@@ -3428,7 +3883,7 @@ describe('MatchTable', () => {
 
     expect(text(element.querySelector('.result h2'))).toBe('Defeat');
     expect(text(element.querySelector('.result-reason'))).toBe('Reason: HP dropped to 0 or below');
-    expect(text(element.querySelector('.play-again'))).toBe('Play again');
+    expect(text(element.querySelector('app-rematch button'))).toBe('Rematch');
   });
 
   it('renders log entries in chronological order', async () => {

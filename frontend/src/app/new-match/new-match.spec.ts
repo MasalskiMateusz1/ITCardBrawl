@@ -46,12 +46,14 @@ const MATCH: MatchView = {
     graveyardCount: 0,
     lastEvent: null,
     graveyard: [],
+    profile: null,
   },
   result: null,
   log: [],
   replay: [],
   actions: [],
   fxMs: 0,
+  mode: 'COMPUTER',
 };
 
 describe('NewMatch', () => {

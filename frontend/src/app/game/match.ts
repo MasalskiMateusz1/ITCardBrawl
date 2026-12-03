@@ -17,7 +17,20 @@ export type CardType = 'CHARACTER' | 'EVENT';
 
 export type MatchStatus = 'IN_PROGRESS' | 'FINISHED';
 
-export type EndReason = 'HP_DEPLETED' | 'EMPTY_DECK';
+/** `RESIGNED`: the loser gave up; `ABANDONED`: the loser let several turns in a row time out. */
+export type EndReason = 'HP_DEPLETED' | 'EMPTY_DECK' | 'RESIGNED' | 'ABANDONED';
+
+/** Timed-out turns in a row after which a player abandons the match (`MatchRules`). */
+export const ABANDON_AFTER_TIMEOUTS = 3;
+
+/** Against the computer, or between two signed-in players. */
+export type MatchMode = 'COMPUTER' | 'PVP';
+
+/** The other player's name and avatar (PvP only). */
+export type PlayerProfile = {
+  displayName: string;
+  avatarUrl: string | null;
+};
 
 export type AbilityKeyword = 'ON_PLAY_DAMAGE' | 'HEAL' | 'GUARD' | 'RUSH' | 'OVERTIME';
 
@@ -184,6 +197,8 @@ export type OpponentView = {
   graveyardCount: number;
   lastEvent: PlayedEvent | null;
   graveyard: GraveyardCard[];
+  /** The other player in PvP; `null` for the computer. */
+  profile: PlayerProfile | null;
 };
 
 export type MatchResult = {
@@ -202,10 +217,10 @@ export type LogEntry = {
 };
 
 /**
- * `timeLimitSeconds` is the player's turn limit (null outside the player's turn); the SPA counts it
- * down from the end of the playback, the backend keeps its own deadline. `bonusSeconds` is the
- * card-play bonus granted so far in the player's turn (0 otherwise); the SPA adds its growth to the
- * countdown.
+ * `timeLimitSeconds` is the turn limit of a human's turn (the player's, or the other player's in
+ * PvP; null on the computer's turn); the SPA counts it down from the end of the playback, the
+ * backend keeps its own deadline. `bonusSeconds` is the card-play bonus granted so far in that turn
+ * (0 otherwise); the SPA adds its growth to the countdown.
  */
 export type TurnView = {
   number: number;
@@ -360,7 +375,15 @@ export type ReplayStep = {
  * `actions` are what the player's own move (play or attack) did, empty otherwise; `fxMs` is their
  * total duration.
  */
+export type RematchOffer = {
+  state: 'OFFERED' | 'CANCELLED' | 'EXPIRED';
+  byMe: boolean;
+  factionId: string | null;
+  reason: 'LEFT' | 'WITHDRAWN' | 'EXPIRED' | null;
+};
+
 export type MatchView = {
+  rematch?: RematchOffer | null;
   matchId: string;
   status: MatchStatus;
   turn: TurnView;
@@ -371,4 +394,44 @@ export type MatchView = {
   replay: ReplayStep[];
   actions: Action[];
   fxMs: number;
+  mode: MatchMode;
+};
+
+/**
+ * A move sent to the backend (MatchMessageController's messages, sent to `/app/match.<kind>`
+ * with a `requestId`). `kind` names the move; `turn` lets the backend reject a move made against a
+ * stale view (a resign, allowed on either side's turn, carries none); `target` is `null` for a card that takes no target; `targetId === null` attacks the
+ * opponent player.
+ */
+export type MatchMoveRequest =
+  | { kind: 'play'; matchId: string; turn: number; instanceId: number; target: Target | null }
+  | { kind: 'attack'; matchId: string; turn: number; attackerId: number; targetId: number | null }
+  | { kind: 'end-turn'; matchId: string; turn: number }
+  | { kind: 'resign'; matchId: string };
+
+/**
+ * A view delivered by the match transport. `requestId` is the id `send` returned for the move this
+ * view answers; `null` for a view no move of this table asked for (a resync, or a push).
+ */
+export type MatchPush = {
+  requestId: string | null;
+  view: MatchView;
+};
+
+/**
+ * Why a move or a resync failed. From the server's error queue: `STALE` (the view was out of
+ * date), `REJECTED` (an illegal move), `NOT_FOUND` (no such match; also a resync's 404). Client-side
+ * only: `UNAUTHORIZED` (a resync's 401, signed out; the auth interceptor redirects), `FAILED`
+ * (anything else, e.g. a server error, or a move sent while the socket was down or lost with it).
+ */
+export type MatchErrorCode = 'STALE' | 'REJECTED' | 'NOT_FOUND' | 'UNAUTHORIZED' | 'FAILED';
+
+/**
+ * A failed move (`requestId` from `send`) or a failed resync (`requestId === null`). `message` is
+ * the backend's message, when it sent one.
+ */
+export type MatchError = {
+  requestId: string | null;
+  code: MatchErrorCode;
+  message: string | null;
 };

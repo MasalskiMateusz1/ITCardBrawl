@@ -2,19 +2,29 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, Player } from '../auth.service';
+import { FakeMatchTransport } from '../game/fake-match-transport';
+import { MatchTransport } from '../game/match-transport';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { Lobby } from './lobby';
 
 describe('Lobby', () => {
   let httpTesting: HttpTestingController;
+  let transport: FakeMatchTransport;
 
   beforeEach(async () => {
     // Polish before LanguageService is created (jsdom reports navigator.language = en-US).
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'pl');
+    transport = new FakeMatchTransport();
     await TestBed.configureTestingModule({
       imports: [Lobby],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: MatchTransport, useValue: transport },
+      ],
     }).compileComponents();
 
     httpTesting = TestBed.inject(HttpTestingController);
@@ -30,11 +40,18 @@ describe('Lobby', () => {
     httpTesting.expectOne('/api/me').flush(player);
   }
 
-  async function render(): Promise<ComponentFixture<Lobby>> {
+  async function render(active = false): Promise<ComponentFixture<Lobby>> {
     const fixture = TestBed.createComponent(Lobby);
+    httpTesting.expectOne('/api/matches/current/active').flush(active);
     await fixture.whenStable();
     return fixture;
   }
+
+  it.each([true, false])('offers to resume only an active match (active=%s)', async (active) => {
+    const element = (await render(active)).nativeElement as HTMLElement;
+    const link = element.querySelector('a[href="/match"]');
+    expect(link?.textContent?.trim() ?? null).toBe(active ? 'Wróć do partii' : null);
+  });
 
   function clickLogout(fixture: ComponentFixture<Lobby>): void {
     const element = fixture.nativeElement as HTMLElement;
@@ -74,6 +91,7 @@ describe('Lobby', () => {
 
     expect(navigateByUrl).toHaveBeenCalledWith('/sign-in?logout');
     expect(TestBed.inject(AuthService).user()).toBeNull();
+    expect(transport.disconnects).toBe(1);
   });
 
   it('shows an error and stays in the lobby when logout fails with 500', async () => {
@@ -91,6 +109,7 @@ describe('Lobby', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'Nie udało się wylogować — spróbuj ponownie.',
     );
+    expect(transport.disconnects).toBe(0);
   });
 
   it('disables the logout button while the request is in flight', async () => {
@@ -152,5 +171,45 @@ describe('Lobby', () => {
     expect(element.textContent).toContain('New match');
     expect(element.textContent).toContain('Could not sign out — please try again.');
     expect(element.textContent).not.toContain('Wyloguj');
+  });
+
+  it('links to the invite screen for a match against a friend', async () => {
+    signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
+
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const link = Array.from(element.querySelectorAll('a')).find((candidate) =>
+      candidate.textContent?.includes('Zagraj ze znajomym'),
+    );
+    expect(link?.getAttribute('href')).toBe('/play-friend');
+  });
+
+  describe('after the invite screen sent the host back', () => {
+    async function open(url: string): Promise<HTMLElement> {
+      TestBed.inject(Router).resetConfig([{ path: '', component: Lobby }]);
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(url, Lobby);
+      httpTesting.expectOne('/api/matches/current/active').flush(false);
+      return harness.routeNativeElement as HTMLElement;
+    }
+
+    it('says the invite expired', async () => {
+      const element = await open('/?invite=expired');
+
+      expect(element.querySelector('.notice')?.textContent).toContain('Zaproszenie wygasło.');
+      expect(element.querySelector('.notice')?.getAttribute('role')).toBe('status');
+    });
+
+    it('says the invite was cancelled, in English too', async () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+
+      const element = await open('/?invite=cancelled');
+
+      expect(element.querySelector('.notice')?.textContent).toContain('Invite cancelled.');
+    });
+
+    it('shows no notice for another value', async () => {
+      expect((await open('/?invite=other')).querySelector('.notice')).toBeNull();
+    });
   });
 });

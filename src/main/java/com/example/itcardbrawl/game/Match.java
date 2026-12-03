@@ -5,8 +5,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * State of a player's match against the computer. {@code result} is {@code null} while the match is in progress;
- * {@code log} holds the events of the whole match in chronological order.
+ * State of a match. Sides are absolute: who controls each one (a player or the computer) is recorded in
+ * {@link MatchStore.Entry#sides()}, and views translate them for each viewer. {@code result} is {@code null} while the
+ * match is in progress; {@code log} holds the events of the whole match in chronological order.
  */
 public record Match(UUID id, int turnNumber, Side activeSide, MatchSide player, MatchSide opponent, Status status,
 		MatchResult result, List<MatchEvent> log) {
@@ -22,6 +23,19 @@ public record Match(UUID id, int turnNumber, Side activeSide, MatchSide player, 
 		public Side opponent() {
 			return this == PLAYER ? OPPONENT : PLAYER;
 		}
+
+		/**
+		 * This absolute side as {@code viewer} sees it: {@code PLAYER} is the viewer's own side, {@code OPPONENT} the
+		 * other one. Views sent to a player carry relative sides only.
+		 */
+		public Side relativeTo(Side viewer) {
+			return viewer == PLAYER ? this : opponent();
+		}
+
+		/** The absolute side of this side given relative to {@code viewer} (the inverse of {@link #relativeTo}). */
+		public Side absoluteFrom(Side viewer) {
+			return relativeTo(viewer);
+		}
 	}
 
 	public enum Status {
@@ -31,11 +45,6 @@ public record Match(UUID id, int turnNumber, Side activeSide, MatchSide player, 
 
 	public MatchSide side(Side side) {
 		return side == Side.PLAYER ? player : opponent;
-	}
-
-	/** The match is in progress and it is the player's turn (the only time the player's turn limit runs). */
-	public boolean isPlayerTurn() {
-		return status == Status.IN_PROGRESS && activeSide == Side.PLAYER;
 	}
 
 	/**

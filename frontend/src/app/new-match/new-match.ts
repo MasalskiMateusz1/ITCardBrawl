@@ -5,11 +5,12 @@ import { Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
 import { FactionSummary } from '../game/match';
 import { LanguageService } from '../i18n/language.service';
+import { FactionPicker } from '../ui/faction-picker/faction-picker';
 
 type NewMatchError = 'loadFactions' | 'startMatch';
 
 @Component({
-  imports: [RouterLink],
+  imports: [RouterLink, FactionPicker],
   selector: 'app-new-match',
   styleUrl: './new-match.css',
   templateUrl: './new-match.html',

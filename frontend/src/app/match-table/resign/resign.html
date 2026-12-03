@@ -1,0 +1,22 @@
+<button #opener type="button" class="resign" [disabled]="disabled()" (click)="ask()">
+  {{ texts().matchTable.resign }}
+</button>
+
+@if (confirming()) {
+  <app-board-overlay
+    class="resign-overlay"
+    [title]="texts().matchTable.resignTitle"
+    [dim]="true"
+    (closed)="keepPlaying()"
+  >
+    <p class="resign-text">{{ texts().matchTable.resignText }}</p>
+    <div class="resign-actions">
+      <button type="button" class="resign-confirm" [disabled]="disabled()" (click)="confirm()">
+        {{ texts().matchTable.resignConfirm }}
+      </button>
+      <button type="button" class="resign-cancel" (click)="keepPlaying()">
+        {{ texts().matchTable.resignCancel }}
+      </button>
+    </div>
+  </app-board-overlay>
+}

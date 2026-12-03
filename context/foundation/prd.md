@@ -102,6 +102,9 @@ Pierwszy przepływ MVP (zablokowany):
   > Socrates: Counter-argument considered: "sam wynik bez dalszej akcji sprawia, że gracz odchodzi (Secondary: gracz wraca)."
   > Resolution: modified — ekran wyniku oferuje „zagraj ponownie”.
 
+### Gra z innym graczem
+- FR-009: Zalogowany gracz może zaprosić znajomego do partii kodem lub linkiem zaproszenia; znajomy po zalogowaniu wybiera własną frakcję i dołącza, a obaj rozgrywają jedną partię przeciwko sobie — każdy widzi stół ze swojej strony (tylko swoją rękę), ruchy przeciwnika na bieżąco i odliczanie tury obu stron. Partię kończy HP, pusta talia, poddanie się albo porzucenie (3 kolejne własne tury zakończone upływem limitu czasu). Priority: should-have
+
 ## Non-Functional Requirements
 
 - Jedna partia trwa ≤ 15 minut.
@@ -130,7 +133,8 @@ W v1 jedynym licznikiem przegranej jest HP; dług techniczny nie jest częścią
 
 ## Non-Goals
 
-- **Brak PvP z ludźmi i matchmakingu** — v1 to wyłącznie gra przeciwko komputerowi (ani przez sieć, ani na jednym ekranie); PvP to wersja 2.
+- **Brak publicznego matchmakingu, listy graczy online i znajomych** — gracze łączą się w pary wyłącznie kodem zaproszenia (FR-009); nie ma kolejki do losowego przeciwnika ani gry na jednym ekranie.
+- **Brak trwałego zapisu partii** — partie (także PvP) żyją w pamięci serwera; restart lub wdrożenie kończy wszystkie trwające partie.
 - **Brak budowania talii, kolekcji kart i odblokowań** — tylko gotowe talie 2 frakcji; progres przez odblokowywanie kart przyjdzie później.
 - **Brak wersji mobilnej i trybu offline** — v1 to gra w przeglądarce na komputerze, wymagająca internetu.
 - **Brak mikropłatności, reklam i panelu admina** — karty i zasady autor zmienia poza aplikacją; brak monetyzacji.

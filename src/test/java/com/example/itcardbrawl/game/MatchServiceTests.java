@@ -207,7 +207,7 @@ class MatchServiceTests {
 		long sum = 0;
 		for (int i = 0; i < replay.size(); i++) {
 			int base = i == 0 ? outcome.replayBaseLogSize() : replay.get(i - 1).log().size();
-			int stepMs = FxTimings.stepMs(replay.get(i), base);
+			int stepMs = FxTimings.stepMs(replay.get(i), base, Side.PLAYER);
 			assertThat(stepMs).isGreaterThanOrEqualTo((int) MatchRules.REPLAY_STEP.toMillis());
 			sum += stepMs;
 		}
@@ -226,8 +226,8 @@ class MatchServiceTests {
 	void startWithPlayerFirstSetsDeadlineWithoutReplay() {
 		MatchOutcome outcome = service(true).start(KEY, "developers");
 
-		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(0));
-		assertThat(store.find(KEY).orElseThrow().playerTurnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(store.findByPlayer(KEY).orElseThrow().turnDeadline()).isEqualTo(deadlineAfter(0));
 		assertThat(outcome.bonusSeconds()).isZero();
 	}
 
@@ -236,12 +236,12 @@ class MatchServiceTests {
 		MatchOutcome started = service(false).start(KEY, "developers");
 
 		assertThat(started.replay()).hasSizeGreaterThanOrEqualTo(2);
-		assertThat(started.playerTurnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(started)));
+		assertThat(started.turnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(started)));
 
 		MatchService service = service(true);
 		Match match = service.start(KEY, "developers").match();
 		MatchOutcome ended = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
-		assertThat(ended.playerTurnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(ended)));
+		assertThat(ended.turnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(ended)));
 	}
 
 	// --- Card-play bonus ---
@@ -263,7 +263,7 @@ class MatchServiceTests {
 				p.graveyard(), List.of());
 		Match seeded = new Match(started.id(), started.turnNumber(), started.activeSide(), player, started.opponent(),
 				started.status(), started.result(), started.log());
-		store.update(KEY, entry -> entry.withMatch(seeded));
+		store.updateByPlayer(KEY, entry -> entry.withMatch(seeded));
 		return seeded;
 	}
 
@@ -278,10 +278,10 @@ class MatchServiceTests {
 
 		MatchOutcome outcome = playHotfix(service, match, 0);
 
-		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(0).plus(MatchRules.CARD_PLAY_BONUS));
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0).plus(MatchRules.CARD_PLAY_BONUS));
 		assertThat(outcome.bonusSeconds()).isEqualTo(7);
-		MatchStore.Entry stored = store.find(KEY).orElseThrow();
-		assertThat(stored.playerTurnDeadline()).isEqualTo(outcome.playerTurnDeadline());
+		MatchStore.Entry stored = store.findByPlayer(KEY).orElseThrow();
+		assertThat(stored.turnDeadline()).isEqualTo(outcome.turnDeadline());
 		assertThat(stored.bonusSeconds()).isEqualTo(7);
 	}
 
@@ -289,13 +289,13 @@ class MatchServiceTests {
 	void attackAddsNoBonus() {
 		MatchService service = service(true);
 		Match match = seed(service, 0);
-		Instant deadline = store.find(KEY).orElseThrow().playerTurnDeadline();
+		Instant deadline = store.findByPlayer(KEY).orElseThrow().turnDeadline();
 
 		MatchOutcome outcome = service.move(KEY, match.id(), match.turnNumber(), new Move.Attack(READY_CHARACTER, null))
 			.orElseThrow();
 
 		assertThat(outcome.match().opponent().hp()).isLessThan(MatchRules.MAX_HP);
-		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadline);
+		assertThat(outcome.turnDeadline()).isEqualTo(deadline);
 		assertThat(outcome.bonusSeconds()).isZero();
 	}
 
@@ -307,7 +307,7 @@ class MatchServiceTests {
 		MatchOutcome outcome = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
 
 		assertThat(outcome.bonusSeconds()).isZero();
-		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(outcome)));
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(outcome)));
 	}
 
 	// The playable turn stops at TURN_CAP: 7 plays give 42 s, the 8th the last 3 s, the 9th nothing.
@@ -322,7 +322,7 @@ class MatchServiceTests {
 			match = outcome.match();
 
 			assertThat(outcome.bonusSeconds()).as("zagranie %d", i + 1).isEqualTo(expected[i]);
-			assertThat(outcome.playerTurnDeadline()).as("zagranie %d", i + 1)
+			assertThat(outcome.turnDeadline()).as("zagranie %d", i + 1)
 				.isEqualTo(deadlineAfter(0).plusSeconds(expected[i]));
 		}
 		assertThat(MatchRules.TURN_LIMIT.plusSeconds(expected[8])).isEqualTo(MatchRules.TURN_CAP);
@@ -337,10 +337,11 @@ class MatchServiceTests {
 
 		MatchOutcome ended = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
 
-		assertThat(ended.match().isPlayerTurn()).isTrue();
+		assertThat(ended.match().status()).isEqualTo(Status.IN_PROGRESS);
+		assertThat(ended.match().activeSide()).isEqualTo(Side.PLAYER);
 		assertThat(ended.bonusSeconds()).isZero();
-		assertThat(store.find(KEY).orElseThrow().bonusSeconds()).isZero();
-		assertThat(ended.playerTurnDeadline()).isEqualTo(deadlineAfter(clock.instant(), replayMs(ended)));
+		assertThat(store.findByPlayer(KEY).orElseThrow().bonusSeconds()).isZero();
+		assertThat(ended.turnDeadline()).isEqualTo(deadlineAfter(clock.instant(), replayMs(ended)));
 	}
 
 	@Test
@@ -353,7 +354,7 @@ class MatchServiceTests {
 
 		assertThat(outcome.match()).isSameAs(match);
 		assertThat(outcome.replay()).isEmpty();
-		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0));
 	}
 
 	@Test
@@ -371,7 +372,7 @@ class MatchServiceTests {
 				new TurnEnded(Side.OPPONENT), new TurnStarted(Side.PLAYER, 3));
 		assertThat(outcome.replay()).hasSizeGreaterThanOrEqualTo(2);
 		assertThat(outcome.replay().getLast()).isSameAs(after);
-		assertThat(outcome.playerTurnDeadline()).isEqualTo(deadlineAfter(clock.instant(), replayMs(outcome)));
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(clock.instant(), replayMs(outcome)));
 		assertThat(store.findCurrent(KEY)).containsSame(after);
 
 		// A second read within the new deadline has nothing more to replay.
@@ -416,7 +417,7 @@ class MatchServiceTests {
 	void finishedMatchHasNoDeadline() {
 		MatchService service = service(true);
 		Match match = service.start(KEY, "developers").match();
-		store.update(KEY, entry -> entry.withMatch(new Match(match.id(), match.turnNumber(), match.activeSide(),
+		store.updateByPlayer(KEY, entry -> entry.withMatch(new Match(match.id(), match.turnNumber(), match.activeSide(),
 				match.player(), match.opponent(), Status.FINISHED, new MatchResult(Side.PLAYER,
 						MatchResult.EndReason.HP_DEPLETED), match.log())));
 		clock.advance(Duration.ofMinutes(5));
@@ -440,7 +441,7 @@ class MatchServiceTests {
 				o.board(), o.graveyard(), o.activeEvents());
 		Match seeded = new Match(started.id(), started.turnNumber(), started.activeSide(), player, opponent,
 				started.status(), started.result(), started.log());
-		store.update(KEY, entry -> entry.withMatch(seeded));
+		store.updateByPlayer(KEY, entry -> entry.withMatch(seeded));
 		return seeded;
 	}
 
@@ -453,12 +454,12 @@ class MatchServiceTests {
 
 		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
 		assertThat(outcome.replay()).isEmpty();
-		assertThat(outcome.playerTurnDeadline()).isNull();
+		assertThat(outcome.turnDeadline()).isNull();
 		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
 		assertThat(outcome.match().log().subList(outcome.moveBaseLogSize(), outcome.match().log().size()))
 			.contains(new MatchEvent.AbilityTriggered(Side.PLAYER, match.player().board().getFirst().instance(),
 					AbilityKeyword.OVERTIME, 1));
-		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
+		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize(), Side.PLAYER)).isPositive();
 	}
 
 	@Test
@@ -471,9 +472,9 @@ class MatchServiceTests {
 
 		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
 		assertThat(outcome.replay()).isEmpty();
-		assertThat(outcome.playerTurnDeadline()).isNull();
+		assertThat(outcome.turnDeadline()).isNull();
 		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
-		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
+		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize(), Side.PLAYER)).isPositive();
 		// A later read carries no move.
 		MatchOutcome again = service.current(KEY).orElseThrow();
 		assertThat(again.moveBaseLogSize()).isEqualTo(again.match().log().size());
@@ -491,15 +492,217 @@ class MatchServiceTests {
 
 		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
 		assertThat(outcome.replay()).isEmpty();
-		assertThat(outcome.playerTurnDeadline()).isNull();
+		assertThat(outcome.turnDeadline()).isNull();
 		assertThat(outcome.moveBaseLogSize()).isEqualTo(match.log().size());
 		assertThat(outcome.match().log().subList(outcome.moveBaseLogSize(), outcome.match().log().size()))
 			.contains(new MatchEvent.AbilityTriggered(Side.PLAYER, match.player().board().getFirst().instance(),
 					AbilityKeyword.OVERTIME, 1));
-		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize())).isPositive();
+		assertThat(FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize(), Side.PLAYER)).isPositive();
 		// A later read carries no move.
 		MatchOutcome again = service.current(KEY).orElseThrow();
 		assertThat(again.moveBaseLogSize()).isEqualTo(again.match().log().size());
+	}
+
+	// --- Membership: the caller acts as their own side ---
+
+	private static final String GUEST = "google:gosc";
+
+	// A two-player match with the host on PLAYER and the guest on OPPONENT, the host to move.
+	private Match savePvp() {
+		Match match = new MatchFactory(CATALOG, random(11, true)).create("developers");
+		store.save(MatchStore.Entry.of(match, MatchMode.PVP,
+				java.util.Map.of(Side.PLAYER, new Participant.Human(KEY, null, null), Side.OPPONENT,
+						new Participant.Human(GUEST, null, null)),
+				deadlineAfter(0)));
+		return match;
+	}
+
+	@Test
+	void eachPlayerActsAsTheirOwnSideWithoutTheComputer() {
+		MatchService service = service(true);
+		Match match = savePvp();
+
+		assertThat(service.sideIn(match.id(), GUEST)).contains(Side.OPPONENT);
+		assertThatThrownBy(() -> service.move(GUEST, match.id(), 1, new Move.EndTurn()))
+			.as("gość nie może zakończyć tury gospodarza").isInstanceOf(IllegalMoveException.class);
+
+		MatchOutcome hostEnded = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
+
+		assertThat(hostEnded.viewer()).isEqualTo(Side.PLAYER);
+		assertThat(hostEnded.replay()).as("bez tury komputera").isEmpty();
+		assertThat(hostEnded.match().activeSide()).isEqualTo(Side.OPPONENT);
+		assertThat(hostEnded.moveBaseLogSize()).as("koniec tury jako fragment ruchu").isEqualTo(match.log().size());
+		int guestFxMs = FxTimings.fragmentMs(hostEnded.match().log(), match.log().size(), Side.OPPONENT);
+		assertThat(guestFxMs).as("wzrost budżetu drugiego gracza jest animowany").isPositive();
+		assertThat(hostEnded.turnDeadline()).as("limit tury drugiego gracza po animacji końca tury")
+			.isEqualTo(deadlineAfter(guestFxMs));
+
+		MatchOutcome guestView = service.current(GUEST).orElseThrow();
+		assertThat(guestView.viewer()).isEqualTo(Side.OPPONENT);
+		assertThat(guestView.humanSides()).containsExactlyInAnyOrder(Side.PLAYER, Side.OPPONENT);
+
+		MatchOutcome guestEnded = service.move(GUEST, match.id(), 2, new Move.EndTurn()).orElseThrow();
+		assertThat(guestEnded.match().activeSide()).isEqualTo(Side.PLAYER);
+		assertThat(guestEnded.match().turnNumber()).isEqualTo(3);
+		assertThat(store.findCurrent(KEY)).containsSame(guestEnded.match());
+	}
+
+	// The host's turn 1 of a PvP match with an OVERTIME character on the host's board (the guest keeps full HP).
+	private Match seedPvpOvertime() {
+		Match match = savePvp();
+		MatchSide p = match.player();
+		Match seeded = new Match(match.id(), match.turnNumber(), match.activeSide(),
+				new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
+						List.of(new BoardCharacter(
+								new CardInstance(READY_CHARACTER, CATALOG.card("neu-devops").orElseThrow()), 0, false,
+								false)),
+						p.graveyard(), p.activeEvents()),
+				match.opponent(), match.status(), match.result(), match.log());
+		store.update(match.id(), entry -> entry.withMatch(seeded));
+		return seeded;
+	}
+
+	// The end-of-turn fragment of the outcome holds the host's OVERTIME, and the guest's deadline allows for its
+	// playback on the guest's screen.
+	private static void assertPvpEndOfTurnFragment(MatchOutcome outcome, Match before, Instant endedAt) {
+		assertThat(outcome.replay()).as("bez tury komputera").isEmpty();
+		assertThat(outcome.match().activeSide()).isEqualTo(Side.OPPONENT);
+		assertThat(outcome.moveBaseLogSize()).as("fragment końca tury").isEqualTo(before.log().size());
+		assertThat(outcome.match().log().subList(outcome.moveBaseLogSize(), outcome.match().log().size()))
+			.contains(new MatchEvent.AbilityTriggered(Side.PLAYER, before.player().board().getFirst().instance(),
+					AbilityKeyword.OVERTIME, 1));
+		int guestFxMs = FxTimings.fragmentMs(outcome.match().log(), outcome.moveBaseLogSize(), Side.OPPONENT);
+		assertThat(guestFxMs).isGreaterThanOrEqualTo(FxTimings.ABILITY_MS);
+		assertThat(outcome.turnDeadline()).as("limit gościa liczony po animacji końca tury")
+			.isEqualTo(deadlineAfter(endedAt, guestFxMs));
+	}
+
+	@Test
+	void pvpEndTurnCarriesTheEndOfTurnFragmentAsTheMove() {
+		MatchService service = service(true);
+		Match match = seedPvpOvertime();
+
+		MatchOutcome outcome = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+
+		assertPvpEndOfTurnFragment(outcome, match, NOW);
+	}
+
+	@Test
+	void pvpTurnExpiredBySweepCarriesTheEndOfTurnFragment() {
+		MatchService service = service(true);
+		Match match = seedPvpOvertime();
+		clock.advance(Duration.ofMinutes(10));
+
+		MatchOutcome outcome = service.expire(match.id()).orElseThrow();
+
+		assertPvpEndOfTurnFragment(outcome, match, NOW.plus(Duration.ofMinutes(10)));
+	}
+
+	@Test
+	void pvpTurnExpiredOnReadCarriesTheEndOfTurnFragment() {
+		MatchService service = service(true);
+		Match match = seedPvpOvertime();
+		clock.advance(Duration.ofMinutes(10));
+
+		MatchOutcome outcome = service.current(GUEST).orElseThrow();
+
+		assertThat(outcome.viewer()).isEqualTo(Side.OPPONENT);
+		assertPvpEndOfTurnFragment(outcome, match, NOW.plus(Duration.ofMinutes(10)));
+	}
+
+	@Test
+	void pvpMoveRejectedPastTheDeadlineKeepsTheEndOfTurnFragmentForTheNextReadOnce() {
+		MatchService service = service(true);
+		Match match = seedPvpOvertime();
+		clock.advance(Duration.ofMinutes(10));
+		assertThatThrownBy(() -> service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()))
+			.isInstanceOf(StaleMoveException.class);
+
+		MatchOutcome outcome = service.current(KEY).orElseThrow();
+
+		assertThat(outcome.viewer()).isEqualTo(Side.PLAYER);
+		assertPvpEndOfTurnFragment(outcome, match, NOW.plus(Duration.ofMinutes(10)));
+		MatchOutcome again = service.current(KEY).orElseThrow();
+		assertThat(again.moveBaseLogSize()).as("fragment pokazany tylko raz").isEqualTo(again.match().log().size());
+		assertThat(service.current(GUEST).orElseThrow().moveBaseLogSize()).as("drugi gracz dostał go w pushu")
+			.isEqualTo(again.match().log().size());
+	}
+
+	// --- Two-player matches, resign ---
+
+	private static final Participant.Human HOST = new Participant.Human(KEY, "Gospodarz", "https://example.com/h.png");
+
+	private static final Participant.Human GUEST_PLAYER = new Participant.Human(GUEST, "Gość", null);
+
+	@Test
+	void startPvpSeatsHostAndGuestWithTheirFactions() {
+		MatchOutcome outcome = service(true).startPvp(HOST, "developers", GUEST_PLAYER, "developers");
+
+		assertThat(outcome.viewer()).as("wynik widziany przez gościa").isEqualTo(Side.OPPONENT);
+		assertThat(outcome.mode()).isEqualTo(MatchMode.PVP);
+		assertThat(outcome.participants()).containsEntry(Side.PLAYER, HOST).containsEntry(Side.OPPONENT, GUEST_PLAYER);
+		assertThat(outcome.match().player().faction().id()).isEqualTo("developers");
+		assertThat(outcome.match().opponent().faction().id()).as("ta sama frakcja jest dozwolona")
+			.isEqualTo("developers");
+		assertThat(outcome.replay()).as("bez tury komputera").isEmpty();
+		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(store.findCurrent(KEY)).containsSame(outcome.match());
+		assertThat(store.findCurrent(GUEST)).containsSame(outcome.match());
+	}
+
+	@Test
+	void computerMatchDoesNotReplaceAPvpMatchInProgress() {
+		MatchService service = service(true);
+		MatchOutcome pvp = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers");
+
+		assertThatThrownBy(() -> service.start(KEY, "developers")).isInstanceOf(PvpMatchInProgressException.class);
+		assertThatThrownBy(() -> service.startPvp(GUEST_PLAYER, "developers",
+				new Participant.Human("github:trzeci", null, null), "testers"))
+			.isInstanceOf(PvpMatchInProgressException.class);
+		assertThat(store.findCurrent(KEY)).containsSame(pvp.match());
+
+		service.resign(GUEST, pvp.match().id()).orElseThrow();
+
+		assertThat(service.start(KEY, "developers").mode()).as("zakończona partia PvP nie blokuje")
+			.isEqualTo(MatchMode.COMPUTER);
+	}
+
+	@Test
+	void resignOnTheOpponentsTurnInPvpFinishesForTheOtherSide() {
+		MatchService service = service(true);
+		Match match = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers").match();
+		assertThat(match.activeSide()).as("tura gospodarza").isEqualTo(Side.PLAYER);
+
+		MatchOutcome resigned = service.resign(GUEST, match.id()).orElseThrow();
+
+		assertThat(resigned.viewer()).isEqualTo(Side.OPPONENT);
+		assertThat(resigned.match().status()).isEqualTo(Status.FINISHED);
+		assertThat(resigned.match().result()).isEqualTo(new MatchResult(Side.PLAYER, MatchResult.EndReason.RESIGNED));
+		assertThat(resigned.turnDeadline()).isNull();
+		assertThat(resigned.moveBaseLogSize()).as("fragment ruchu to koniec partii").isEqualTo(match.log().size());
+		assertThatThrownBy(() -> service.resign(KEY, match.id())).isInstanceOf(IllegalMoveException.class);
+	}
+
+	@Test
+	void resignAgainstTheComputerFinishesForTheComputer() {
+		MatchService service = service(false);
+		Match match = service.start(KEY, "developers").match();
+
+		MatchOutcome resigned = service.resign(KEY, match.id()).orElseThrow();
+
+		assertThat(resigned.match().result())
+			.isEqualTo(new MatchResult(Side.OPPONENT, MatchResult.EndReason.RESIGNED));
+		assertThat(resigned.replay()).isEmpty();
+	}
+
+	@Test
+	void resignOfAnotherMatchIsStale() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+
+		assertThatThrownBy(() -> service.resign(KEY, UUID.randomUUID())).isInstanceOf(StaleMoveException.class);
+		assertThat(service.resign("github:nikt", match.id())).isEmpty();
+		assertThat(store.findCurrent(KEY)).containsSame(match);
 	}
 
 }

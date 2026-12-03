@@ -1,0 +1,223 @@
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { Subscription, finalize } from 'rxjs';
+import { GameService } from '../game/game.service';
+import { Invite, InviteService } from '../game/invite.service';
+import { FactionSummary, MatchView } from '../game/match';
+import { MatchTransport } from '../game/match-transport';
+import { LanguageService } from '../i18n/language.service';
+import { FactionPicker } from '../ui/faction-picker/faction-picker';
+
+type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy';
+
+/** Where the lobby's message about the end of an invite comes from (`/?invite=…`). */
+export type InviteEnd = 'expired' | 'cancelled';
+
+/**
+ * The host's side of a match against a friend: pick a faction, create an invite (a code and a
+ * `/join/<code>` link), and wait. A reload restores the live invite (GET /api/invites/current).
+ * While waiting the screen listens on the match transport: the push of the new match, once the
+ * friend joins, opens the table. The invite's expiry or a cancel returns to the lobby with a message.
+ */
+@Component({
+  imports: [RouterLink, FactionPicker],
+  selector: 'app-play-friend',
+  styleUrl: './play-friend.css',
+  templateUrl: './play-friend.html',
+})
+export class PlayFriend {
+  private readonly gameService = inject(GameService);
+  private readonly inviteService = inject(InviteService);
+  private readonly transport = inject(MatchTransport);
+  private readonly router = inject(Router);
+  private readonly languageService = inject(LanguageService);
+  private readonly document = inject(DOCUMENT);
+
+  protected readonly texts = this.languageService.texts;
+  protected readonly factions = signal<FactionSummary[]>([]);
+  protected readonly selectedFactionId = signal<string | null>(null);
+  protected readonly invite = signal<Invite | null>(null);
+  /** The host's live invite is being looked up (on entry): nothing to choose yet. */
+  protected readonly restoring = signal(true);
+  /** A create or cancel request is in flight. */
+  protected readonly working = signal(false);
+  protected readonly copied = signal(false);
+  /** A key, not text — the message is taken from the dictionary at render time. */
+  protected readonly error = signal<PlayFriendError | null>(null);
+  protected readonly errorText = computed(() => {
+    const t = this.texts().playFriend;
+    switch (this.error()) {
+      case 'loadFactions':
+        return t.loadFactionsFailed;
+      case 'create':
+        return t.createFailed;
+      case 'cancel':
+        return t.cancelFailed;
+      case 'busy':
+        return t.busy;
+      default:
+        return null;
+    }
+  });
+  /** The link the friend opens: the join screen with the code. */
+  protected readonly link = computed(() => {
+    const invite = this.invite();
+    return invite === null ? '' : `${this.document.location.origin}/join/${invite.code}`;
+  });
+  /** When the invite stops working, as a local time in the UI language. */
+  protected readonly validUntil = computed(() => {
+    const invite = this.invite();
+    return invite === null
+      ? ''
+      : new Date(invite.expiresAt).toLocaleTimeString(this.languageService.language(), {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+  });
+  /** The clipboard API exists only in secure contexts; elsewhere the link is selected by hand. */
+  protected readonly canCopy =
+    typeof this.document.defaultView?.navigator.clipboard?.writeText === 'function';
+
+  private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    // The friend's join pushes the new match to the host: open the table with it.
+    this.transport.views.pipe(takeUntilDestroyed()).subscribe(({ view }) => this.onView(view));
+    this.restore();
+    // The first run is the entry request; each later run follows a language change.
+    effect((onCleanup) => {
+      this.languageService.language();
+      const request = untracked(() => this.loadFactions());
+      onCleanup(() => request.unsubscribe());
+    });
+    inject(DestroyRef).onDestroy(() => this.clearExpiry());
+  }
+
+  protected select(factionId: string): void {
+    this.selectedFactionId.set(factionId);
+  }
+
+  protected create(): void {
+    const factionId = this.selectedFactionId();
+    if (factionId === null) {
+      return;
+    }
+    this.error.set(null);
+    this.working.set(true);
+    this.inviteService
+      .create(factionId)
+      .pipe(finalize(() => this.working.set(false)))
+      .subscribe({
+        next: (invite) => this.waitFor(invite),
+        error: (error: unknown) => {
+          if (isStatus(error, 409)) {
+            this.error.set('busy');
+          } else if (!isStatus(error, 401)) {
+            // A 401 is handled by authInterceptor, which redirects to /sign-in.
+            this.error.set('create');
+          }
+        },
+      });
+  }
+
+  protected cancel(): void {
+    const invite = this.invite();
+    if (invite === null) {
+      return;
+    }
+    this.error.set(null);
+    this.working.set(true);
+    this.inviteService
+      .cancel(invite.code)
+      .pipe(finalize(() => this.working.set(false)))
+      .subscribe({
+        next: () => this.leave('cancelled'),
+        error: (error: unknown) => {
+          if (isStatus(error, 404)) {
+            // Already gone: it expired meanwhile.
+            this.leave('expired');
+          } else if (!isStatus(error, 401)) {
+            this.error.set('cancel');
+          }
+        },
+      });
+  }
+
+  protected copy(): void {
+    void this.document.defaultView?.navigator.clipboard
+      .writeText(this.link())
+      .then(() => this.copied.set(true))
+      .catch(() => this.copied.set(false));
+  }
+
+  /** The link field selects its whole text on focus, ready to copy by hand. */
+  protected selectAll(event: Event): void {
+    (event.target as HTMLInputElement).select();
+  }
+
+  /** A view on the match transport: a match against a player in progress is the friend's join. */
+  private onView(view: MatchView): void {
+    if (view.mode === 'PVP' && view.status === 'IN_PROGRESS') {
+      this.clearExpiry();
+      // The table shows this view instead of fetching the match again.
+      this.gameService.setStartedMatch(view);
+      void this.router.navigateByUrl('/match');
+    }
+  }
+
+  /** A reload while waiting restores the live invite; without one the faction choice shows. */
+  private restore(): void {
+    this.inviteService
+      .current()
+      .pipe(finalize(() => this.restoring.set(false)))
+      .subscribe({
+        next: (invite) => this.waitFor(invite),
+        // 404: no live invite. Anything else: the host may still create one.
+        error: () => undefined,
+      });
+  }
+
+  private waitFor(invite: Invite): void {
+    this.invite.set(invite);
+    this.copied.set(false);
+    this.clearExpiry();
+    const left = Math.max(0, Date.parse(invite.expiresAt) - Date.now());
+    this.expiryTimer = setTimeout(() => this.leave('expired'), left);
+  }
+
+  private leave(reason: InviteEnd): void {
+    this.clearExpiry();
+    void this.router.navigate(['/'], { queryParams: { invite: reason } });
+  }
+
+  private clearExpiry(): void {
+    if (this.expiryTimer !== null) {
+      clearTimeout(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+  }
+
+  private loadFactions(): Subscription {
+    return this.gameService.factions().subscribe({
+      next: (factions) => {
+        this.factions.set(factions);
+        if (this.error() === 'loadFactions') {
+          this.error.set(null);
+        }
+      },
+      error: (error: unknown) => {
+        if (!isStatus(error, 401)) {
+          this.factions.set([]);
+          this.error.set('loadFactions');
+        }
+      },
+    });
+  }
+}
+
+function isStatus(error: unknown, status: number): boolean {
+  return error instanceof HttpErrorResponse && error.status === status;
+}

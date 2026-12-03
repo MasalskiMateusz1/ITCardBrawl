@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { FactionSummary, MatchView, Target } from './match';
+import { FactionSummary, MatchView } from './match';
 
 /** Game API calls. A 401 on any of them is handled by authInterceptor. */
 @Injectable({ providedIn: 'root' })
@@ -30,42 +30,22 @@ export class GameService {
     return this.http.post<MatchView>('/api/matches', { factionId });
   }
 
+  rematch(id: string, factionId: string, accept: boolean): Observable<MatchView> {
+    return this.http.post<MatchView>(`/api/matches/${id}/rematch${accept ? '/accept' : ''}`, { factionId });
+  }
+
+  cancelRematch(id: string, leaving = false): Observable<void> {
+    return this.http.delete<void>(`/api/matches/${id}/rematch`, {
+      params: leaving ? { leaving: true } : {},
+    });
+  }
+
+  hasActiveMatch(): Observable<boolean> {
+    return this.http.get<boolean>('/api/matches/current/active');
+  }
+
+  /** The table's resync; moves travel over the match transport (STOMP), not through this service. */
   currentMatch(): Observable<MatchView> {
     return this.http.get<MatchView>('/api/matches/current');
-  }
-
-  /**
-   * `turn` lets the backend reject a move made against a stale view (409); `target` is `null` for
-   * a card that takes no target.
-   */
-  playCard(
-    matchId: string,
-    turn: number,
-    instanceId: number,
-    target: Target | null,
-  ): Observable<MatchView> {
-    return this.http.post<MatchView>(`/api/matches/${matchId}/play`, {
-      turn,
-      instanceId,
-      target,
-    });
-  }
-
-  /** `targetId === null` attacks the opponent player. */
-  attack(
-    matchId: string,
-    turn: number,
-    attackerId: number,
-    targetId: number | null,
-  ): Observable<MatchView> {
-    return this.http.post<MatchView>(`/api/matches/${matchId}/attack`, {
-      turn,
-      attackerId,
-      targetId,
-    });
-  }
-
-  endTurn(matchId: string, turn: number): Observable<MatchView> {
-    return this.http.post<MatchView>(`/api/matches/${matchId}/end-turn`, { turn });
   }
 }

@@ -27,7 +27,7 @@
       }
     </div>
     @if (!artFailed()) {
-      <img [src]="artUrl()" alt="" loading="lazy" (error)="onArtError()" />
+      <img [src]="artUrl()" alt="" loading="lazy" draggable="false" (error)="onArtError()" />
     }
     @if (!compact()) {
       @if (trapped()) {

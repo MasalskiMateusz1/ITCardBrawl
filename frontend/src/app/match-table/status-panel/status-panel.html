@@ -1,7 +1,18 @@
 <section class="panel" [attr.data-faction]="factionId()" [attr.aria-label]="label()">
   <div class="who">
-    <span class="avatar" aria-hidden="true"></span>
-    <span class="name">{{ factionName() }}</span>
+    @if (avatarUrl(); as url) {
+      <img class="avatar" [src]="url" alt="" referrerpolicy="no-referrer" width="40" height="40" />
+    } @else {
+      <span class="avatar" aria-hidden="true"></span>
+    }
+    @if (playerName(); as name) {
+      <span class="names">
+        <span class="name">{{ name }}</span>
+        <span class="faction-name">{{ factionName() }}</span>
+      </span>
+    } @else {
+      <span class="name">{{ factionName() }}</span>
+    }
   </div>
   <dl class="stats">
     <div class="hp">

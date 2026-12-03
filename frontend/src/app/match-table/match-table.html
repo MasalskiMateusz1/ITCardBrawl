@@ -51,8 +51,8 @@
           [closable]="false"
           [dim]="true"
         >
-          <p class="result-reason">{{ texts().matchTable.reason[result.reason] }}</p>
-          <a class="play-again" routerLink="/new-match">{{ texts().matchTable.playAgain }}</a>
+          <p class="result-reason">{{ resultReason() }}</p>
+          <app-rematch [match]="m" (received)="showIfChanged($event)" />
         </app-board-overlay>
       }
       @if (openOverlay(); as kind) {
@@ -185,12 +185,26 @@
               {{ texts().matchTable.cancelTarget }}
             </button>
           }
-          @if (replaying()) {
+          @if (replaying() && !pvp()) {
             <p class="opponent-moving" role="status">{{ texts().matchTable.opponentMoving }}</p>
             @if (moveReason(); as reason) {
               <p class="move-reason" role="status">{{ reason }}</p>
             }
           } @else {
+            @if (waitingForOpponent()) {
+              <p class="opponent-moving waiting" role="status">
+                {{ texts().matchTable.waitingForOpponent }}
+              </p>
+              @if (secondsLeft() !== null) {
+                <app-turn-timer
+                  class="turn-timer opponent-timer"
+                  role="timer"
+                  [opponent]="true"
+                  [seconds]="secondsLeft()!"
+                  [limit]="countdownLimit()"
+                />
+              }
+            }
             @if (myTurn() && secondsLeft() !== null) {
               <app-turn-timer
                 class="turn-timer"
@@ -350,6 +364,8 @@
         [label]="texts().matchTable.opponentStatus"
         [factionId]="m.opponent.faction.id"
         [factionName]="m.opponent.faction.name"
+        [playerName]="m.opponent.profile?.displayName ?? null"
+        [avatarUrl]="m.opponent.profile?.avatarUrl ?? null"
         [hp]="m.opponent.hp"
         [maxHp]="m.opponent.maxHp"
         [budget]="m.opponent.budget"
@@ -371,8 +387,16 @@
     <div class="aside right">
       <div class="aside-top">
         <app-language-switch />
-        <a class="exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+        @if (m.result && m.mode === 'PVP') {
+          <button class="exit" (click)="rematchPanel()?.cancel(true)">{{ texts().matchTable.exit }}</button>
+        } @else {
+          <a class="exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+        }
       </div>
+
+      @if (!finished()) {
+        <app-resign [disabled]="pending()" (resigned)="resign()" />
+      }
 
       <section
         #logBox
@@ -400,6 +424,8 @@
         [label]="texts().matchTable.playerStatus"
         [factionId]="m.player.faction.id"
         [factionName]="m.player.faction.name"
+        [playerName]="user()?.displayName ?? null"
+        [avatarUrl]="user()?.avatarUrl ?? null"
         [hp]="m.player.hp"
         [maxHp]="m.player.maxHp"
         [budget]="m.player.budget"

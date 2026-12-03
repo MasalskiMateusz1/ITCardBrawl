@@ -25,17 +25,36 @@ public class MatchFactory {
 	}
 
 	/**
+	 * A match against the computer, which plays the first other playable faction.
+	 *
 	 * @throws IllegalArgumentException when the faction does not exist or is not playable
 	 */
 	public Match create(String playerFactionId) {
-		Faction playerFaction = catalog.faction(playerFactionId)
-			.filter(Faction::playable)
-			.orElseThrow(() -> new IllegalArgumentException("Nieznana lub niegrywalna frakcja: " + playerFactionId));
+		Faction playerFaction = playable(playerFactionId);
 		Faction opponentFaction = catalog.playableFactions().stream()
 			.filter(f -> !f.id().equals(playerFaction.id()))
 			.findFirst()
 			.orElseThrow(() -> new IllegalStateException("Brak drugiej grywalnej frakcji dla komputera"));
+		return create(playerFaction, opponentFaction);
+	}
 
+	/**
+	 * A match between two chosen factions (the same one is allowed): {@code playerFactionId} plays
+	 * {@link Match.Side#PLAYER}, {@code opponentFactionId} {@link Match.Side#OPPONENT}.
+	 *
+	 * @throws IllegalArgumentException when a faction does not exist or is not playable
+	 */
+	public Match create(String playerFactionId, String opponentFactionId) {
+		return create(playable(playerFactionId), playable(opponentFactionId));
+	}
+
+	private Faction playable(String factionId) {
+		return catalog.faction(factionId)
+			.filter(Faction::playable)
+			.orElseThrow(() -> new IllegalArgumentException("Nieznana lub niegrywalna frakcja: " + factionId));
+	}
+
+	private Match create(Faction playerFaction, Faction opponentFaction) {
 		int[] nextInstanceId = { 1 };
 		List<CardInstance> playerDeck = shuffledDeck(playerFaction, nextInstanceId);
 		List<CardInstance> opponentDeck = shuffledDeck(opponentFaction, nextInstanceId);

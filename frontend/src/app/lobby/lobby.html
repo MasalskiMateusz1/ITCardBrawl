@@ -5,9 +5,19 @@
   <p>{{ texts().lobby.welcome(player.displayName) }}</p>
 }
 
-<a routerLink="/new-match">{{ texts().lobby.newMatch }}</a>
+@if (inviteMessage(); as text) {
+  <p class="notice" role="status">{{ text }}</p>
+}
 
-<button type="button" [disabled]="loggingOut()" (click)="logout()">{{ texts().lobby.logout }}</button>
+@if (canResume()) {
+  <a routerLink="/match">{{ texts().lobby.resumeMatch }}</a>
+}
+<a routerLink="/new-match">{{ texts().lobby.newMatch }}</a>
+<a routerLink="/play-friend">{{ texts().lobby.playFriend }}</a>
+
+<button type="button" [disabled]="loggingOut()" (click)="logout()">
+  {{ texts().lobby.logout }}
+</button>
 
 @if (logoutFailed()) {
   <p class="message">{{ texts().lobby.logoutFailed }}</p>

@@ -26,52 +26,52 @@ import com.example.itcardbrawl.game.PolishNumberForms;
 import org.springframework.stereotype.Component;
 
 /**
- * Composes match log sentences from the player's perspective: their side is "Ty" (pl) / "You" (en), the
- * computer's side is "Przeciwnik" (pl) / "Opponent" (en). Card names come from the catalog in the request language.
- * Cards drawn by the opponent are not revealed.
+ * Composes match log sentences from a viewer's perspective: the viewer's side is "Ty" (pl) / "You" (en), the other
+ * side is "Przeciwnik" (pl) / "Opponent" (en). Card names come from the catalog in the request language. Cards drawn
+ * by the other side are not revealed.
  */
 @Component
 public class MatchLogFormatter {
 
-	public String format(MatchEvent event, Language language) {
+	public String format(MatchEvent event, Side viewer, Language language) {
 		return switch (event) {
-			case TurnStarted e -> mine(e.side())
+			case TurnStarted e -> mine(viewer, e.side())
 					? text(language, "Twoja tura %d".formatted(e.turn()), "Your turn %d".formatted(e.turn()))
 					: text(language, "Tura przeciwnika %d".formatted(e.turn()), "Opponent's turn %d".formatted(e.turn()));
-			case CardDrawn e -> mine(e.side())
+			case CardDrawn e -> mine(viewer, e.side())
 					? text(language, "Dobierasz: " + name(e.card(), language), "You draw: " + name(e.card(), language))
 					: text(language, "Przeciwnik dobiera kartę", "Opponent draws a card");
-			case CardBurned e -> mine(e.side())
+			case CardBurned e -> mine(viewer, e.side())
 					? text(language, "Pełna ręka, karta na cmentarz: " + name(e.card(), language),
 							"Hand full, card burned: " + name(e.card(), language))
 					: text(language, "Pełna ręka przeciwnika, karta na cmentarz: " + name(e.card(), language),
 							"Opponent's hand full, card burned: " + name(e.card(), language));
-			case CardPlayed e -> mine(e.side())
+			case CardPlayed e -> mine(viewer, e.side())
 					? text(language, "Zagrywasz: " + name(e.card(), language), "You play: " + name(e.card(), language))
 					: text(language, "Przeciwnik zagrywa: " + name(e.card(), language),
 							"Opponent plays: " + name(e.card(), language));
-			case EffectApplied e -> effectApplied(e, language);
-			case AbilityTriggered e -> abilityTriggered(e, language);
-			case Attacked e -> attacked(e, language);
-			case HpChanged e -> mine(e.affected())
+			case EffectApplied e -> effectApplied(e, viewer, language);
+			case AbilityTriggered e -> abilityTriggered(e, viewer, language);
+			case Attacked e -> attacked(e, viewer, language);
+			case HpChanged e -> mine(viewer, e.affected())
 					? text(language, "Twoje HP: %s → %s/%d".formatted(hp(e.from()), hp(e.to()), MatchRules.MAX_HP),
 							"Your HP: %s → %s/%d".formatted(hp(e.from()), hp(e.to()), MatchRules.MAX_HP))
 					: text(language, "HP przeciwnika: %s → %s/%d".formatted(hp(e.from()), hp(e.to()), MatchRules.MAX_HP),
 							"Opponent HP: %s → %s/%d".formatted(hp(e.from()), hp(e.to()), MatchRules.MAX_HP));
-			case CharacterDefeated e -> mine(e.side())
+			case CharacterDefeated e -> mine(viewer, e.side())
 					? text(language, "Twoja postać pokonana: " + name(e.card(), language),
 							"Your character is defeated: " + name(e.card(), language))
 					: text(language, "Postać przeciwnika pokonana: " + name(e.card(), language),
 							"Opponent's character is defeated: " + name(e.card(), language));
-			case EventExpired e -> mine(e.side())
+			case EventExpired e -> mine(viewer, e.side())
 					? text(language, "Twoje wydarzenie wygasa: " + name(e.card(), language),
 							"Your event expires: " + name(e.card(), language))
 					: text(language, "Wydarzenie przeciwnika wygasa: " + name(e.card(), language),
 							"Opponent's event expires: " + name(e.card(), language));
-			case TurnEnded e -> mine(e.side())
+			case TurnEnded e -> mine(viewer, e.side())
 					? text(language, "Kończysz turę", "You end your turn")
 					: text(language, "Przeciwnik kończy turę", "Opponent ends their turn");
-			case MatchEnded e -> matchEnded(e.result(), language);
+			case MatchEnded e -> matchEnded(e.result(), viewer, language);
 			case MoveExplained e -> moveExplained(e, language);
 			// FX-only events are filtered out by MatchEvent.visibleInLog before formatting and never reach here.
 			case CharacterHealthChanged e -> throw new IllegalArgumentException("Zdarzenie poza dziennikiem: " + e);
@@ -80,7 +80,8 @@ public class MatchLogFormatter {
 	}
 
 	// Computer move reason: a factual sentence prefixed "Przeciwnik:" / "Opponent:", from card, target, number only.
-	// The event's side is not checked: MoveExplained is written only by ComputerOpponent (side OPPONENT).
+	// The event's side is not checked: MoveExplained is written only by ComputerOpponent, whose viewer is always the
+	// other side.
 	private static String moveExplained(MoveExplained e, Language language) {
 		String card = e.card() != null ? name(e.card(), language) : "";
 		String target = e.target() != null ? name(e.target(), language) : "";
@@ -132,29 +133,29 @@ public class MatchLogFormatter {
 		};
 	}
 
-	private static String effectApplied(EffectApplied e, Language language) {
+	private static String effectApplied(EffectApplied e, Side viewer, Language language) {
 		String description = e.effect().describe().in(language);
 		String target = e.targetCharacter() != null ? " — " + name(e.targetCharacter(), language)
-				: e.targetPlayer() != null ? (mine(e.targetPlayer())
+				: e.targetPlayer() != null ? (mine(viewer, e.targetPlayer())
 						? text(language, " — Twoje HP", " — your HP")
 						: text(language, " — HP przeciwnika", " — opponent HP")) : "";
 		String card = name(e.card(), language);
-		String prefix = mine(e.side())
+		String prefix = mine(viewer, e.side())
 				? text(language, "Twoje wydarzenie " + card, "Your event " + card)
 				: text(language, "Wydarzenie przeciwnika " + card, "Opponent's event " + card);
 		return prefix + ": " + description + target;
 	}
 
-	private static String abilityTriggered(AbilityTriggered e, Language language) {
+	private static String abilityTriggered(AbilityTriggered e, Side viewer, Language language) {
 		String card = name(e.card(), language);
 		int amount = e.amount();
 		return switch (e.keyword()) {
-			case ON_PLAY_DAMAGE, OVERTIME -> mine(e.side())
+			case ON_PLAY_DAMAGE, OVERTIME -> mine(viewer, e.side())
 					? text(language, "%s zadaje przeciwnikowi %d %s".formatted(card, amount, PolishNumberForms.damage(amount)),
 							"%s deals %d damage to the opponent".formatted(card, amount))
 					: text(language, "%s zadaje Ci %d %s".formatted(card, amount, PolishNumberForms.damage(amount)),
 							"%s deals you %d damage".formatted(card, amount));
-			case HEAL -> mine(e.side())
+			case HEAL -> mine(viewer, e.side())
 					? text(language, "%s leczy Twoje HP o %d".formatted(card, amount),
 							"%s heals your HP by %d".formatted(card, amount))
 					: text(language, "%s leczy HP przeciwnika o %d".formatted(card, amount),
@@ -164,10 +165,10 @@ public class MatchLogFormatter {
 		};
 	}
 
-	private static String attacked(Attacked e, Language language) {
+	private static String attacked(Attacked e, Side viewer, Language language) {
 		String attacker = name(e.attacker(), language);
 		if (e.target() == null) {
-			return mine(e.side())
+			return mine(viewer, e.side())
 					? text(language, "%s atakuje przeciwnika i zadaje %d %s".formatted(attacker, e.damageDealt(),
 									PolishNumberForms.damage(e.damageDealt())),
 							"%s attacks the opponent for %d damage".formatted(attacker, e.damageDealt()))
@@ -176,7 +177,7 @@ public class MatchLogFormatter {
 							"%s attacks you for %d damage".formatted(attacker, e.damageDealt()));
 		}
 		String target = name(e.target(), language);
-		return mine(e.side())
+		return mine(viewer, e.side())
 				? text(language,
 						"Twoja postać %s atakuje %s: zadaje %d, otrzymuje %d".formatted(attacker, target,
 								e.damageDealt(), e.damageTaken()),
@@ -189,8 +190,8 @@ public class MatchLogFormatter {
 								e.damageDealt(), e.damageTaken()));
 	}
 
-	private static String matchEnded(MatchResult result, Language language) {
-		boolean won = mine(result.winner());
+	private static String matchEnded(MatchResult result, Side viewer, Language language) {
+		boolean won = mine(viewer, result.winner());
 		return switch (result.reason()) {
 			case HP_DEPLETED -> won
 					? text(language, "Wygrywasz: HP przeciwnika spadło do 0 lub niżej", "You win: opponent's HP dropped to 0 or below")
@@ -198,7 +199,25 @@ public class MatchLogFormatter {
 			case EMPTY_DECK -> won
 					? text(language, "Wygrywasz: przeciwnikowi skończyła się talia", "You win: opponent ran out of cards")
 					: text(language, "Przegrywasz: skończyła się Twoja talia", "You lose: your deck ran out");
+			case RESIGNED -> won
+					? text(language, "Wygrywasz: przeciwnik się poddał", "You win: your opponent resigned")
+					: text(language, "Przegrywasz: poddajesz partię", "You lose: you resigned");
+			case ABANDONED -> won
+					? text(language, "Wygrywasz: przeciwnik opuścił partię — " + timeoutsPl(),
+							"You win: your opponent abandoned the match — " + timeoutsEn())
+					: text(language, "Przegrywasz: opuszczasz partię — " + timeoutsPl(),
+							"You lose: you abandoned the match — " + timeoutsEn());
 		};
+	}
+
+	// "3 tury z rzędu bez ruchu" / "3 turns in a row timed out".
+	private static String timeoutsPl() {
+		int count = MatchRules.ABANDON_AFTER_TIMEOUTS;
+		return "%d %s z rzędu bez ruchu".formatted(count, PolishNumberForms.form(count, "tura", "tury", "tur"));
+	}
+
+	private static String timeoutsEn() {
+		return "%d turns in a row timed out".formatted(MatchRules.ABANDON_AFTER_TIMEOUTS);
 	}
 
 	// Negative HP with a typographic minus sign (U+2212).
@@ -206,8 +225,8 @@ public class MatchLogFormatter {
 		return value < 0 ? "−" + -value : Integer.toString(value);
 	}
 
-	private static boolean mine(Side side) {
-		return side == Side.PLAYER;
+	private static boolean mine(Side viewer, Side side) {
+		return side == viewer;
 	}
 
 	private static String name(CardInstance card, Language language) {

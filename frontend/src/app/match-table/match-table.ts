@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   AnimationCallbackEvent,
   Component,
@@ -15,19 +14,25 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, Subscription, finalize } from 'rxjs';
+import { AuthService } from '../auth.service';
 import { GameService } from '../game/game.service';
 import {
+  ABANDON_AFTER_TIMEOUTS,
   Action,
   BoardCharacter,
   CardType,
   HandCard,
+  MatchError,
+  MatchMoveRequest,
+  MatchPush,
   MatchView,
   ReplayStep,
   Side,
   Target,
 } from '../game/match';
+import { MatchTransport } from '../game/match-transport';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
 import { Messages } from '../i18n/messages';
@@ -35,6 +40,7 @@ import { Card } from '../ui/card/card';
 import { ActiveEventsList } from './active-events-list/active-events-list';
 import { AimArrow } from './aim-arrow/aim-arrow';
 import { BoardOverlay } from './board-overlay/board-overlay';
+import { Rematch } from './rematch/rematch';
 import { BoardSkeleton } from './board-skeleton/board-skeleton';
 import { BoardSlot } from './board-slot/board-slot';
 import { DamageFloats, FxCue, FxDirective, leaveBoard } from './fx/attack-fx';
@@ -48,6 +54,7 @@ import { HandSlot } from './hand-slot/hand-slot';
 import { HoverAnchor, HoverCard, HoverPlacement } from './hover-card/hover-card';
 import { LiftedCard } from './lifted-card/lifted-card';
 import { OpponentHand } from './opponent-hand/opponent-hand';
+import { Resign } from './resign/resign';
 import { SideCards } from './side-cards/side-cards';
 import { StatusPanel } from './status-panel/status-panel';
 import { TurnTimer } from './turn-timer/turn-timer';
@@ -61,6 +68,19 @@ type BoardOverlayKind =
 
 /** The countdown is highlighted from this many seconds left. */
 const URGENT_SECONDS = 10;
+
+/** A move left unanswered this long is given up: the table resyncs instead (ms). */
+const MOVE_TIMEOUT_MS = 10_000;
+
+/**
+ * The move in flight: the `requestId` its answer carries, where its FX elements were on screen
+ * before it was sent, and its timeout.
+ */
+type PendingMove = {
+  requestId: string;
+  rects?: FxRects;
+  timer: ReturnType<typeof setTimeout>;
+};
 
 /** Board slots per side (`MatchRules.BOARD_LIMIT`); free ones render as dashed empty slots. */
 const BOARD_SLOTS = 5;
@@ -172,6 +192,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     ActiveEventsList,
     AimArrow,
     BoardOverlay,
+    Rematch,
     BoardSkeleton,
     BoardSlot,
     DamageFloats,
@@ -184,6 +205,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     HoverCard,
     LiftedCard,
     OpponentHand,
+    Resign,
     SideCards,
     StatusPanel,
     TurnTimer,
@@ -204,7 +226,9 @@ type Aim = { from: Point; to: Point; locked: boolean };
   },
 })
 export class MatchTable {
+  protected readonly user = inject(AuthService).user;
   private readonly gameService = inject(GameService);
+  private readonly transport = inject(MatchTransport);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
   /** Plays the actions of moves: attacks, and the FX of each replay step. */
@@ -218,6 +242,7 @@ export class MatchTable {
    * 1 up to 1600×900, then uniformly with the viewport, so a big screen shows the same board larger.
    */
   protected readonly uiScale = signal(boardScale());
+  protected readonly rematchPanel = viewChild(Rematch);
   protected readonly match = signal<MatchView | null>(null);
   /** True while a move request is in flight — every move button is disabled then. */
   protected readonly pending = signal(false);
@@ -260,6 +285,38 @@ export class MatchTable {
       (match !== null && match.status === 'IN_PROGRESS' && match.turn.active === 'OPPONENT')
     );
   });
+  /** A match between two players (else against the computer). */
+  protected readonly pvp = computed(() => this.match()?.mode === 'PVP');
+  /** The other player's turn in a match between two players: they move, the player waits. */
+  protected readonly waitingForOpponent = computed(() => {
+    const match = this.match();
+    return (
+      match !== null &&
+      match.mode === 'PVP' &&
+      match.status === 'IN_PROGRESS' &&
+      match.turn.active === 'OPPONENT'
+    );
+  });
+  /**
+   * The game-over overlay's reason; a resign or an abandonment is told as the backend's log tells
+   * it (who won and why).
+   */
+  protected readonly resultReason = computed(() => {
+    const result = this.match()?.result;
+    if (result === null || result === undefined) {
+      return null;
+    }
+    const t = this.texts().matchTable;
+    const won = result.winner === 'PLAYER';
+    switch (result.reason) {
+      case 'RESIGNED':
+        return t.resigned(won);
+      case 'ABANDONED':
+        return t.abandoned(won, ABANDON_AFTER_TIMEOUTS);
+      default:
+        return t.reason[result.reason];
+    }
+  });
   /** The player may act: the match is running and it is the player's turn. */
   protected readonly myTurn = computed(() => {
     const match = this.match();
@@ -273,8 +330,8 @@ export class MatchTable {
    */
   protected readonly moveReason = computed(() => (this.replaying() ? this.replayReason() : null));
   /**
-   * Seconds left in the player's turn, counted from `turn.timeLimitSeconds` once playback ends;
-   * null when no countdown runs.
+   * Seconds left in the current turn, counted from `turn.timeLimitSeconds` once playback ends: the
+   * player's turn, or in PvP also the other player's; null when no countdown runs.
    */
   protected readonly secondsLeft = signal<number | null>(null);
   /** The countdown bar's full length: the turn limit plus the card-play bonus granted so far. */
@@ -478,14 +535,26 @@ export class MatchTable {
     return { key: `${ref.zone}:${id}`, props, anchor: ref.anchor, placement };
   });
 
-  /** The GET /current in flight; a newer one cancels it, so a stale response cannot win. */
-  private loadRequest: Subscription | null = null;
+  /** The move sent and not answered yet; `pending` is true while it is set. */
+  private pendingMove: PendingMove | null = null;
+  /**
+   * A resync was asked for and its view has not arrived yet: that view replaces the table at once,
+   * like a reload. Cleared when a playback starts (the resync is redone after it, see `show`).
+   */
+  private awaitingResync = false;
+  /**
+   * Views no move of this table asked for that arrived while it was busy: shown in order once it
+   * is idle, so they never cut a playback or a move's FX. A resync drops them (it is newer).
+   */
+  private readonly queuedViews: MatchView[] = [];
   private replayTimer: ReturnType<typeof setTimeout> | null = null;
   /** A language change during playback refetches the table once playback ends. */
   private reloadAfterReplay = false;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The match and turn the countdown runs for; a response for the same turn keeps it running. */
   private countdownTurn: string | null = null;
+  /** Whose turn the countdown runs for; only the player's own turn is ended at zero. */
+  private countdownSide: Side | null = null;
   /** The card-play bonus of the countdown turn already added to the countdown (s). */
   private countdownBonus = 0;
   /** The countdown hit zero while a request was in flight; the turn is ended once it settles. */
@@ -507,6 +576,8 @@ export class MatchTable {
 
   constructor() {
     this.fx.attach(this.host.nativeElement, () => this.uiScale());
+    this.transport.views.pipe(takeUntilDestroyed()).subscribe((push) => this.onView(push));
+    this.transport.errors.pipe(takeUntilDestroyed()).subscribe((error) => this.onError(error));
     // The first run is the entry (the start response handed over by new-match, or GET /current);
     // each later run follows a language change.
     let entry = true;
@@ -555,7 +626,7 @@ export class MatchTable {
       this.fx.cancel();
       this.stopReplay();
       this.stopCountdown();
-      this.loadRequest?.unsubscribe();
+      this.forgetPendingMove();
     });
   }
 
@@ -653,7 +724,13 @@ export class MatchTable {
       rects.set(fxKey('OPPONENT', targetId), targetRect);
     }
     this.move(
-      this.gameService.attack(match.matchId, match.turn.number, attackerId, targetId),
+      {
+        kind: 'attack',
+        matchId: match.matchId,
+        turn: match.turn.number,
+        attackerId,
+        targetId,
+      },
       rects,
     );
   }
@@ -1239,7 +1316,21 @@ export class MatchTable {
     if (match === null) {
       return;
     }
-    this.move(this.gameService.endTurn(match.matchId, match.turn.number));
+    this.move({ kind: 'end-turn', matchId: match.matchId, turn: match.turn.number });
+  }
+
+  /**
+   * Gives up the match (confirmed in `app-resign`), on either side's turn: it is sent even during a
+   * playback or the FX of a move (its answer, the finished match, cuts them), but not while another
+   * move is in flight.
+   */
+  protected resign(): void {
+    const match = this.match();
+    if (match === null || match.status !== 'IN_PROGRESS') {
+      return;
+    }
+    this.clearSelection();
+    this.move({ kind: 'resign', matchId: match.matchId }, undefined, true);
   }
 
   /**
@@ -1260,7 +1351,7 @@ export class MatchTable {
       rects.set(fxHandKey(instanceId), slot.getBoundingClientRect());
     }
     this.move(
-      this.gameService.playCard(match.matchId, match.turn.number, instanceId, target),
+      { kind: 'play', matchId: match.matchId, turn: match.turn.number, instanceId, target },
       rects,
     );
   }
@@ -1341,44 +1432,124 @@ export class MatchTable {
     return this.pending() || this.replaying() || this.fx.playing();
   }
 
-  /** `rects`: where the move's FX elements were on screen before the request. */
-  private move(request: Observable<MatchView>, rects?: FxRects): void {
+  /**
+   * Sends a move; its answer is the view (or error) carrying the returned `requestId` (see
+   * `onView`/`onError`). `rects`: where the move's FX elements were on screen before it was sent.
+   * `anyTime`: the move does not wait for a playback or FX to end (a resign), only for a move in
+   * flight.
+   */
+  private move(move: MatchMoveRequest, rects?: FxRects, anyTime = false): void {
     // Guards a second click that lands before the disabled state is rendered.
-    if (this.busy()) {
+    if (anyTime ? this.pending() : this.busy()) {
       return;
     }
     this.error.set(null);
     this.pending.set(true);
-    request
-      .pipe(
-        finalize(() => {
-          this.pending.set(false);
-          this.endTurnIfTimeUp();
-        }),
-      )
-      .subscribe({
-        next: (match) => {
-          this.clearSelection();
-          this.show(match, rects);
-        },
-        error: (error: unknown) => {
-          this.clearSelection();
-          if (!(error instanceof HttpErrorResponse)) {
-            this.error.set('moveFailed');
-          } else if (error.status === 409 || error.status === 404) {
-            // 409: the view was stale (another turn or match) — refresh it silently.
-            // 404: the match is gone (e.g. backend restart) — loadMatch sends the player to /new-match.
-            // The refreshed view decides the turn — an end of turn owed by the countdown is dropped.
-            this.endTurnWhenIdle = false;
-            this.loadMatch();
-          } else if (error.status === 400) {
-            this.error.set('moveRejected');
-          } else if (error.status !== 401) {
-            // A 401 is handled by authInterceptor, which redirects to /sign-in.
-            this.error.set('moveFailed');
-          }
-        },
-      });
+    const requestId = this.transport.send(move);
+    this.pendingMove = {
+      requestId,
+      rects,
+      timer: setTimeout(() => this.moveTimedOut(requestId), MOVE_TIMEOUT_MS),
+    };
+  }
+
+  /**
+   * A view from the transport. The answer to the move in flight is shown with that move's FX. A
+   * resync's view replaces the table at once. Any other view (e.g. an answer that came after its
+   * move timed out) waits until the table is idle, so it never cuts a playback or FX.
+   */
+  private onView({ requestId, view }: MatchPush): void {
+    const pending = this.pendingMove;
+    if (pending !== null && requestId === pending.requestId) {
+      this.forgetPendingMove();
+      this.clearSelection();
+      this.show(view, pending.rects);
+      this.pending.set(false);
+      this.whenIdle();
+    } else if (requestId === null && this.awaitingResync) {
+      this.awaitingResync = false;
+      this.show(view);
+      this.error.set(null);
+    } else if (this.busy()) {
+      this.queuedViews.push(view);
+    } else {
+      this.showIfChanged(view);
+    }
+  }
+
+  /**
+   * Shows a view nobody asked for unless it repeats the table as shown (e.g. the resync after the
+   * socket connects): showing the same state again would cut the hand's fly-in.
+   */
+  protected showIfChanged(view: MatchView): void {
+    if (JSON.stringify(view) !== JSON.stringify(this.match())) {
+      this.show(view);
+    }
+  }
+
+  /** An error from the transport: a failed resync (`requestId === null`) or a failed move. */
+  private onError(error: MatchError): void {
+    if (error.requestId === null) {
+      this.resyncFailed(error);
+      return;
+    }
+    if (this.pendingMove?.requestId !== error.requestId) {
+      // The answer to a move that already timed out: the resync then replaced it.
+      return;
+    }
+    this.forgetPendingMove();
+    this.clearSelection();
+    switch (error.code) {
+      case 'STALE':
+      case 'NOT_FOUND':
+        // STALE: the view was stale (another turn or match) — refresh it silently.
+        // NOT_FOUND: the match is gone (e.g. backend restart) — the resync sends the player to
+        // /new-match. The refreshed view decides the turn — an end of turn owed by the countdown
+        // is dropped.
+        this.endTurnWhenIdle = false;
+        this.loadMatch();
+        break;
+      case 'REJECTED':
+        this.error.set('moveRejected');
+        break;
+      case 'UNAUTHORIZED':
+        // Handled by authInterceptor, which redirects to /sign-in.
+        break;
+      default:
+        this.error.set('moveFailed');
+    }
+    this.pending.set(false);
+    this.whenIdle();
+  }
+
+  /** The move got no answer in time: it is given up and the table resyncs. */
+  private moveTimedOut(requestId: string): void {
+    if (this.pendingMove?.requestId !== requestId) {
+      return;
+    }
+    this.pendingMove = null;
+    this.clearSelection();
+    this.pending.set(false);
+    this.endTurnWhenIdle = false;
+    this.loadMatch();
+  }
+
+  private forgetPendingMove(): void {
+    if (this.pendingMove !== null) {
+      clearTimeout(this.pendingMove.timer);
+      this.pendingMove = null;
+    }
+  }
+
+  /**
+   * Runs once a move settles or a playback or FX ends: the views that waited are shown, then an
+   * end of turn owed by the countdown is sent.
+   */
+  private whenIdle(): void {
+    while (this.queuedViews.length > 0 && !this.busy()) {
+      this.showIfChanged(this.queuedViews.shift()!);
+    }
+    this.endTurnIfTimeUp();
   }
 
   private clearSelection(): void {
@@ -1401,23 +1572,38 @@ export class MatchTable {
     if (steps.length <= 1) {
       if (match.actions.length === 0) {
         this.setMatch(match);
-      } else {
-        this.fx.play(match.actions, {
-          before: this.match(),
-          apply: () => this.setMatch(match),
-          done: () => this.endTurnIfTimeUp(),
-          rects,
-        });
+        // The countdown follows the response at once (e.g. the card-play bonus).
+        this.updateCountdown(match);
+        return;
       }
-      // The countdown follows the response at once (e.g. the card-play bonus).
-      this.updateCountdown(match);
+      // A turn that starts with these actions (the end of the other side's turn in PvP) is counted
+      // once they end, as after a replay (the server allows for their playback); within the same
+      // turn the countdown follows the response at once (e.g. the card-play bonus).
+      const newTurn = countdownKey(match) !== this.countdownTurn;
+      if (newTurn) {
+        this.stopCountdown();
+      } else {
+        this.updateCountdown(match);
+      }
+      this.fx.play(match.actions, {
+        before: this.match(),
+        apply: () => this.setMatch(match),
+        done: () => {
+          if (newTurn) {
+            this.updateCountdown(match);
+          }
+          this.whenIdle();
+        },
+        rects,
+      });
       return;
     }
     // The turn changes with the playback — the countdown starts again once it ends.
     this.stopCountdown();
-    // A GET /current still in flight would overwrite the playback — redo it once playback ends.
-    if (this.loadRequest !== null && !this.loadRequest.closed) {
-      this.loadRequest.unsubscribe();
+    // A resync still in flight would overwrite the playback — redo it once playback ends (its
+    // view, if it still comes, waits in the queue that the redone resync drops).
+    if (this.awaitingResync) {
+      this.awaitingResync = false;
       this.reloadAfterReplay = true;
     }
     this.replaying.set(true);
@@ -1454,7 +1640,7 @@ export class MatchTable {
       this.reloadAfterReplay = false;
       this.loadMatch();
     }
-    this.endTurnIfTimeUp();
+    this.whenIdle();
   }
 
   /**
@@ -1511,18 +1697,21 @@ export class MatchTable {
   }
 
   /**
-   * Starts the countdown when the player's turn begins, keeps it for another response in the same
-   * turn (adding the card-play bonus granted since) and stops it outside the player's turn. At zero
-   * the target selection is cancelled and the turn is ended.
+   * Starts the countdown when the player's turn begins (in PvP also the other player's), keeps it
+   * for another response in the same turn (adding the card-play bonus granted since) and stops it
+   * outside a counted turn. At zero of the player's own turn the target selection is cancelled and
+   * the turn is ended; the other player's turn is ended by the server.
    */
   private updateCountdown(match: MatchView): void {
     const limit = match.turn.timeLimitSeconds;
-    if (match.status !== 'IN_PROGRESS' || match.turn.active !== 'PLAYER' || limit === null) {
+    const side = match.turn.active;
+    const counted = side === 'PLAYER' || match.mode === 'PVP';
+    if (match.status !== 'IN_PROGRESS' || !counted || limit === null) {
       this.stopCountdown();
       return;
     }
     const bonus = match.turn.bonusSeconds;
-    const turn = `${match.matchId}:${match.turn.number}`;
+    const turn = countdownKey(match);
     if (turn === this.countdownTurn) {
       // The backend extended the turn (a card played): the added seconds show at once.
       const added = bonus - this.countdownBonus;
@@ -1535,6 +1724,7 @@ export class MatchTable {
     }
     this.stopCountdown();
     this.countdownTurn = turn;
+    this.countdownSide = side;
     this.countdownBonus = bonus;
     this.countdownLimit.set(limit + bonus);
     this.secondsLeft.set(limit + bonus);
@@ -1543,7 +1733,9 @@ export class MatchTable {
       this.secondsLeft.set(left);
       if (left === 0) {
         this.clearCountdownTimer();
-        this.timeUp();
+        if (this.countdownSide === 'PLAYER') {
+          this.timeUp();
+        }
       }
     }, 1000);
   }
@@ -1569,6 +1761,7 @@ export class MatchTable {
   private stopCountdown(): void {
     this.clearCountdownTimer();
     this.countdownTurn = null;
+    this.countdownSide = null;
     this.countdownBonus = 0;
     this.endTurnWhenIdle = false;
     this.secondsLeft.set(null);
@@ -1581,27 +1774,38 @@ export class MatchTable {
     }
   }
 
+  /**
+   * Resyncs the table with the current match (see `onView`); views that waited are dropped, the
+   * resync's view is newer.
+   */
   private loadMatch(): void {
-    this.loadRequest?.unsubscribe();
-    this.loadRequest = this.gameService.currentMatch().subscribe({
-      next: (match) => {
-        this.show(match);
-        this.error.set(null);
-      },
-      error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && error.status === 404) {
-          // No match in progress (e.g. after a backend restart) — pick a faction again.
-          void this.router.navigateByUrl('/new-match');
-        } else if (!(error instanceof HttpErrorResponse && error.status === 401)) {
-          // A 401 is handled by authInterceptor, which redirects to /sign-in.
-          // Drop data from an earlier load so it isn't shown in the old language next to the error.
-          this.setMatch(null);
-          this.stopCountdown();
-          this.error.set('loadMatch');
-        }
-      },
-    });
+    this.queuedViews.length = 0;
+    this.awaitingResync = true;
+    this.transport.resync();
   }
+
+  private resyncFailed(error: MatchError): void {
+    if (!this.awaitingResync) {
+      // A resync the table no longer waits for (a playback started meanwhile).
+      return;
+    }
+    this.awaitingResync = false;
+    if (error.code === 'NOT_FOUND') {
+      // No match in progress (e.g. after a backend restart) — pick a faction again.
+      void this.router.navigateByUrl('/new-match');
+    } else if (error.code !== 'UNAUTHORIZED') {
+      // UNAUTHORIZED is handled by authInterceptor, which redirects to /sign-in.
+      // Drop data from an earlier load so it isn't shown in the old language next to the error.
+      this.setMatch(null);
+      this.stopCountdown();
+      this.error.set('loadMatch');
+    }
+  }
+}
+
+/** The turn a countdown runs for: the match, the turn number and the side to move. */
+function countdownKey(match: MatchView): string {
+  return `${match.matchId}:${match.turn.number}:${match.turn.active}`;
 }
 
 function isPlayerDraw(action: Action): boolean {

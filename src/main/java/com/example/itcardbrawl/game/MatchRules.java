@@ -48,6 +48,9 @@ public final class MatchRules {
 	/** The longest playable turn: {@link #TURN_LIMIT} plus the card-play bonus (without the replay and the grace). */
 	public static final Duration TURN_CAP = Duration.ofSeconds(90);
 
+	/** A side whose turns end by the deadline this many times in a row abandons the match (and loses). */
+	public static final int ABANDON_AFTER_TIMEOUTS = 3;
+
 	private MatchRules() {
 	}
 

@@ -227,6 +227,8 @@ ul {
  * row (--n cards of --card-w in 100cqw). The hovered card rises to the front (hand-slot/).
  */
 .hand {
+  -webkit-user-select: none;
+  user-select: none;
   height: 100%;
   box-sizing: border-box;
   justify-content: center;
