@@ -31,12 +31,24 @@ export interface Messages {
     inviteCancelled: string;
   };
   newMatch: {
-    title: string;
+    /** Also the legend of the rematch faction picker. */
     chooseFaction: string;
-    start: string;
-    backToLobby: string;
     loadFactionsFailed: string;
     startFailed: string;
+    // Faction select screen (FactionSelect.dc.html): header, tiles and footer.
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    heading: string;
+    /** Accessible name of the tiles' nav. */
+    factionsLabel: string;
+    /** The pill on a tile, and the tile's accessible name. */
+    play: string;
+    playAs: (factionName: string) => string;
+    /** The clicked tile's pill while the match is starting. */
+    starting: string;
+    deckLine: string;
+    footerHint: string;
   };
   /** The host's screen: pick a faction, create an invite, share it and wait. */
   playFriend: {

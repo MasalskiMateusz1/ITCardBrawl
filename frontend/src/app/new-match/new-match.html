@@ -1,22 +1,126 @@
-<h1>{{ texts().newMatch.title }}</h1>
+<main class="screen" data-faction="neutral">
+  <header class="header">
+    <a class="btn" routerLink="/">
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M15 6l-6 6 6 6"></path>
+      </svg>
+      {{ texts().newMatch.menu }}
+    </a>
+    <div class="titles">
+      <p class="eyebrow">{{ texts().newMatch.eyebrow }}</p>
+      <h1>{{ texts().newMatch.heading }}</h1>
+    </div>
+  </header>
 
-<app-faction-picker
-  [legend]="texts().newMatch.chooseFaction"
-  [factions]="factions()"
-  [selected]="selectedFactionId()"
-  (selectedChange)="select($event)"
-/>
+  @if (errorText(); as text) {
+    <app-notice kind="danger">{{ text }}</app-notice>
+  }
 
-<button
-  type="button"
-  [disabled]="selectedFactionId() === null || factions().length === 0 || starting()"
-  (click)="start()"
->
-  {{ texts().newMatch.start }}
-</button>
+  <nav class="tiles" [attr.aria-label]="texts().newMatch.factionsLabel">
+    @for (tile of tiles(); track tile.faction.id) {
+      <button
+        type="button"
+        class="faction-tile"
+        [attr.data-faction]="tile.faction.id"
+        [attr.aria-label]="texts().newMatch.playAs(tile.faction.name)"
+        [disabled]="starting()"
+        (click)="start(tile.faction.id)"
+      >
+        <span class="title-row">
+          <span class="name">{{ tile.faction.name }}</span>
+          <span class="play">
+            <svg
+              class="icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M7 4l12 8-12 8z"></path>
+            </svg>
+            {{
+              startingFactionId() === tile.faction.id
+                ? texts().newMatch.starting
+                : texts().newMatch.play
+            }}
+          </span>
+        </span>
+        <span class="description">{{ tile.faction.description }}</span>
+        @if (tile.faction.keywords.length > 0) {
+          <span class="keywords">
+            @for (keyword of tile.faction.keywords; track keyword) {
+              <span class="keyword">{{ keyword }}</span>
+            }
+          </span>
+        }
+        <span class="deck">{{ texts().newMatch.deckLine }}</span>
+        <!-- The button's name carries the action; the cards only illustrate the faction. -->
+        <span class="showcase" aria-hidden="true">
+          @if (tile.full; as card) {
+            <app-card
+              variant="full"
+              [cardId]="card.cardId"
+              [faction]="card.faction"
+              [type]="card.type"
+              [name]="card.name"
+              [cost]="card.cost"
+              [attack]="card.attack"
+              [health]="card.health"
+              [keyword]="card.keyword"
+              [ability]="card.ability"
+              [text]="card.text"
+              [effects]="card.effects"
+              [duration]="card.duration"
+            />
+          }
+          @for (card of tile.compact; track card.cardId) {
+            <app-card
+              variant="compact"
+              [cardId]="card.cardId"
+              [faction]="card.faction"
+              [type]="card.type"
+              [name]="card.name"
+              [cost]="card.cost"
+              [attack]="card.attack"
+              [health]="card.health"
+              [keyword]="card.keyword"
+              [ability]="card.ability"
+              [text]="card.text"
+              [effects]="card.effects"
+              [duration]="card.duration"
+            />
+          }
+        </span>
+      </button>
+    }
+  </nav>
 
-@if (errorText(); as text) {
-  <p class="message">{{ text }}</p>
-}
-
-<a routerLink="/">{{ texts().newMatch.backToLobby }}</a>
+  <footer class="footer">
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+      <path d="M8 20h8M12 16v4"></path>
+    </svg>
+    <p>{{ texts().newMatch.footerHint }}</p>
+  </footer>
+</main>
