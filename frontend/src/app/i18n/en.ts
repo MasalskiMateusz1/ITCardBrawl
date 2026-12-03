@@ -32,12 +32,20 @@ export const en: Messages = {
     inviteCancelled: 'Invite cancelled.',
   },
   newMatch: {
-    title: 'New match',
     chooseFaction: 'Choose a faction',
-    start: 'Start match',
-    backToLobby: 'Back to lobby',
     loadFactionsFailed: 'Could not load factions — refresh the page.',
     startFailed: 'Could not start the match — please try again.',
+    // Faction select screen (FactionSelectEn.dc.html).
+    menu: 'Menu',
+    eyebrow: 'New match · against the computer',
+    heading: 'Choose your faction',
+    factionsLabel: 'Choose a faction to start the match',
+    play: 'Play',
+    playAs: (factionName) => `Play as ${factionName}`,
+    starting: 'Starting…',
+    deckLine: 'Ready-made 30-card deck: faction cards + shared neutral cards',
+    footerHint:
+      'Click a faction to start right away. The computer plays the other faction; the starting side is random, and the second side gets a Rubber duck.',
   },
   playFriend: {
     title: 'Play a friend',

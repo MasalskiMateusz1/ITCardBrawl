@@ -3,24 +3,64 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { GameService } from '../game/game.service';
-import { FactionSummary, MatchView } from '../game/match';
+import { CardFaceView, FactionSummary, MatchView } from '../game/match';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { NewMatch } from './new-match';
+
+function character(cardId: string, name: string, faction: string): CardFaceView {
+  return {
+    cardId,
+    name,
+    type: 'CHARACTER',
+    cost: 3,
+    faction,
+    attack: 2,
+    health: 3,
+    ability: { keyword: 'GUARD', text: 'Przeciwnik musi najpierw zaatakować tę postać.' },
+    duration: null,
+    effects: [],
+    text: 'Opis.',
+  };
+}
+
+function event(cardId: string, name: string, faction: string): CardFaceView {
+  return {
+    cardId,
+    name,
+    type: 'EVENT',
+    cost: 2,
+    faction,
+    attack: null,
+    health: null,
+    ability: null,
+    duration: 0,
+    effects: [{ kind: 'PLAYER_DAMAGE', scope: 'OPPONENT', amount: 2, text: 'Zadaje 2 obrażenia.' }],
+    text: 'Opis.',
+  };
+}
 
 const FACTIONS: FactionSummary[] = [
   {
     id: 'developers',
     name: 'Developerzy',
     description: 'Budują szybko.',
-    keywords: [],
-    showcase: [],
+    keywords: ['Szarża', 'Ochrona'],
+    showcase: [
+      character('dev-tech-lead', 'Tech Lead', 'developers'),
+      character('dev-junior', 'Junior Developer', 'developers'),
+      event('dev-force-push', 'git push --force', 'developers'),
+    ],
   },
   {
     id: 'testers',
     name: 'Testerzy',
     description: 'Znajdują każdy błąd.',
-    keywords: [],
-    showcase: [],
+    keywords: ['Ochrona'],
+    showcase: [
+      character('tst-qa-lead', 'QA Lead', 'testers'),
+      character('tst-intern', 'Stażysta QA', 'testers'),
+      event('tst-edge-case', 'Przypadek brzegowy', 'testers'),
+    ],
   },
 ];
 
@@ -29,14 +69,14 @@ const FACTIONS_EN: FactionSummary[] = [
     id: 'developers',
     name: 'Developers',
     description: 'They build fast.',
-    keywords: [],
+    keywords: ['Rush', 'Guard'],
     showcase: [],
   },
   {
     id: 'testers',
     name: 'Testers',
     description: 'They find every bug.',
-    keywords: [],
+    keywords: ['Guard'],
     showcase: [],
   },
 ];
@@ -112,46 +152,71 @@ describe('NewMatch', () => {
     return fixture;
   }
 
-  function startButton(fixture: ComponentFixture<NewMatch>): HTMLButtonElement {
+  function tiles(fixture: ComponentFixture<NewMatch>): HTMLButtonElement[] {
     const element = fixture.nativeElement as HTMLElement;
-    return Array.from(element.querySelectorAll('button')).find((candidate) =>
-      candidate.textContent?.includes('Rozpocznij partię'),
-    )!;
+    return Array.from(element.querySelectorAll<HTMLButtonElement>('nav button.faction-tile'));
   }
 
-  async function chooseFaction(fixture: ComponentFixture<NewMatch>, id: string): Promise<void> {
-    const element = fixture.nativeElement as HTMLElement;
-    element.querySelector<HTMLInputElement>(`input[type="radio"][value="${id}"]`)!.click();
-    await fixture.whenStable();
+  /** A faction tile by its accessible name ("Zagraj jako …"). */
+  function tile(fixture: ComponentFixture<NewMatch>, name: string): HTMLButtonElement {
+    const found = tiles(fixture).find((candidate) => candidate.getAttribute('aria-label') === name);
+    expect(found, `tile "${name}"`).toBeDefined();
+    return found!;
   }
 
-  it('renders the factions with name and description', async () => {
-    const element = (await renderWithFactions()).nativeElement as HTMLElement;
+  it('renders a tile per faction with name, description and keyword chips', async () => {
+    const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.querySelectorAll('input[type="radio"]').length).toBe(2);
-    expect(element.textContent).toContain('Developerzy');
-    expect(element.textContent).toContain('Budują szybko.');
-    expect(element.textContent).toContain('Testerzy');
-    expect(element.textContent).toContain('Znajdują każdy błąd.');
+    expect(tiles(fixture).length).toBe(2);
+    const developers = tile(fixture, 'Zagraj jako Developerzy');
+    expect(developers.type).toBe('button');
+    expect(developers.getAttribute('data-faction')).toBe('developers');
+    expect(developers.textContent).toContain('Developerzy');
+    expect(developers.textContent).toContain('Budują szybko.');
+    expect(
+      Array.from(developers.querySelectorAll('.keywords .keyword')).map((chip) =>
+        chip.textContent?.trim(),
+      ),
+    ).toEqual(['Szarża', 'Ochrona']);
+    expect(tile(fixture, 'Zagraj jako Testerzy').textContent).toContain('Znajdują każdy błąd.');
+    expect(element.querySelector('h1')?.textContent).toContain('Wybierz frakcję');
+    expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe(
+      'Wybierz frakcję, aby rozpocząć partię',
+    );
   });
 
-  it('disables the start button until a faction is chosen', async () => {
+  it('renders the showcase cards with their card ids, the first in full and the rest compact', async () => {
+    const fixture = await renderWithFactions();
+    const cards = Array.from(
+      tile(fixture, 'Zagraj jako Testerzy').querySelectorAll<HTMLElement>('app-card'),
+    );
+
+    expect(cards.map((card) => card.querySelector('img')?.getAttribute('src'))).toEqual([
+      '/media/cards/tst-qa-lead.webp',
+      '/media/cards/tst-intern.webp',
+      '/media/cards/tst-edge-case.webp',
+    ]);
+    expect(cards.map((card) => card.classList.contains('compact'))).toEqual([false, true, true]);
+    expect(cards[0].textContent).toContain('QA Lead');
+  });
+
+  it('hides the showcase from assistive tech and keeps the tile free of focusable content', async () => {
     const fixture = await renderWithFactions();
 
-    expect(startButton(fixture).disabled).toBe(true);
-
-    await chooseFaction(fixture, 'testers');
-    expect(startButton(fixture).disabled).toBe(false);
+    for (const candidate of tiles(fixture)) {
+      expect(candidate.querySelector('.showcase')?.getAttribute('aria-hidden')).toBe('true');
+      expect(candidate.querySelector('a, button, input, [tabindex]')).toBeNull();
+    }
   });
 
-  it('starts the match with the chosen faction and navigates to /match', async () => {
+  it('starts the match with the clicked faction and navigates to /match', async () => {
     const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await renderWithFactions();
 
-    await chooseFaction(fixture, 'developers');
-    startButton(fixture).click();
+    tile(fixture, 'Zagraj jako Testerzy').click();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/matches' });
-    expect(request.request.body).toEqual({ factionId: 'developers' });
+    expect(request.request.body).toEqual({ factionId: 'testers' });
     request.flush(MATCH, { status: 201, statusText: 'Created' });
 
     expect(navigateByUrl).toHaveBeenCalledWith('/match');
@@ -162,8 +227,7 @@ describe('NewMatch', () => {
     const setStartedMatch = vi.spyOn(TestBed.inject(GameService), 'setStartedMatch');
     const fixture = await renderWithFactions();
 
-    await chooseFaction(fixture, 'developers');
-    startButton(fixture).click();
+    tile(fixture, 'Zagraj jako Developerzy').click();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/matches' })
       .flush(MATCH, { status: 201, statusText: 'Created' });
@@ -175,37 +239,47 @@ describe('NewMatch', () => {
     expect(TestBed.inject(GameService).takeStartedMatch()).toEqual(MATCH);
   });
 
-  it('disables the start button while the request is in flight', async () => {
+  it('disables every tile and labels the clicked one while the request is in flight', async () => {
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await renderWithFactions();
 
-    await chooseFaction(fixture, 'developers');
-    startButton(fixture).click();
+    tile(fixture, 'Zagraj jako Developerzy').click();
     await fixture.whenStable();
-    expect(startButton(fixture).disabled).toBe(true);
+
+    expect(tiles(fixture).every((candidate) => candidate.disabled)).toBe(true);
+    expect(tile(fixture, 'Zagraj jako Developerzy').querySelector('.play')?.textContent).toContain(
+      'Rozpoczynanie…',
+    );
+    expect(tile(fixture, 'Zagraj jako Testerzy').querySelector('.play')?.textContent).toContain(
+      'Zagraj',
+    );
+    // A second click on a disabled tile sends nothing (verify() fails on a second POST).
+    tile(fixture, 'Zagraj jako Testerzy').click();
 
     httpTesting
       .expectOne({ method: 'POST', url: '/api/matches' })
-      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
-    await fixture.whenStable();
-    expect(startButton(fixture).disabled).toBe(false);
+      .flush(MATCH, { status: 201, statusText: 'Created' });
   });
 
-  it('shows an error and does not navigate when starting fails with 500', async () => {
+  it('shows an alert and re-enables the tiles when starting fails with 500', async () => {
     const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
 
-    await chooseFaction(fixture, 'developers');
-    startButton(fixture).click();
+    tile(fixture, 'Zagraj jako Developerzy').click();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/matches' })
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
 
     expect(navigateByUrl).not.toHaveBeenCalled();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'Nie udało się rozpocząć partii — spróbuj ponownie.',
-    );
+    const notice = element.querySelector('app-notice');
+    expect(notice?.getAttribute('role')).toBe('alert');
+    expect(notice?.textContent).toContain('Nie udało się rozpocząć partii — spróbuj ponownie.');
+    expect(tiles(fixture).every((candidate) => !candidate.disabled)).toBe(true);
+    expect(
+      tile(fixture, 'Zagraj jako Developerzy').querySelector('.play')?.textContent,
+    ).not.toContain('Rozpoczynanie…');
   });
 
   it('shows an error when the factions fail to load with 500', async () => {
@@ -216,16 +290,16 @@ describe('NewMatch', () => {
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
-      'Nie udało się wczytać frakcji — odśwież stronę.',
-    );
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('app-notice');
+    expect(notice?.getAttribute('role')).toBe('alert');
+    expect(notice?.textContent).toContain('Nie udało się wczytać frakcji — odśwież stronę.');
   });
 
-  it('links back to the lobby', async () => {
+  it('links back to the lobby from the Menu link', async () => {
     const element = (await renderWithFactions()).nativeElement as HTMLElement;
 
     const link = Array.from(element.querySelectorAll('a')).find((candidate) =>
-      candidate.textContent?.includes('Wróć do lobby'),
+      candidate.textContent?.includes('Menu'),
     );
     expect(link?.getAttribute('href')).toBe('/');
   });
@@ -237,32 +311,28 @@ describe('NewMatch', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.querySelector('h1')?.textContent).toContain('New match');
-    expect(element.querySelector('legend')?.textContent).toContain('Choose a faction');
-    expect(element.querySelector('button')?.textContent).toContain('Start match');
-    expect(element.querySelector('a')?.textContent).toContain('Back to lobby');
-    expect(element.textContent).toContain('Developers');
+    expect(element.querySelector('h1')?.textContent).toContain('Choose your faction');
+    expect(element.textContent).toContain('New match · against the computer');
+    expect(tile(fixture, 'Play as Developers').querySelector('.play')?.textContent).toContain(
+      'Play',
+    );
+    expect(element.querySelector('a')?.textContent).toContain('Menu');
+    expect(element.textContent).toContain('Click a faction to start right away.');
   });
 
-  it('refetches the factions once on a language change and keeps the chosen faction', async () => {
+  it('refetches the factions once on a language change', async () => {
     const fixture = await renderWithFactions();
     const element = fixture.nativeElement as HTMLElement;
-    await chooseFaction(fixture, 'testers');
 
     TestBed.inject(LanguageService).setLanguage('en');
     await fixture.whenStable();
     httpTesting.expectOne({ method: 'GET', url: '/api/factions' }).flush(FACTIONS_EN);
     await fixture.whenStable();
 
-    expect(element.querySelector('h1')?.textContent).toContain('New match');
-    expect(element.querySelector('button')?.textContent).toContain('Start match');
-    expect(element.textContent).toContain('Testers');
-    expect(element.textContent).toContain('They find every bug.');
+    expect(element.querySelector('h1')?.textContent).toContain('Choose your faction');
+    expect(tile(fixture, 'Play as Testers').textContent).toContain('They find every bug.');
     expect(element.textContent).not.toContain('Testerzy');
-    expect(
-      element.querySelector<HTMLInputElement>('input[type="radio"][value="testers"]')!.checked,
-    ).toBe(true);
-    expect(element.querySelector('button')!.disabled).toBe(false);
+    expect(tiles(fixture).every((candidate) => !candidate.disabled)).toBe(true);
   });
 
   it('cancels in-flight factions requests on rapid language switches and renders only the last', async () => {
@@ -287,10 +357,9 @@ describe('NewMatch', () => {
     expect(element.textContent).not.toContain('Developers');
   });
 
-  it('drops the Polish factions and disables start when the refetch after switching fails', async () => {
+  it('drops the Polish factions when the refetch after switching fails', async () => {
     const fixture = await renderWithFactions();
     const element = fixture.nativeElement as HTMLElement;
-    await chooseFaction(fixture, 'testers');
 
     TestBed.inject(LanguageService).setLanguage('en');
     await fixture.whenStable();
@@ -299,9 +368,8 @@ describe('NewMatch', () => {
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
 
-    expect(element.querySelectorAll('input[type="radio"]').length).toBe(0);
+    expect(tiles(fixture).length).toBe(0);
     expect(element.textContent).not.toContain('Testerzy');
-    expect(element.querySelector('button')!.disabled).toBe(true);
     expect(element.textContent).toContain('Could not load factions — refresh the page.');
   });
 

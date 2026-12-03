@@ -40,12 +40,20 @@ export const pl: Messages = {
     inviteCancelled: 'Zaproszenie anulowane.',
   },
   newMatch: {
-    title: 'Nowa partia',
     chooseFaction: 'Wybierz frakcję',
-    start: 'Rozpocznij partię',
-    backToLobby: 'Wróć do lobby',
     loadFactionsFailed: 'Nie udało się wczytać frakcji — odśwież stronę.',
     startFailed: 'Nie udało się rozpocząć partii — spróbuj ponownie.',
+    // Faction select screen (FactionSelect.dc.html).
+    menu: 'Menu',
+    eyebrow: 'Nowa partia · przeciwko komputerowi',
+    heading: 'Wybierz frakcję',
+    factionsLabel: 'Wybierz frakcję, aby rozpocząć partię',
+    play: 'Zagraj',
+    playAs: (factionName) => `Zagraj jako ${factionName}`,
+    starting: 'Rozpoczynanie…',
+    deckLine: 'Gotowa talia 30 kart: karty frakcji + wspólne karty neutralne',
+    footerHint:
+      'Kliknij frakcję, żeby od razu zacząć. Komputer zagra drugą frakcją; kto zaczyna — losowo, a druga strona dostaje Gumową kaczkę.',
   },
   playFriend: {
     title: 'Zagraj ze znajomym',
