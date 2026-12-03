@@ -5,6 +5,7 @@ import { Lobby } from './lobby/lobby';
 import { MatchTable } from './match-table/match-table';
 import { NewMatch } from './new-match/new-match';
 import { PlayFriend } from './play-friend/play-friend';
+import { Rules } from './rules/rules';
 import { SignIn } from './sign-in/sign-in';
 
 export const routes: Routes = [
@@ -13,6 +14,7 @@ export const routes: Routes = [
   { path: 'play-friend', component: PlayFriend, canActivate: [authGuard] },
   { path: 'join/:code', component: JoinMatch, canActivate: [authGuard] },
   { path: 'match', component: MatchTable, canActivate: [authGuard] },
+  { path: 'rules', component: Rules, canActivate: [authGuard] },
   { path: 'sign-in', component: SignIn },
   { path: '**', redirectTo: '' },
 ];

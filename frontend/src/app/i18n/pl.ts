@@ -184,4 +184,60 @@ export const pl: Messages = {
       neutral: 'Neutralne',
     },
   },
+  rules: {
+    title: 'Zasady gry',
+    backToMenu: 'Wróć do menu',
+    loading: 'Wczytywanie zasad…',
+    loadFailed: 'Nie udało się wczytać zasad — odśwież stronę.',
+    goalTitle: 'Cel gry',
+    goal: (maxHp) => ({
+      before: 'Obie strony zaczynają z ',
+      strong: `${maxHp} HP`,
+      after:
+        '. Wygrywasz, gdy HP przeciwnika spadnie do 0 lub niżej, albo gdy przeciwnik musi dobrać kartę z pustej talii.',
+    }),
+    turnTitle: 'Twoja tura',
+    turnBudget: (budgetCap) =>
+      `Maksymalny budżet rośnie o 1 (najwyżej ${budgetCap}) i odnawia się do pełna.`,
+    turnDraw: (handLimit) =>
+      `Dobierasz 1 kartę. Przy pełnej ręce (${handLimit}) dobrana karta przepada.`,
+    turnPlay: 'Zagrywasz karty, na które starcza budżetu: postacie i wydarzenia.',
+    turnAttack: 'Postacie atakują postacie przeciwnika lub jego HP.',
+    turnEnd: (turnSeconds) => ({
+      before: 'Kończysz turę — masz na nią ',
+      strong: seconds(turnSeconds),
+      after: '.',
+    }),
+    firstTurn: (secondPlayerBonus) =>
+      'Zaczynający ma w 1. turze budżet 1/1 i nie dobiera karty.' +
+      (secondPlayerBonus ? ` Druga strona dostaje na start kartę ${secondPlayerBonus}.` : ''),
+    anatomyTitle: 'Budowa karty',
+    legend: {
+      cost: { term: 'Koszt', rest: ' — ile budżetu zużywa.' },
+      name: { term: 'Nazwa', rest: '' },
+      art: { term: 'Ilustracja', rest: '' },
+      stats: { before: '', attack: 'Atak', middle: ' i ', hp: 'HP', after: ' postaci.' },
+      type: { term: 'Typ', rest: ' i frakcja.' },
+      ability: { term: 'Zdolność', rest: ' — co karta robi.' },
+      flavor: { term: 'Opis', rest: ' — tylko dla klimatu.' },
+    },
+    eventsNote: (boardLimit) =>
+      `Wydarzenia nie mają ataku ani HP — działają od razu albo przez podaną liczbę tur. Na stole mieści się do ${boardLimit} Twoich postaci.`,
+    keywordsTitle: 'Słowa kluczowe',
+    damageNote:
+      'Obrażenia postaci znikają na koniec tury — postać ginie tylko, gdy w jednej turze straci całe HP.',
+  },
 };
+
+/** Polish plural of "sekunda": 1 sekunda, 2–4 sekundy (not 12–14), otherwise sekund. */
+function seconds(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (n === 1) {
+    return `${n} sekunda`;
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${n} sekundy`;
+  }
+  return `${n} sekund`;
+}
