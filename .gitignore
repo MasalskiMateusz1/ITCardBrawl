@@ -56,3 +56,6 @@ deploy/.previous_tag
 **/.claude/skills/
 **/.agents/skills/
 **/.codex/skills/
+
+# Claude Code agent worktrees
+.claude/worktrees/
