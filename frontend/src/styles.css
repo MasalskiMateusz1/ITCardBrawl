@@ -133,6 +133,10 @@
   --brand-mark-md: 48px;
   --brand-mark-lg: 56px;
 
+  /* Screen layout widths: the sign-in content column (L:48) and the lobby menu panel (M:45). */
+  --layout-sign-in-content: 460px;
+  --layout-menu-panel: 560px;
+
   /* Spacing */
   --space-1: 6px;
   --space-2: 8px;

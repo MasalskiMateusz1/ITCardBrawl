@@ -1,3 +1,23 @@
+/* The screen's own header (brand, language, back to the menu); the body keeps its plain look. */
+:host {
+  display: block;
+  padding: var(--space-9) var(--space-12) calc(2 * var(--space-6));
+}
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--control-md);
+  margin-block-end: var(--space-9);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
 .invite-code dd {
   margin: 0;
 }
@@ -19,9 +39,4 @@
   width: 100%;
   max-width: 32rem;
   font-family: var(--font-mono);
-}
-
-a {
-  display: block;
-  margin-block: var(--space-2);
 }

@@ -80,6 +80,19 @@ describe('JoinMatch', () => {
     element.querySelector<HTMLButtonElement>('button.join')!.click();
   }
 
+  it('has its own header with the brand, the language switch and a link back to the menu', async () => {
+    const { element } = await open('ABC234');
+
+    const header = element.querySelector('header')!;
+    expect(header.querySelector('app-brand-mark')?.classList).toContain('md');
+    expect(header.querySelector('app-language-switch')).not.toBeNull();
+    const back = header.querySelector('a');
+    expect(back?.getAttribute('href')).toBe('/');
+    expect(back?.classList).toContain('btn');
+    expect(text(back)).toBe('Wróć do lobby');
+    expect(element.querySelectorAll('a')).toHaveLength(1);
+  });
+
   it('shows who invites with their faction, and joins with the chosen faction', async () => {
     const { harness, element } = await open('ABC234');
 

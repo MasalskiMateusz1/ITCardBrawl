@@ -12,6 +12,13 @@ export interface Messages {
     brandAccent: string;
   };
   signIn: {
+    // Sign-in screen (Login.dc.html): headline, lead, footnote and the decorative pills.
+    title: string;
+    lead: string;
+    footnote: string;
+    pillDevelopers: string;
+    versus: string;
+    pillTesters: string;
     withGithub: string;
     withGoogle: string;
     loginFailed: string;
@@ -19,6 +26,15 @@ export interface Messages {
     loggedOut: string;
   };
   lobby: {
+    // Lobby menu (Main.dc.html): headline, rule-number subtitle, nav label and the user chip.
+    title: string;
+    /** The rule numbers come from game/rules.ts (a mirror of MatchRules). */
+    subtitle: (maxHp: number, deckSize: number) => string;
+    menuLabel: string;
+    /** Accessible name of the user chip (avatar, name, provider). */
+    userChip: string;
+    /** The sign-in provider's name, after the player's name in the user chip. */
+    provider: Record<'github' | 'google', string>;
     welcome: (name: string) => string;
     newMatch: string;
     /** The link to the invite screen (a match against a friend). */

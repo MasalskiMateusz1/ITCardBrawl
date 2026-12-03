@@ -88,6 +88,19 @@ describe('PlayFriend', () => {
     return element.querySelector<HTMLButtonElement>('button.create')!;
   }
 
+  it('has its own header with the brand, the language switch and a link back to the menu', async () => {
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const header = element.querySelector('header')!;
+    expect(header.querySelector('app-brand-mark')?.classList).toContain('md');
+    expect(header.querySelector('app-language-switch')).not.toBeNull();
+    const back = header.querySelector('a');
+    expect(back?.getAttribute('href')).toBe('/');
+    expect(back?.classList).toContain('btn');
+    expect(text(back)).toBe('Wróć do lobby');
+    expect(element.querySelectorAll('a')).toHaveLength(1);
+  });
+
   it('creates an invite with the chosen faction and shows its code and link', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
