@@ -569,7 +569,7 @@ describe('MatchTable', () => {
     expect(text(element.querySelector('app-hover-card .text'))).toBe('Writes code.');
   });
 
-  // The transport cancels a superseded resync (see http-match-transport.spec.ts).
+  // The transport cancels a superseded resync (see stomp-match-transport.spec.ts).
   it('resyncs on each rapid language switch and renders only the last', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
@@ -3247,6 +3247,19 @@ describe('MatchTable', () => {
       await fixture.whenStable();
 
       expect(text(element.querySelector('.turn'))).toBe('Tura 2 — tura przeciwnika');
+    });
+
+    it('ignores a view nobody asked for that repeats the table, so the hand keeps flying in', async () => {
+      const match = matchView();
+      const fixture = await renderFixture(match);
+      const element = fixture.nativeElement as HTMLElement;
+      expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
+
+      // E.g. the resync after the socket connects: the same state, as a new object.
+      transport.emit(structuredClone(match));
+      await fixture.whenStable();
+
+      expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
     });
 
     it('gives up a move unanswered for 10 s and resyncs', async () => {

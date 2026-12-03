@@ -63,6 +63,13 @@ export class FakeMatchTransport extends MatchTransport {
     return sent.requestId;
   }
 
+  /** How many times `disconnect` was called. */
+  disconnects = 0;
+
+  disconnect(): void {
+    this.disconnects++;
+  }
+
   resync(): void {
     for (const earlier of this.resyncs) {
       earlier.cancelled = true;

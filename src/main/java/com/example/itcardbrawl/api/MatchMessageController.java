@@ -24,8 +24,8 @@ import org.springframework.stereotype.Controller;
 /**
  * Moves over STOMP: SENDs to {@code /app/match.play}, {@code /app/match.attack} and {@code /app/match.end-turn}. The
  * result is pushed to every player of the match ({@link MatchUpdates}); a rejected move is reported to its sender only,
- * with the codes mirroring the REST answers (409 → {@link MatchError#STALE}, 400 → {@link MatchError#REJECTED},
- * 404 → {@link MatchError#NOT_FOUND}).
+ * with the code {@link MatchError#STALE}, {@link MatchError#REJECTED} or {@link MatchError#NOT_FOUND}. STOMP is the only
+ * move transport: the REST API keeps only starting a match and reading the current one.
  *
  * <p>The view's language comes from the SEND frame's {@code Accept-Language} native header, as over HTTP.
  */
@@ -119,16 +119,16 @@ public class MatchMessageController {
 
 	}
 
-	/** {@link MatchController.PlayRequest} plus the match and the client's request id. */
+	/** Plays card {@code instanceId}; {@code target} is {@code null} for a card that takes no target. */
 	public record PlayMessage(UUID matchId, String requestId, int turn, int instanceId,
 			MatchController.TargetRequest target) {
 	}
 
-	/** {@link MatchController.AttackRequest} plus the match and the client's request id. */
+	/** {@code targetId == null} means an attack on the opponent player (their HP). */
 	public record AttackMessage(UUID matchId, String requestId, int turn, int attackerId, Integer targetId) {
 	}
 
-	/** {@link MatchController.EndTurnRequest} plus the match and the client's request id. */
+	/** Ends the sender's turn. {@code turn} lets the server reject a move made against a stale view. */
 	public record EndTurnMessage(UUID matchId, String requestId, int turn) {
 	}
 

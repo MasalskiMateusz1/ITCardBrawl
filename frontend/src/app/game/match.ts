@@ -374,9 +374,10 @@ export type MatchView = {
 };
 
 /**
- * A move sent to the backend (MatchController's request records plus `matchId`). `kind` names the
- * move; `turn` lets the backend reject a move made against a stale view; `target` is `null` for a
- * card that takes no target; `targetId === null` attacks the opponent player.
+ * A move sent to the backend (MatchMessageController's messages, sent to `/app/match.<kind>`
+ * with a `requestId`). `kind` names the move; `turn` lets the backend reject a move made against a
+ * stale view; `target` is `null` for a card that takes no target; `targetId === null` attacks the
+ * opponent player.
  */
 export type MatchMoveRequest =
   | { kind: 'play'; matchId: string; turn: number; instanceId: number; target: Target | null }
@@ -385,7 +386,7 @@ export type MatchMoveRequest =
 
 /**
  * A view delivered by the match transport. `requestId` is the id `send` returned for the move this
- * view answers; `null` for a view no move of this table asked for (a resync, later a push).
+ * view answers; `null` for a view no move of this table asked for (a resync, or a push).
  */
 export type MatchPush = {
   requestId: string | null;
@@ -393,9 +394,10 @@ export type MatchPush = {
 };
 
 /**
- * Why a move or a resync failed: `STALE` (the view was out of date, HTTP 409), `REJECTED` (an
- * illegal move, 400), `NOT_FOUND` (no such match, 404), `UNAUTHORIZED` (signed out, 401; the auth
- * interceptor redirects), `FAILED` (anything else, e.g. a server or network error).
+ * Why a move or a resync failed. From the server's error queue: `STALE` (the view was out of
+ * date), `REJECTED` (an illegal move), `NOT_FOUND` (no such match; also a resync's 404). Client-side
+ * only: `UNAUTHORIZED` (a resync's 401, signed out; the auth interceptor redirects), `FAILED`
+ * (anything else, e.g. a server error, or a move sent while the socket was down or lost with it).
  */
 export type MatchErrorCode = 'STALE' | 'REJECTED' | 'NOT_FOUND' | 'UNAUTHORIZED' | 'FAILED';
 

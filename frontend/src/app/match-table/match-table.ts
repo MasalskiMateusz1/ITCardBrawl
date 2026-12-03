@@ -1415,6 +1415,16 @@ export class MatchTable {
     } else if (this.busy()) {
       this.queuedViews.push(view);
     } else {
+      this.showIfChanged(view);
+    }
+  }
+
+  /**
+   * Shows a view nobody asked for unless it repeats the table as shown (e.g. the resync after the
+   * socket connects): showing the same state again would cut the hand's fly-in.
+   */
+  private showIfChanged(view: MatchView): void {
+    if (JSON.stringify(view) !== JSON.stringify(this.match())) {
       this.show(view);
     }
   }
@@ -1479,7 +1489,7 @@ export class MatchTable {
    */
   private whenIdle(): void {
     while (this.queuedViews.length > 0 && !this.busy()) {
-      this.show(this.queuedViews.shift()!);
+      this.showIfChanged(this.queuedViews.shift()!);
     }
     this.endTurnIfTimeUp();
   }

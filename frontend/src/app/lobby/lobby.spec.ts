@@ -3,18 +3,27 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AuthService, Player } from '../auth.service';
+import { FakeMatchTransport } from '../game/fake-match-transport';
+import { MatchTransport } from '../game/match-transport';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { Lobby } from './lobby';
 
 describe('Lobby', () => {
   let httpTesting: HttpTestingController;
+  let transport: FakeMatchTransport;
 
   beforeEach(async () => {
     // Polish before LanguageService is created (jsdom reports navigator.language = en-US).
     localStorage.setItem(LANGUAGE_STORAGE_KEY, 'pl');
+    transport = new FakeMatchTransport();
     await TestBed.configureTestingModule({
       imports: [Lobby],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: MatchTransport, useValue: transport },
+      ],
     }).compileComponents();
 
     httpTesting = TestBed.inject(HttpTestingController);
@@ -74,6 +83,7 @@ describe('Lobby', () => {
 
     expect(navigateByUrl).toHaveBeenCalledWith('/sign-in?logout');
     expect(TestBed.inject(AuthService).user()).toBeNull();
+    expect(transport.disconnects).toBe(1);
   });
 
   it('shows an error and stays in the lobby when logout fails with 500', async () => {
@@ -91,6 +101,7 @@ describe('Lobby', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'Nie udało się wylogować — spróbuj ponownie.',
     );
+    expect(transport.disconnects).toBe(0);
   });
 
   it('disables the logout button while the request is in flight', async () => {

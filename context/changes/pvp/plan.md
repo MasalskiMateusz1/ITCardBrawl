@@ -836,12 +836,12 @@ phase.
 
 #### Automated
 
-- [ ] 4.1 Backend suite passes: `./mvnw -B verify`
-- [ ] 4.2 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 4.3 Production build passes: `cd frontend && npm run build`
-- [ ] 4.4 E2E passes with the WebSocket mocked via `page.routeWebSocket`: `cd frontend && npm run e2e`
-- [ ] 4.5 New `stomp-match-transport.spec.ts`: CSRF header on CONNECT, resync after reconnect, error frames → `MatchError`
-- [ ] 4.6 No REST move endpoints remain in `MatchController.java`
+- [x] 4.1 Backend suite passes: `./mvnw -B verify`
+- [x] 4.2 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 4.3 Production build passes: `cd frontend && npm run build`
+- [x] 4.4 E2E passes with the WebSocket mocked via `page.routeWebSocket`: `cd frontend && npm run e2e`
+- [x] 4.5 New `stomp-match-transport.spec.ts`: CSRF header on CONNECT, resync after reconnect, error frames → `MatchError`
+- [x] 4.6 No REST move endpoints remain in `MatchController.java`
 
 #### Manual
 

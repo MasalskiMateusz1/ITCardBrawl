@@ -2,7 +2,6 @@ package com.example.itcardbrawl.api;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 import com.example.itcardbrawl.config.PlayerAuthenticationToken;
 import com.example.itcardbrawl.game.CardCatalog;
@@ -11,17 +10,13 @@ import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.MatchOutcome;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchService;
-import com.example.itcardbrawl.game.Move;
-import com.example.itcardbrawl.game.StaleMoveException;
 import com.example.itcardbrawl.game.Target;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -76,45 +71,6 @@ public class MatchController {
 		return respond(matchService.current(playerKey(authentication)).orElse(null), locale);
 	}
 
-	@PostMapping(path = "/matches/{matchId}/play", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<MatchView> play(@PathVariable UUID matchId, @RequestBody PlayRequest request,
-			OAuth2AuthenticationToken authentication, Locale locale) {
-		// The target side arrives relative to the caller; the sides of a match never change, so it can be resolved
-		// before the move. A caller outside the match gets a stale/404 answer from the service anyway.
-		Match.Side viewer = matchService.sideIn(matchId, playerKey(authentication)).orElse(Match.Side.PLAYER);
-		return move(authentication, matchId, request.turn(),
-				new Move.PlayCard(request.instanceId(), target(request.target(), viewer)), locale);
-	}
-
-	@PostMapping(path = "/matches/{matchId}/attack", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<MatchView> attack(@PathVariable UUID matchId, @RequestBody AttackRequest request,
-			OAuth2AuthenticationToken authentication, Locale locale) {
-		return move(authentication, matchId, request.turn(), new Move.Attack(request.attackerId(), request.targetId()),
-				locale);
-	}
-
-	@PostMapping(path = "/matches/{matchId}/end-turn", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<MatchView> endTurn(@PathVariable UUID matchId, @RequestBody EndTurnRequest request,
-			OAuth2AuthenticationToken authentication, Locale locale) {
-		return move(authentication, matchId, request.turn(), new Move.EndTurn(), locale);
-	}
-
-	// A stale move (a different match or turn) — the state is unchanged, the SPA should refresh the view.
-	@ExceptionHandler(StaleMoveException.class)
-	public ResponseEntity<ErrorView> staleMove(StaleMoveException ex) {
-		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(ex.getMessage()));
-	}
-
-	@ExceptionHandler(IllegalMoveException.class)
-	public ResponseEntity<ErrorView> illegalMove(IllegalMoveException ex) {
-		return ResponseEntity.badRequest().body(new ErrorView(ex.getMessage()));
-	}
-
-	private ResponseEntity<MatchView> move(OAuth2AuthenticationToken authentication, UUID matchId, int turn, Move move,
-			Locale locale) {
-		return respond(matchService.move(playerKey(authentication), matchId, turn, move).orElse(null), locale);
-	}
-
 	// No current match for the player yields 404.
 	private ResponseEntity<MatchView> respond(MatchOutcome outcome, Locale locale) {
 		return outcome == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(view(outcome, locale));
@@ -134,9 +90,6 @@ public class MatchController {
 	public record StartMatchRequest(String factionId) {
 	}
 
-	public record PlayRequest(int turn, int instanceId, TargetRequest target) {
-	}
-
 	/** {@code side} is relative to the caller: {@code PLAYER} is their own side. */
 	public record TargetRequest(String kind, Integer instanceId, Match.Side side) {
 	}
@@ -153,16 +106,6 @@ public class MatchController {
 			return new Target.Player(request.side().absoluteFrom(viewer));
 		}
 		throw new IllegalMoveException("Nieprawidłowy cel wydarzenia");
-	}
-
-	/** {@code targetId == null} means an attack on the player (the opponent's HP). */
-	public record AttackRequest(int turn, int attackerId, Integer targetId) {
-	}
-
-	public record EndTurnRequest(int turn) {
-	}
-
-	public record ErrorView(String message) {
 	}
 
 }
