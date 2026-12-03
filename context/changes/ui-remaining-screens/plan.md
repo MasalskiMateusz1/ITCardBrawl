@@ -704,10 +704,10 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Automated
 
-- [ ] 4.1 Sign-in and lobby specs pass
-- [ ] 4.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false`
+- [x] 4.1 Sign-in and lobby specs pass — 124b02a
+- [x] 4.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false` — 124b02a
 - [ ] 4.3 Production build passes without a component style budget warning
-- [ ] 4.4 No hard-coded values in sign-in and lobby CSS
+- [x] 4.4 No hard-coded values in sign-in and lobby CSS — 124b02a
 
 #### Manual
 
