@@ -273,6 +273,20 @@ body {
   color: var(--color-on-accent);
 }
 
+/* A destructive action (the resign confirm): filled with the danger accent. */
+.btn-danger {
+  --btn-accent: var(--color-danger);
+  border-color: transparent;
+  background-color: var(--btn-accent);
+  color: var(--color-on-danger);
+}
+
+.btn-danger:hover {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--btn-accent) 85%, var(--color-bg));
+  color: var(--color-on-danger);
+}
+
 .btn-secondary {
   border-color: var(--color-border-strong);
 }

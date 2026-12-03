@@ -73,11 +73,18 @@ describe('Resign', () => {
     expect(element(fixture).querySelector('.resign-overlay')).toBeNull();
   });
 
-  it('keeps playing with its button, the close button or Escape, focusing the resign button', async () => {
+  it('has no close button of its own: Graj dalej already keeps playing', async () => {
+    const fixture = await render();
+    const overlay = await ask(fixture);
+
+    expect(overlay.querySelector('.overlay-close')).toBeNull();
+    expect(overlay.querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('keeps playing with its button or Escape, focusing the resign button', async () => {
     const fixture = await render();
     const close = [
       (overlay: HTMLElement) => overlay.querySelector<HTMLButtonElement>('.resign-cancel')!.click(),
-      (overlay: HTMLElement) => overlay.querySelector<HTMLButtonElement>('.overlay-close')!.click(),
       (overlay: HTMLElement) =>
         overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     ];

@@ -9,6 +9,7 @@ import { BoardOverlay } from './board-overlay';
     <app-board-overlay
       [title]="title()"
       [closable]="closable()"
+      [closeButton]="closeButton()"
       (closed)="closedCount = closedCount + 1"
     >
       <p class="content">Treść</p>
@@ -18,6 +19,7 @@ import { BoardOverlay } from './board-overlay';
 class Host {
   readonly title = signal('Twój cmentarz');
   readonly closable = signal(true);
+  readonly closeButton = signal(true);
   closedCount = 0;
 }
 
@@ -32,9 +34,10 @@ describe('BoardOverlay', () => {
     localStorage.clear();
   });
 
-  async function render(closable = true): Promise<ComponentFixture<Host>> {
+  async function render(closable = true, closeButton = true): Promise<ComponentFixture<Host>> {
     const fixture = TestBed.createComponent(Host);
     fixture.componentInstance.closable.set(closable);
+    fixture.componentInstance.closeButton.set(closeButton);
     await fixture.whenStable();
     return fixture;
   }
@@ -89,5 +92,13 @@ describe('BoardOverlay', () => {
     expect(overlay(fixture).querySelector('.overlay-close')).toBeNull();
     escape(overlay(fixture));
     expect(fixture.componentInstance.closedCount).toBe(0);
+  });
+
+  it('hides its close button without closeButton, and still closes on Escape', async () => {
+    const fixture = await render(true, false);
+
+    expect(overlay(fixture).querySelector('.overlay-close')).toBeNull();
+    escape(overlay(fixture).querySelector('h2')!);
+    expect(fixture.componentInstance.closedCount).toBe(1);
   });
 });
