@@ -3,6 +3,8 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Router, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
+import { RULES } from '../game/rules';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { CardFaceView, CardType, FactionSummary } from '../game/match';
 import { LanguageService } from '../i18n/language.service';
 import { Messages } from '../i18n/messages';
@@ -39,7 +41,7 @@ type FactionTile = {
  * against the computer as that faction on one click.
  */
 @Component({
-  imports: [RouterLink, Card, Notice],
+  imports: [RouterLink, Card, LanguageSwitch, Notice],
   selector: 'app-new-match',
   styleUrl: './new-match.css',
   templateUrl: './new-match.html',
@@ -50,6 +52,7 @@ export class NewMatch {
   private readonly languageService = inject(LanguageService);
 
   protected readonly texts = this.languageService.texts;
+  protected readonly rules = RULES;
   protected readonly factions = signal<FactionSummary[]>([]);
   protected readonly tiles = computed<FactionTile[]>(() => {
     const texts = this.texts();

@@ -39,6 +39,8 @@ export interface Messages {
     newMatch: string;
     /** The link to the invite screen (a match against a friend). */
     playFriend: string;
+    /** The link to the rules screen. */
+    rules: string;
     resumeMatch: string;
     logout: string;
     logoutFailed: string;
@@ -63,7 +65,8 @@ export interface Messages {
     playAs: (factionName: string) => string;
     /** The clicked tile's pill while the match is starting. */
     starting: string;
-    deckLine: string;
+    /** The deck size comes from game/rules.ts (a mirror of MatchRules). */
+    deckLine: (deckSize: number) => string;
     footerHint: string;
   };
   /** The host's screen: pick a faction, create an invite, share it and wait. */

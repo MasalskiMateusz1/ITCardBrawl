@@ -16,7 +16,7 @@ export const en: Messages = {
   },
   signIn: {
     title: 'A card game for people in\u00a0IT',
-    lead: 'Developers versus Testers. A short match against the computer, right in your browser — nothing to install.',
+    lead: 'Developers versus Testers. A short match against the computer or a friend, right in your browser — nothing to install.',
     footnote:
       'You sign in with your GitHub or Google account — the game stores no passwords. An account is required to play.',
     pillDevelopers: 'Developers',
@@ -31,13 +31,14 @@ export const en: Messages = {
   lobby: {
     title: 'Ready for another sprint?',
     subtitle: (maxHp, deckSize) =>
-      `Match vs computer · ${maxHp} HP · ready-made ${deckSize}-card deck`,
+      `Vs computer or a friend · ${maxHp} HP · ready-made ${deckSize}-card deck`,
     menuLabel: 'Main menu',
     userChip: 'Signed-in player',
     provider: { github: 'GitHub', google: 'Google' },
     welcome: (name) => `Welcome, ${name}`,
     newMatch: 'New match',
     playFriend: 'Play a friend',
+    rules: 'Rules',
     resumeMatch: 'Resume match',
     logout: 'Sign out',
     logoutFailed: 'Could not sign out — please try again.',
@@ -56,7 +57,8 @@ export const en: Messages = {
     play: 'Play',
     playAs: (factionName) => `Play as ${factionName}`,
     starting: 'Starting…',
-    deckLine: 'Ready-made 30-card deck: faction cards + shared neutral cards',
+    deckLine: (deckSize) =>
+      `Ready-made ${deckSize}-card deck: faction cards + shared neutral cards`,
     footerHint:
       'Click a faction to start right away. The computer plays the other faction; the starting side is random, and the second side gets a Rubber duck.',
   },

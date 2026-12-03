@@ -24,7 +24,7 @@ export const pl: Messages = {
   },
   signIn: {
     title: 'Gra karciana dla ludzi z\u00a0IT',
-    lead: 'Developerzy kontra Testerzy. Krótka partia z komputerem w przeglądarce — bez instalacji.',
+    lead: 'Developerzy kontra Testerzy. Krótka partia z komputerem lub ze znajomym w przeglądarce — bez instalacji.',
     footnote:
       'Logujesz się kontem GitHub lub Google — gra nie przechowuje haseł. Konto jest potrzebne, żeby zagrać.',
     pillDevelopers: 'Developerzy',
@@ -39,13 +39,14 @@ export const pl: Messages = {
   lobby: {
     title: 'Gotowy na kolejny sprint?',
     subtitle: (maxHp, deckSize) =>
-      `Partia z komputerem · ${maxHp} HP · gotowa talia ${deckSize} kart`,
+      `Z komputerem lub ze znajomym · ${maxHp} HP · gotowa talia ${deckSize} kart`,
     menuLabel: 'Menu główne',
     userChip: 'Zalogowany gracz',
     provider: { github: 'GitHub', google: 'Google' },
     welcome: (name) => `Witaj, ${name}`,
     newMatch: 'Nowa partia',
     playFriend: 'Zagraj ze znajomym',
+    rules: 'Zasady gry',
     resumeMatch: 'Wróć do partii',
     logout: 'Wyloguj',
     logoutFailed: 'Nie udało się wylogować — spróbuj ponownie.',
@@ -64,7 +65,8 @@ export const pl: Messages = {
     play: 'Zagraj',
     playAs: (factionName) => `Zagraj jako ${factionName}`,
     starting: 'Rozpoczynanie…',
-    deckLine: 'Gotowa talia 30 kart: karty frakcji + wspólne karty neutralne',
+    deckLine: (deckSize) =>
+      `Gotowa talia ${deckSize} kart: karty frakcji + wspólne karty neutralne`,
     footerHint:
       'Kliknij frakcję, żeby od razu zacząć. Komputer zagra drugą frakcją; kto zaczyna — losowo, a druga strona dostaje Gumową kaczkę.',
   },

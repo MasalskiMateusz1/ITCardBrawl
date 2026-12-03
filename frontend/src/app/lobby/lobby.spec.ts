@@ -102,7 +102,7 @@ describe('Lobby', () => {
     expect(headings).toHaveLength(1);
     expect(headings[0].textContent?.trim()).toBe('Gotowy na kolejny sprint?');
     expect(element.querySelector('.subtitle')?.textContent?.trim()).toBe(
-      `Partia z komputerem · ${RULES.maxHp} HP · gotowa talia ${RULES.deckSize} kart`,
+      `Z komputerem lub ze znajomym · ${RULES.maxHp} HP · gotowa talia ${RULES.deckSize} kart`,
     );
     expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe('Menu główne');
   });
@@ -219,6 +219,17 @@ describe('Lobby', () => {
       candidate.textContent?.includes('Zagraj ze znajomym'),
     );
     expect(link?.getAttribute('href')).toBe('/play-friend');
+  });
+
+  it('links to the rules screen last in the menu', async () => {
+    signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
+
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const links = Array.from(element.querySelectorAll('nav a'));
+    const last = links[links.length - 1];
+    expect(last?.textContent?.trim()).toBe('Zasady gry');
+    expect(last?.getAttribute('href')).toBe('/rules');
   });
 
   describe('after the invite screen sent the host back', () => {

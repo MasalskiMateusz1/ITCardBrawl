@@ -19,6 +19,7 @@
       <p class="eyebrow">{{ texts().newMatch.eyebrow }}</p>
       <h1>{{ texts().newMatch.heading }}</h1>
     </div>
+    <app-language-switch class="language" />
   </header>
 
   @if (errorText(); as text) {
@@ -65,7 +66,7 @@
             }
           </span>
         }
-        <span class="deck">{{ texts().newMatch.deckLine }}</span>
+        <span class="deck">{{ texts().newMatch.deckLine(rules.deckSize) }}</span>
         <!-- The button's name carries the action; the cards only illustrate the faction. -->
         <span class="showcase" aria-hidden="true">
           @if (tile.full; as card) {

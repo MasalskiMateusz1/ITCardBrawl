@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { GameService } from '../game/game.service';
+import { RULES } from '../game/rules';
 import { CardFaceView, FactionSummary, MatchView } from '../game/match';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { NewMatch } from './new-match';
@@ -302,6 +303,22 @@ describe('NewMatch', () => {
       candidate.textContent?.includes('Menu'),
     );
     expect(link?.getAttribute('href')).toBe('/');
+  });
+
+  it('takes the deck size in the deck line from the RULES mirror', async () => {
+    const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('.deck')?.textContent).toContain(
+      `Gotowa talia ${RULES.deckSize} kart`,
+    );
+  });
+
+  it('offers the language switch in the header', async () => {
+    const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('header app-language-switch [role="group"]')).not.toBeNull();
   });
 
   it('renders in English when English is chosen', async () => {

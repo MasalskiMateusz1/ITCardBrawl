@@ -24,6 +24,10 @@
   min-height: var(--control-md);
 }
 
+.header .language {
+  margin-inline-start: auto;
+}
+
 .header .btn {
   font-size: var(--text-md);
 }

@@ -30,7 +30,11 @@ export class Lobby {
     ([...(this.user()?.displayName ?? '')][0] ?? '').toLocaleUpperCase(),
   );
   // Keep the table reachable if the lobby's status request fails.
-  protected readonly canResume = toSignal(inject(GameService).hasActiveMatch().pipe(catchError(() => of(true))));
+  protected readonly canResume = toSignal(
+    inject(GameService)
+      .hasActiveMatch()
+      .pipe(catchError(() => of(true))),
+  );
   /** A flag, not text — the message is taken from the dictionary at render time. */
   protected readonly logoutFailed = signal(false);
   protected readonly loggingOut = signal(false);
