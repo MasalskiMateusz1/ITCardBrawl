@@ -7,6 +7,13 @@
   display: block;
   perspective: 900px;
   transition: transform 0.12s ease-out;
+  /*
+   * Always on its own compositor layer. The draw-in (a transform animation on this host) promotes
+   * the card for its run, and Chrome demotes it again only some time after it ends; a layer and a
+   * paint into the parent land a sub-pixel apart, so the hand row looked different depending on
+   * when it was drawn. Kept on a layer, it draws the same every time (and the hover lift is smooth).
+   */
+  will-change: transform;
   --draw: 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) calc(var(--draw-i, 0) * 0.12s) backwards;
 }
 

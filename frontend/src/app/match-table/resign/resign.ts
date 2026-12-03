@@ -14,8 +14,8 @@ import { BoardOverlay } from '../board-overlay/board-overlay';
 
 /**
  * The resign button at the foot of the opponent's column, with its confirm step: an overlay that
- * names what resigning does, with the resign and keep-playing buttons (Escape or its close button
- * keep playing too, and focus goes back to the button). Confirming emits `resigned`; the table
+ * names what resigning does, with the resign and keep-playing buttons (Escape keeps playing too; the
+ * overlay has no close button of its own, and focus goes back to the button). Confirming emits `resigned`; the table
  * sends the move.
  */
 @Component({

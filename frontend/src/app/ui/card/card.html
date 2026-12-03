@@ -2,6 +2,7 @@
   class="card"
   [class.selected]="selected()"
   [class.not-playable]="!playable()"
+  [class.has-stats]="isCharacter()"
   [attr.aria-label]="name()"
 >
   <div class="head">
@@ -55,7 +56,7 @@
     <div class="line" [class.trapped-chip]="trapped()">{{ compactLine() }}</div>
   } @else {
     <div class="type-line">{{ typeLine() }}</div>
-    <div class="body">
+    <div class="body" [class.foot]="!text()">
       @if (keyword(); as kw) {
         <span class="keyword">{{ kw }}</span>
       }

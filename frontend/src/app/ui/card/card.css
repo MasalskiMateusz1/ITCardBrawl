@@ -246,8 +246,8 @@
 
 .stat {
   position: absolute;
-  top: 154px;
-  left: 2px;
+  bottom: -8px;
+  left: -8px;
   border: 2px solid var(--color-surface);
   background-color: var(--color-attack);
   color: var(--color-on-attack);
@@ -255,21 +255,22 @@
 
 .stat.hp {
   left: auto;
-  right: 2px;
+  right: -8px;
   background-color: var(--color-danger);
   color: var(--color-on-danger);
 }
 
 :host(.compact) .stat {
-  top: auto;
-  bottom: -8px;
-  left: -8px;
   font-size: 15px;
 }
 
-:host(.compact) .stat.hp {
-  left: auto;
-  right: -8px;
+/*
+ * The stat badges sit on the bottom corners (both variants), so the full card's bottom content
+ * (the flavour text, or the body when there is none) keeps clear of them.
+ */
+.card.has-stats .text,
+.card.has-stats .body.foot {
+  padding-inline: calc(var(--badge) / 2);
 }
 
 /* Modified (effective != base) or damaged stat: the design draws no marker, so a text ring. */

@@ -14,7 +14,8 @@ let nextId = 0;
 /**
  * An overlay over the board's main column (Board.dc.html B:113-152): a titled panel for the
  * graveyard or the game over. It is a non-modal dialog: it traps nothing, and focus moves to its
- * heading once when it opens. A `closable` overlay closes with its close button or Escape (handled
+ * heading once when it opens. A `closable` overlay closes with its close button (unless `closeButton` is false, when the
+ * content brings its own dismiss button) or Escape (handled
  * on the overlay itself, no global listener) by emitting `closed`; the opener restores focus.
  * `dim` lets the board show through (game over) instead of the solid overlay surface.
  */
@@ -34,6 +35,8 @@ export class BoardOverlay {
 
   readonly title = input.required<string>();
   readonly closable = input(true);
+  /** Shows the close button of a `closable` overlay; without it, Escape still closes it. */
+  readonly closeButton = input(true);
   readonly dim = input(false);
 
   readonly closed = output<void>();
