@@ -16,6 +16,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { AuthService } from '../auth.service';
 import { GameService } from '../game/game.service';
 import {
   ABANDON_AFTER_TIMEOUTS,
@@ -39,6 +40,7 @@ import { Card } from '../ui/card/card';
 import { ActiveEventsList } from './active-events-list/active-events-list';
 import { AimArrow } from './aim-arrow/aim-arrow';
 import { BoardOverlay } from './board-overlay/board-overlay';
+import { Rematch } from './rematch/rematch';
 import { BoardSkeleton } from './board-skeleton/board-skeleton';
 import { BoardSlot } from './board-slot/board-slot';
 import { DamageFloats, FxCue, FxDirective, leaveBoard } from './fx/attack-fx';
@@ -190,6 +192,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     ActiveEventsList,
     AimArrow,
     BoardOverlay,
+    Rematch,
     BoardSkeleton,
     BoardSlot,
     DamageFloats,
@@ -223,6 +226,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
   },
 })
 export class MatchTable {
+  protected readonly user = inject(AuthService).user;
   private readonly gameService = inject(GameService);
   private readonly transport = inject(MatchTransport);
   private readonly router = inject(Router);
@@ -238,6 +242,7 @@ export class MatchTable {
    * 1 up to 1600×900, then uniformly with the viewport, so a big screen shows the same board larger.
    */
   protected readonly uiScale = signal(boardScale());
+  protected readonly rematchPanel = viewChild(Rematch);
   protected readonly match = signal<MatchView | null>(null);
   /** True while a move request is in flight — every move button is disabled then. */
   protected readonly pending = signal(false);
@@ -1476,7 +1481,7 @@ export class MatchTable {
    * Shows a view nobody asked for unless it repeats the table as shown (e.g. the resync after the
    * socket connects): showing the same state again would cut the hand's fly-in.
    */
-  private showIfChanged(view: MatchView): void {
+  protected showIfChanged(view: MatchView): void {
     if (JSON.stringify(view) !== JSON.stringify(this.match())) {
       this.show(view);
     }

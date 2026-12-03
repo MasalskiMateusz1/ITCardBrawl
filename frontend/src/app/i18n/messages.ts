@@ -19,6 +19,7 @@ export interface Messages {
     newMatch: string;
     /** The link to the invite screen (a match against a friend). */
     playFriend: string;
+    resumeMatch: string;
     logout: string;
     logoutFailed: string;
     /** Shown after the waiting screen sent the host back: the invite expired or was cancelled. */
@@ -148,8 +149,16 @@ export interface Messages {
     resigned: (won: boolean) => string;
     /** … and for an abandoned one (`turns` timed-out turns in a row). */
     abandoned: (won: boolean, turns: number) => string;
-    playAgain: string;
-    /** The result overlay's link back to the lobby after a PvP match (no rematch). */
+    rematch: string;
+    waitingRematch: string;
+    cancelRematch: string;
+    acceptRematch: string;
+    rematchLEFT: string;
+    rematchWITHDRAWN: string;
+    rematchEXPIRED: string;
+    rematchFailed: string;
+    incomingRematch: (name: string) => string;
+    /** Leaves the result overlay for the lobby. */
     resultBackToLobby: string;
   };
   cardType: Record<CardType, string>;

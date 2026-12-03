@@ -375,7 +375,15 @@ export type ReplayStep = {
  * `actions` are what the player's own move (play or attack) did, empty otherwise; `fxMs` is their
  * total duration.
  */
+export type RematchOffer = {
+  state: 'OFFERED' | 'CANCELLED' | 'EXPIRED';
+  byMe: boolean;
+  factionId: string | null;
+  reason: 'LEFT' | 'WITHDRAWN' | 'EXPIRED' | null;
+};
+
 export type MatchView = {
+  rematch?: RematchOffer | null;
   matchId: string;
   status: MatchStatus;
   turn: TurnView;

@@ -85,7 +85,7 @@ public class MatchService {
 	}
 
 	/** {@link #start(String, String)} with the player's name and avatar. */
-	public MatchOutcome start(Participant.Human player, String factionId) {
+	public synchronized MatchOutcome start(Participant.Human player, String factionId) {
 		requireNotInPvp(player.playerKey());
 		Match match = factory.create(factionId);
 		Entry entry = Entry.computer(match, player, null);
@@ -98,6 +98,7 @@ public class MatchService {
 		// The starting step is the factory match: its actions start at the beginning of the log.
 		entry = entry.nextTurn(match, deadline(entry, match, replay, 0, NO_MOVE, clock.instant()));
 		store.save(entry);
+		events.publishEvent(new RematchService.Started(entry.playerKeys()));
 		return outcome(entry, Side.PLAYER, replay, 0, NO_MOVE);
 	}
 
@@ -110,7 +111,7 @@ public class MatchService {
 	 * @throws IllegalArgumentException when a faction does not exist or is not playable, or both players are the same
 	 * @throws PvpMatchInProgressException when either player is in a PvP match in progress
 	 */
-	public MatchOutcome startPvp(Participant.Human host, String hostFactionId, Participant.Human guest,
+	public synchronized MatchOutcome startPvp(Participant.Human host, String hostFactionId, Participant.Human guest,
 			String guestFactionId) {
 		if (host.playerKey().equals(guest.playerKey())) {
 			throw new IllegalArgumentException("Gracz nie może grać sam ze sobą");
@@ -121,7 +122,16 @@ public class MatchService {
 		Entry entry = Entry.pvp(match, host, guest, null);
 		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()));
 		store.save(entry);
+		events.publishEvent(new RematchService.Started(entry.playerKeys()));
 		return outcome(entry, Side.OPPONENT, List.of(), 0, NO_MOVE);
+	}
+
+	void openedInvite(String playerKey) {
+		events.publishEvent(new RematchService.Started(List.of(playerKey)));
+	}
+
+	public boolean hasActiveMatch(String playerKey) {
+		return store.findByPlayer(playerKey).filter(entry -> entry.match().status() == Status.IN_PROGRESS).isPresent();
 	}
 
 	/** The player's current match is a PvP match in progress. */

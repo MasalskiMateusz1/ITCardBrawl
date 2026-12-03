@@ -35,16 +35,21 @@ class TurnDeadlineSweeperTests {
 
 	private final MutableClock clock = new MutableClock(Instant.parse("2026-01-01T12:00:00Z"));
 
-	private final List<Object> events = new ArrayList<>();
+	private final List<TurnTimedOut> events = new ArrayList<>();
 
 	// The player (host) always starts; shuffling from a fixed seed.
 	private final MatchService service = new MatchService(new MatchFactory(CATALOG, playerStarts()), new MatchEngine(),
 			new ComputerOpponent(new MatchEngine(), new PositionEvaluator(), new SplittableRandom(13)), store, clock,
-			events::add);
+			event -> {
+				if (event instanceof TurnTimedOut timeout) {
+					events.add(timeout);
+				}
+			});
 
 	private final InviteService invites = new InviteService(CATALOG, service, clock);
 
-	private final TurnDeadlineSweeper sweeper = new TurnDeadlineSweeper(store, service, invites);
+	private final TurnDeadlineSweeper sweeper = new TurnDeadlineSweeper(store, service, invites,
+			new RematchService(service, store, CATALOG, clock, event -> {}));
 
 	private static RandomGenerator playerStarts() {
 		SplittableRandom delegate = new SplittableRandom(11);

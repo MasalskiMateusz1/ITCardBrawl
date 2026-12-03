@@ -109,9 +109,9 @@ describe('Resign', () => {
 
     const overlay = await ask(fixture);
 
-    expect(text(opener(fixture))).toBe('Resign');
-    expect(text(overlay.querySelector('h2'))).toBe('Resign the match?');
-    expect(text(overlay.querySelector('.resign-confirm'))).toBe('Yes, resign');
+    expect(text(opener(fixture))).toBe('Surrender');
+    expect(text(overlay.querySelector('h2'))).toBe('Surrender this match?');
+    expect(text(overlay.querySelector('.resign-confirm'))).toBe('Yes, surrender');
     expect(text(overlay.querySelector('.resign-cancel'))).toBe('Keep playing');
   });
 });

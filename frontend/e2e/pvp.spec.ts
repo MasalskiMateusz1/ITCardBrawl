@@ -233,6 +233,25 @@ test("the other player's move is pushed, played out, and hands the turn back", a
   await expect(page.getByText('Przeciwnik zagrywa: Stażysta QA')).toBeVisible();
 });
 
+test('accepts a pushed rematch offer on the result screen', async ({ page }) => {
+  const socket = await mockMatch(page, resigned);
+  await page.route('**/api/factions', route => route.fulfill({ json: FACTIONS }));
+  await page.route('**/api/matches/e2e-pvp/rematch/accept', route => {
+    expect(route.request().postDataJSON()).toEqual({ factionId: 'testers' });
+    return route.fulfill({ status: 201, json: { ...pvp, matchId: 'rematch' } });
+  });
+  await page.goto('/match');
+  const dialog = page.getByRole('dialog', { name: 'Przegrana' });
+  await expect(dialog).toBeVisible();
+  await subscribed(socket);
+  socket.push({ ...resigned, rematch: { state: 'OFFERED', byMe: false, factionId: 'developers', reason: null } });
+  await expect(dialog.getByText(/Ada Lovelace chce rewanżu/)).toBeVisible();
+  await dialog.getByRole('radio', { name: /Testerzy/ }).check();
+  await dialog.getByRole('button', { name: 'Przyjmij' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Zakończ turę' })).toBeEnabled();
+});
+
 test('resigning asks first, then ends the match with the result for both', async ({ page }) => {
   const socket = await mockMatch(page, pvp, {
     answer: (destination) => (destination === '/app/match.resign' ? resigned : pvp),

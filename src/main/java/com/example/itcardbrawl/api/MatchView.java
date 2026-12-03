@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
+import com.example.itcardbrawl.game.RematchService;
 import com.example.itcardbrawl.game.Ability;
 import com.example.itcardbrawl.game.AbilityKeyword;
 import com.example.itcardbrawl.game.ActiveEvent;
@@ -38,7 +39,11 @@ import com.example.itcardbrawl.game.Target;
  */
 public record MatchView(UUID matchId, Match.Status status, TurnView turn, PlayerView player, OpponentView opponent,
 		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs,
-		MatchMode mode) {
+		MatchMode mode, RematchService.View rematch) {
+
+	MatchView withRematch(RematchService.View offer) {
+		return new MatchView(matchId, status, turn, player, opponent, result, log, replay, actions, fxMs, mode, offer);
+	}
 
 	/** The number of visible log entries sent (FX-only events do not count). */
 	static final int LOG_LIMIT = 100;
@@ -94,7 +99,7 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, viewer, humanSides,
 							opponentProfile, catalog, formatter, language))
 					.toList(),
-				actions, actions.stream().mapToInt(ActionView::durationMs).sum(), mode);
+				actions, actions.stream().mapToInt(ActionView::durationMs).sum(), mode, null);
 	}
 
 	/**

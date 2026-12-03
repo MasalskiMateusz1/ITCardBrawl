@@ -30,6 +30,20 @@ export class GameService {
     return this.http.post<MatchView>('/api/matches', { factionId });
   }
 
+  rematch(id: string, factionId: string, accept: boolean): Observable<MatchView> {
+    return this.http.post<MatchView>(`/api/matches/${id}/rematch${accept ? '/accept' : ''}`, { factionId });
+  }
+
+  cancelRematch(id: string, leaving = false): Observable<void> {
+    return this.http.delete<void>(`/api/matches/${id}/rematch`, {
+      params: leaving ? { leaving: true } : {},
+    });
+  }
+
+  hasActiveMatch(): Observable<boolean> {
+    return this.http.get<boolean>('/api/matches/current/active');
+  }
+
   /** The table's resync; moves travel over the match transport (STOMP), not through this service. */
   currentMatch(): Observable<MatchView> {
     return this.http.get<MatchView>('/api/matches/current');

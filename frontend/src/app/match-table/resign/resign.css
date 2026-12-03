@@ -1,10 +1,5 @@
-/*
- * The resign button and its confirm step. Only tokens. The host sits at the foot of the opponent's
- * column (a flex column), away from the move controls; the confirm overlay covers the whole table.
- */
 :host {
-  margin-top: auto;
-  align-self: flex-start;
+  align-self: flex-end;
 }
 
 .resign-actions {

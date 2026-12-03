@@ -2,8 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { catchError, finalize, of } from 'rxjs';
 import { AuthService } from '../auth.service';
+import { GameService } from '../game/game.service';
 import { LanguageService } from '../i18n/language.service';
 
 @Component({
@@ -19,6 +20,8 @@ export class Lobby {
 
   protected readonly texts = inject(LanguageService).texts;
   protected readonly user = this.authService.user;
+  // Keep the table reachable if the lobby's status request fails.
+  protected readonly canResume = toSignal(inject(GameService).hasActiveMatch().pipe(catchError(() => of(true))));
   /** A flag, not text — the message is taken from the dictionary at render time. */
   protected readonly logoutFailed = signal(false);
   protected readonly loggingOut = signal(false);

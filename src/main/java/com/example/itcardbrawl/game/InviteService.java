@@ -65,6 +65,7 @@ public class InviteService {
 		Instant now = clock.instant();
 		Invite invite = new Invite(newCode(now), host, factionId, now.plus(Invite.TTL));
 		invites.put(invite.code(), invite);
+		matchService.openedInvite(host.playerKey());
 		return new Created(invite, true);
 	}
 

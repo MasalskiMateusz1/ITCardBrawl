@@ -2,6 +2,7 @@ package com.example.itcardbrawl.api;
 
 import java.util.Map;
 
+import com.example.itcardbrawl.game.RematchService;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchOutcome;
@@ -64,6 +65,11 @@ public class MatchUpdates {
 				publish(outcome, side, playerKey);
 			}
 		});
+	}
+
+	@EventListener
+	public void rematchChanged(RematchService.Changed event) {
+		changed(event.outcome(), event.exceptKey());
 	}
 
 	/** A turn ended by the deadline: everyone but the player whose request noticed it is told. */

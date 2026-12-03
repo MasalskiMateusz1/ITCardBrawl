@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { FakeMatchTransport } from '../game/fake-match-transport';
+import { AuthService } from '../auth.service';
 import { GameService } from '../game/game.service';
 import {
   Action,
@@ -3560,7 +3561,13 @@ describe('MatchTable', () => {
       fixture.detectChanges();
     }
 
-    it("shows the other player's name, avatar and faction in their status panel", async () => {
+    it('shows each player’s own name, avatar and faction in their status panel', async () => {
+      TestBed.inject(AuthService).loadMe().subscribe();
+      httpTesting.expectOne('/api/me').flush({
+        provider: 'github',
+        displayName: 'Grace',
+        avatarUrl: 'https://example.com/grace.png',
+      });
       const element = await renderWithMatch(pvpView());
 
       const panel = element.querySelector('.status.opponent')!;
@@ -3569,9 +3576,12 @@ describe('MatchTable', () => {
       expect(panel.querySelector('img.avatar')?.getAttribute('src')).toBe(
         'https://example.com/ada.png',
       );
-      // The computer has no profile: faction only, no avatar image.
-      expect(text(element.querySelector('.status.player .name'))).toBe('Developerzy');
-      expect(element.querySelector('.status.player img')).toBeNull();
+      const ownPanel = element.querySelector('.status.player')!;
+      expect(text(ownPanel.querySelector('.name'))).toBe('Grace');
+      expect(text(ownPanel.querySelector('.faction-name'))).toBe('Developerzy');
+      expect(ownPanel.querySelector('img.avatar')?.getAttribute('src')).toBe(
+        'https://example.com/grace.png',
+      );
     });
 
     it('waits for the other player with their countdown, and never ends their turn', () => {
@@ -3690,7 +3700,7 @@ describe('MatchTable', () => {
       const fixture = await renderFixture(pvpView('OPPONENT'));
       const element = fixture.nativeElement as HTMLElement;
 
-      button(element, '.aside.left .resign').click();
+      button(element, '.aside.right .resign').click();
       await fixture.whenStable();
       const overlay = element.querySelector('.resign-overlay')!;
       expect(text(overlay.querySelector('h2'))).toBe('Poddać partię?');
@@ -3702,13 +3712,13 @@ describe('MatchTable', () => {
       const request = transport.expectSend('resign');
       expect(request.move).toEqual({ kind: 'resign', matchId: MATCH_ID });
       expect(element.querySelector('.resign-overlay')).toBeNull();
-      expect(button(element, '.aside.left .resign').disabled).toBe(true);
+      expect(button(element, '.aside.right .resign').disabled).toBe(true);
 
       request.reply(finished('OPPONENT', 'RESIGNED', 'PVP'));
       await fixture.whenStable();
       expect(text(element.querySelector('.result h2'))).toBe('Przegrana');
       expect(text(element.querySelector('.result-reason'))).toBe('Przegrywasz: poddajesz partię');
-      expect(element.querySelector('.aside.left .resign')).toBeNull();
+      expect(element.querySelector('.aside.right .resign')).toBeNull();
     });
 
     it('resigns while the computer moves are played back', () => {
@@ -3716,7 +3726,7 @@ describe('MatchTable', () => {
       const element = fixture.nativeElement as HTMLElement;
       expect(element.querySelector('.opponent-moving')).not.toBeNull();
 
-      button(element, '.aside.left .resign').click();
+      button(element, '.aside.right .resign').click();
       fixture.detectChanges();
       button(element, '.resign-confirm').click();
       fixture.detectChanges();
@@ -3731,13 +3741,13 @@ describe('MatchTable', () => {
       const fixture = await renderFixture(pvpView('PLAYER'));
       const element = fixture.nativeElement as HTMLElement;
 
-      button(element, '.aside.left .resign').click();
+      button(element, '.aside.right .resign').click();
       await fixture.whenStable();
       button(element, '.resign-cancel').click();
       await fixture.whenStable();
 
       expect(element.querySelector('.resign-overlay')).toBeNull();
-      expect(document.activeElement).toBe(element.querySelector('.aside.left .resign'));
+      expect(document.activeElement).toBe(element.querySelector('.aside.right .resign'));
       transport.expectNoSend();
     });
 
@@ -3761,9 +3771,8 @@ describe('MatchTable', () => {
     it('links a finished PvP match back to the lobby instead of a computer rematch', async () => {
       for (const winner of ['PLAYER', 'OPPONENT'] as const) {
         const element = await renderWithMatch(finished(winner, 'HP_DEPLETED', 'PVP'));
-        const link = element.querySelector('.result a.play-again');
-        expect(text(link)).toBe('Wróć do lobby');
-        expect(link?.getAttribute('href')).toBe('/');
+        expect(text(element.querySelector('app-rematch'))).toContain('Wróć do lobby');
+        expect(text(element.querySelector('app-rematch button'))).toBe('Rewanż');
       }
     });
 
@@ -3786,7 +3795,7 @@ describe('MatchTable', () => {
     });
   });
 
-  it('shows the win with its reason and a link to /new-match, with no move left', async () => {
+  it('shows the win with its reason and rematch action, with no move left', async () => {
     const element = await renderWithMatch(finishedView('PLAYER', 'HP_DEPLETED'));
 
     const result = element.querySelector('.result')!;
@@ -3796,15 +3805,67 @@ describe('MatchTable', () => {
     expect(text(result.querySelector('.result-reason'))).toBe(
       'Przyczyna: HP spadło do 0 lub niżej',
     );
-    const link = result.querySelector('a.play-again');
-    expect(text(link)).toBe('Zagraj ponownie');
-    expect(link?.getAttribute('href')).toBe('/new-match');
+    expect(text(result.querySelector('app-rematch button'))).toBe('Rewanż');
     expect(element.querySelector('.end-turn')).toBeNull();
     expect(element.querySelector('.status-target')).toBeNull();
     const buttons = moveButtons(element);
     expect(buttons.length).toBe(5);
     expect(buttons.every((candidate) => candidate.classList.contains('card-action'))).toBe(true);
     expect(buttons.every((candidate) => candidate.disabled)).toBe(true);
+  });
+
+  it.each(['computer', 'offer', 'accept'] as const)('picks a faction for %s', async (flow) => {
+    const offer = { state: 'OFFERED' as const, byMe: false, factionId: 'developers', reason: null };
+    const game: MatchView = {
+      ...finishedView('PLAYER', 'HP_DEPLETED'),
+      mode: flow === 'computer' ? 'COMPUTER' : 'PVP',
+      rematch: flow === 'accept' ? offer : null,
+    };
+    const fixture = await renderFixture(game);
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (label: string) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('app-rematch button')).find(
+        candidate => text(candidate) === label,
+      )!;
+    if (flow !== 'accept') {
+      button('Rewanż').click();
+      await fixture.whenStable();
+    }
+    httpTesting.expectOne('/api/factions').flush([{ id: 'testers', name: 'Testerzy', description: '' }]);
+    await fixture.whenStable();
+    root.querySelector<HTMLInputElement>('app-faction-picker input')!.click();
+    await fixture.whenStable();
+    button(flow === 'accept' ? 'Przyjmij' : 'Rewanż').click();
+    const url = '/api/matches/' + game.matchId + '/rematch';
+    const request = httpTesting.expectOne(flow === 'computer' ? '/api/matches' : flow === 'accept' ? url + '/accept' : url);
+    expect(request.request.body).toEqual({ factionId: 'testers' });
+    if (flow === 'offer') {
+      request.flush({ ...game, rematch: { ...offer, byMe: true } });
+      await fixture.whenStable();
+      expect(text(root.querySelector('app-rematch'))).toContain('Czekamy na przeciwnika');
+      button('Anuluj').click();
+      const cancel = httpTesting.expectOne(url);
+      expect(cancel.request.method).toBe('DELETE');
+      cancel.flush(null);
+    } else {
+      request.flush({ ...matchView(), matchId: 'new-match' });
+      await fixture.whenStable();
+      expect(root.querySelector('.result')).toBeNull();
+    }
+  });
+
+  it.each([
+    ['LEFT', true, 'Przeciwnik wrócił do lobby — rewanż anulowany'],
+    ['WITHDRAWN', false, 'Przeciwnik anulował rewanż'],
+    ['EXPIRED', true, 'Propozycja rewanżu wygasła'],
+  ] as const)('explains a rematch ending with %s', async (reason, byMe, message) => {
+    const root = await renderWithMatch({
+      ...finishedView('PLAYER', 'RESIGNED'),
+      mode: 'PVP',
+      rematch: { state: reason === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED', factionId: 'testers', byMe, reason },
+    });
+    expect(text(root.querySelector('app-rematch [role=status]'))).toBe(message);
+    expect(text(root.querySelector('app-rematch button'))).toBe(reason === 'LEFT' ? 'Wróć do lobby' : 'Rewanż');
   });
 
   it('shows the loss and the real HP below zero', async () => {
@@ -3822,7 +3883,7 @@ describe('MatchTable', () => {
 
     expect(text(element.querySelector('.result h2'))).toBe('Defeat');
     expect(text(element.querySelector('.result-reason'))).toBe('Reason: HP dropped to 0 or below');
-    expect(text(element.querySelector('.play-again'))).toBe('Play again');
+    expect(text(element.querySelector('app-rematch button'))).toBe('Rematch');
   });
 
   it('renders log entries in chronological order', async () => {

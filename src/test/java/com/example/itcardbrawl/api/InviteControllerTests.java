@@ -54,6 +54,9 @@ class InviteControllerTests {
 	private MutableClock clock;
 
 	@Autowired
+	private com.example.itcardbrawl.game.MatchService matches;
+
+	@Autowired
 	private TurnDeadlineSweeper sweeper;
 
 	@Autowired
@@ -154,6 +157,118 @@ class InviteControllerTests {
 
 	private static String faction(String factionId) {
 		return "{\"factionId\":\"" + factionId + "\"}";
+	}
+
+	private String table(Player host, Player guest, boolean finish) throws Exception {
+		String joined = mockMvc.perform(join(guest, invite(host, "developers"), "testers"))
+			.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		String id = JsonPath.parse(joined).read("$.matchId");
+		if (finish) {
+			matches.resign(host.key(), UUID.fromString(id)).orElseThrow();
+		}
+		return "/api/matches/" + id + "/rematch";
+	}
+
+	private MockHttpServletRequestBuilder offer(String path, Player caller, String factionId) throws Exception {
+		return withCsrf(post(path)).with(login(caller)).content(faction(factionId));
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = { "", "/accept" })
+	void secondPlayerStartsOneRematchForBoth(String acceptPath) throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		mockMvc.perform(offer(path, b, "testers")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.rematch.byMe").value(true));
+		assertThat(current(a).<Boolean>read("$.rematch.byMe")).isFalse();
+		mockMvc.perform(offer(path + "/accept", b, "developers")).andExpect(status().isNotFound());
+		String response = mockMvc.perform(offer(path + acceptPath, a, "developers"))
+			.andExpect(status().isCreated()).andExpect(jsonPath("$.player.faction.id").value("developers"))
+			.andReturn().getResponse().getContentAsString();
+		String next = JsonPath.parse(response).read("$.matchId");
+		assertThat(path).doesNotContain(next);
+		assertThat(current(a).<String>read("$.matchId")).isEqualTo(next);
+		assertThat(current(b).<String>read("$.matchId")).isEqualTo(next);
+		MatchPush push = publisher.to(b.key()).getLast();
+		assertThat(push.requestId()).isNull();
+		assertThat(push.view().matchId().toString()).isEqualTo(next);
+		assertThat(push.view().player().faction().id()).isEqualTo("testers");
+	}
+
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(booleans = { true, false })
+	void eitherPlayerCanEndOffer(boolean withdraw) throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		mockMvc.perform(offer(path, a, "developers")).andExpect(status().isCreated());
+		mockMvc.perform(withCsrf(delete(path)).with(login(withdraw ? a : b))).andExpect(status().isNoContent());
+		MatchPush push = publisher.to((withdraw ? b : a).key()).getLast();
+		assertThat(push.view().rematch().reason().name()).isEqualTo(withdraw ? "WITHDRAWN" : "LEFT");
+		assertThat(push.requestId()).isNull();
+	}
+
+	@Test
+	void leavingBeforeAnOfferClosesRematchesForBothMembers() throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		mockMvc.perform(withCsrf(delete(path).param("leaving", "true")).with(login(b)))
+				.andExpect(status().isNoContent());
+		assertThat(publisher.to(a.key()).getLast().view().rematch().reason().name()).isEqualTo("LEFT");
+		assertThat(current(a).<Boolean>read("$.rematch.byMe")).isTrue();
+		mockMvc.perform(offer(path, a, "developers")).andExpect(status().isConflict());
+		mockMvc.perform(offer(path + "/accept", b, "testers")).andExpect(status().isConflict());
+	}
+
+	@Test
+	void expiryAndDepartureReachTheWaitingPlayer() throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		mockMvc.perform(offer(path, a, "developers")).andExpect(status().isCreated());
+		clock.advance(Duration.ofMinutes(15));
+		sweeper.sweep();
+		assertThat(publisher.to(a.key()).getLast().view().rematch().state().name()).isEqualTo("EXPIRED");
+		assertThat(publisher.to(b.key()).getLast().view().rematch().reason().name()).isEqualTo("EXPIRED");
+		mockMvc.perform(offer(path + "/accept", b, "testers")).andExpect(status().isNotFound());
+		mockMvc.perform(offer(path, a, "developers")).andExpect(status().isCreated());
+		matches.start(b.key(), "testers");
+		assertThat(publisher.to(a.key()).getLast().view().rematch().reason().name()).isEqualTo("LEFT");
+	}
+
+	@Test
+	void rematchRequiresMembershipAndFinishedTable() throws Exception {
+		Player a = Player.fresh("Ala");
+		String path = table(a, Player.fresh("Bartek"), false);
+		mockMvc.perform(offer(path, Player.fresh("Celina"), "testers")).andExpect(status().isNotFound());
+		mockMvc.perform(offer(path, a, "testers")).andExpect(status().isConflict());
+	}
+
+	@Test
+	void concurrentOffersRendezvousInOneNewMatch() throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		var first = offer(path, a, "developers");
+		var second = offer(path, b, "testers");
+		var ready = new java.util.concurrent.CyclicBarrier(2);
+		try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+			var responses = java.util.stream.Stream.of(first, second).map(request -> pool.submit(() -> {
+				ready.await(5, java.util.concurrent.TimeUnit.SECONDS);
+				return mockMvc.perform(request).andExpect(status().isCreated())
+					.andReturn().getResponse().getContentAsString();
+			})).toList();
+			List<String> ids = new ArrayList<>();
+			for (var response : responses) {
+				ids.add(JsonPath.parse(response.get(10, java.util.concurrent.TimeUnit.SECONDS)).read("$.matchId"));
+			}
+			String next = current(a).read("$.matchId");
+			assertThat(current(b).<String>read("$.matchId")).isEqualTo(next);
+			assertThat(ids).containsExactlyInAnyOrder(path.split("/")[3], next);
+			assertThat(path).doesNotContain(next);
+		}
 	}
 
 	private DocumentContext current(Player player) throws Exception {

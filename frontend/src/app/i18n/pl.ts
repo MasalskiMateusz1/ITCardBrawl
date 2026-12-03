@@ -30,6 +30,7 @@ export const pl: Messages = {
     welcome: (name) => `Witaj, ${name}`,
     newMatch: 'Nowa partia',
     playFriend: 'Zagraj ze znajomym',
+    resumeMatch: 'Wróć do partii',
     logout: 'Wyloguj',
     logoutFailed: 'Nie udało się wylogować — spróbuj ponownie.',
     inviteExpired: 'Zaproszenie wygasło.',
@@ -142,7 +143,15 @@ export const pl: Messages = {
       won
         ? `Wygrywasz: przeciwnik opuścił partię — ${turns(n)} z rzędu bez ruchu`
         : `Przegrywasz: opuszczasz partię — ${turns(n)} z rzędu bez ruchu`,
-    playAgain: 'Zagraj ponownie',
+    rematch: 'Rewanż',
+    waitingRematch: 'Czekamy na przeciwnika…',
+    cancelRematch: 'Anuluj',
+    acceptRematch: 'Przyjmij',
+    rematchLEFT: 'Przeciwnik wrócił do lobby — rewanż anulowany',
+    rematchWITHDRAWN: 'Przeciwnik anulował rewanż',
+    rematchEXPIRED: 'Propozycja rewanżu wygasła',
+    rematchFailed: 'Nie udało się zmienić propozycji rewanżu',
+    incomingRematch: (name) => `${name} chce rewanżu`,
     resultBackToLobby: 'Wróć do lobby',
   },
   cardType: {

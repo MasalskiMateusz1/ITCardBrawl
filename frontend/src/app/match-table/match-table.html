@@ -52,11 +52,7 @@
           [dim]="true"
         >
           <p class="result-reason">{{ resultReason() }}</p>
-          @if (pvp()) {
-            <a class="play-again" routerLink="/">{{ texts().matchTable.resultBackToLobby }}</a>
-          } @else {
-            <a class="play-again" routerLink="/new-match">{{ texts().matchTable.playAgain }}</a>
-          }
+          <app-rematch [match]="m" (received)="showIfChanged($event)" />
         </app-board-overlay>
       }
       @if (openOverlay(); as kind) {
@@ -386,16 +382,21 @@
         (targetHover)="hoverTarget('target', $event)"
       />
       <app-side-cards class="side-cards opponent-cards" [deckCount]="m.opponent.deckCount" />
-      @if (!finished()) {
-        <app-resign [disabled]="pending()" (resigned)="resign()" />
-      }
     </div>
 
     <div class="aside right">
       <div class="aside-top">
         <app-language-switch />
-        <a class="exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+        @if (m.result && m.mode === 'PVP') {
+          <button class="exit" (click)="rematchPanel()?.cancel(true)">{{ texts().matchTable.exit }}</button>
+        } @else {
+          <a class="exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+        }
       </div>
+
+      @if (!finished()) {
+        <app-resign [disabled]="pending()" (resigned)="resign()" />
+      }
 
       <section
         #logBox
@@ -423,6 +424,8 @@
         [label]="texts().matchTable.playerStatus"
         [factionId]="m.player.faction.id"
         [factionName]="m.player.faction.name"
+        [playerName]="user()?.displayName ?? null"
+        [avatarUrl]="user()?.avatarUrl ?? null"
         [hp]="m.player.hp"
         [maxHp]="m.player.maxHp"
         [budget]="m.player.budget"

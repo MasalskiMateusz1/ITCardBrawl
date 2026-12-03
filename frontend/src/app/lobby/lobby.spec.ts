@@ -40,11 +40,18 @@ describe('Lobby', () => {
     httpTesting.expectOne('/api/me').flush(player);
   }
 
-  async function render(): Promise<ComponentFixture<Lobby>> {
+  async function render(active = false): Promise<ComponentFixture<Lobby>> {
     const fixture = TestBed.createComponent(Lobby);
+    httpTesting.expectOne('/api/matches/current/active').flush(active);
     await fixture.whenStable();
     return fixture;
   }
+
+  it.each([true, false])('offers to resume only an active match (active=%s)', async (active) => {
+    const element = (await render(active)).nativeElement as HTMLElement;
+    const link = element.querySelector('a[href="/match"]');
+    expect(link?.textContent?.trim() ?? null).toBe(active ? 'Wróć do partii' : null);
+  });
 
   function clickLogout(fixture: ComponentFixture<Lobby>): void {
     const element = fixture.nativeElement as HTMLElement;
@@ -182,6 +189,7 @@ describe('Lobby', () => {
       TestBed.inject(Router).resetConfig([{ path: '', component: Lobby }]);
       const harness = await RouterTestingHarness.create();
       await harness.navigateByUrl(url, Lobby);
+      httpTesting.expectOne('/api/matches/current/active').flush(false);
       return harness.routeNativeElement as HTMLElement;
     }
 

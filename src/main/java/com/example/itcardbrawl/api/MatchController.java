@@ -67,6 +67,11 @@ public class MatchController {
 		return view(outcome, locale);
 	}
 
+	@GetMapping("/matches/current/active")
+	public boolean hasActiveMatch(OAuth2AuthenticationToken authentication) {
+		return matchService.hasActiveMatch(playerKey(authentication));
+	}
+
 	@GetMapping("/matches/current")
 	public ResponseEntity<MatchView> current(OAuth2AuthenticationToken authentication, Locale locale) {
 		// Deliberate side effect of a GET: the turn deadline is checked lazily (no background jobs), so a read past the

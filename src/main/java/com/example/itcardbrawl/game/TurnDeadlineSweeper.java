@@ -27,7 +27,10 @@ public class TurnDeadlineSweeper {
 
 	private final InviteService invites;
 
-	public TurnDeadlineSweeper(MatchStore store, MatchService matchService, InviteService invites) {
+	private final RematchService rematches;
+
+	public TurnDeadlineSweeper(MatchStore store, MatchService matchService, InviteService invites, RematchService rematches) {
+		this.rematches = rematches;
 		this.store = store;
 		this.matchService = matchService;
 		this.invites = invites;
@@ -45,6 +48,7 @@ public class TurnDeadlineSweeper {
 			}
 		}
 		invites.expire();
+		rematches.expire();
 	}
 
 }

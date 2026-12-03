@@ -904,7 +904,7 @@ manual confirmation from the human that the manual testing was successful.
 
 #### Manual
 
-- [ ] 1.5 A computer match played end to end in the browser behaves exactly as before (replay, timer, result)
+- [x] 1.5 A computer match played end to end in the browser behaves exactly as before (replay, timer, result)
 
 ### Phase 2: STOMP backend
 
@@ -927,7 +927,7 @@ manual confirmation from the human that the manual testing was successful.
 
 #### Manual
 
-- [ ] 3.6 A computer match in the browser behaves exactly as before, including a 409 resync (end turn after the timer expires)
+- [x] 3.6 A computer match in the browser behaves exactly as before, including a 409 resync (end turn after the timer expires)
 
 ### Phase 4: Computer mode on STOMP
 
@@ -942,7 +942,7 @@ manual confirmation from the human that the manual testing was successful.
 
 #### Manual
 
-- [ ] 4.7 Full computer match over the socket locally, with the replay and timer as before
+- [x] 4.7 Full computer match over the socket locally, with the replay and timer as before
 - [ ] 4.8 Killing the socket reconnects and resyncs without a page reload
 - [ ] 4.9 After deploying to production, the `wss://` handshake succeeds behind Caddy
 
@@ -969,26 +969,26 @@ manual confirmation from the human that the manual testing was successful.
 
 #### Manual
 
-- [ ] 6.7 Two browsers with different accounts: create → join → full match, own hands only, opponent moves within about 1 s, countdown on both sides
-- [ ] 6.8 Idle active player: turn ends at the deadline and the other player is notified; 3 such turns → abandonment win
-- [ ] 6.9 A `/join/<code>` link opened while signed out survives sign-in
-- [ ] 6.10 Resign from either side ends the match for both with correct pl/en result text
+- [x] 6.7 Two browsers with different accounts: create → join → full match, own hands only, opponent moves within about 1 s, countdown on both sides
+- [x] 6.8 Idle active player: turn ends at the deadline and the other player is notified; 3 such turns → abandonment win
+- [x] 6.9 A `/join/<code>` link opened while signed out survives sign-in
+- [x] 6.10 Resign from either side ends the match for both with correct pl/en result text
 - [ ] 6.11 After a production deploy, a PvP match works between two real accounts over `wss://`
 
 ### Phase 7: Rematch
 
 #### Automated
 
-- [ ] 7.1 Backend suite passes: `./mvnw -B verify`
-- [ ] 7.2 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 7.3 Production build passes: `cd frontend && npm run build`
-- [ ] 7.4 E2E passes, including a rematch scenario: `cd frontend && npm run e2e`
-- [ ] 7.5 New backend rematch tests: offer/accept, simultaneous offers, cancel reasons, expiry, `LEFT` on another match, 404/409
-- [ ] 7.6 New SPA specs: computer rematch, PvP offer/wait/cancel, incoming offer/accept, cancel reasons in pl
+- [x] 7.1 Backend suite passes: `./mvnw -B verify`
+- [x] 7.2 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 7.3 Production build passes: `cd frontend && npm run build`
+- [x] 7.4 E2E passes, including a rematch scenario: `cd frontend && npm run e2e`
+- [x] 7.5 New backend rematch tests: offer/accept, simultaneous offers, cancel reasons, expiry, `LEFT` on another match, 404/409
+- [x] 7.6 New SPA specs: computer rematch, PvP offer/wait/cancel, incoming offer/accept, cancel reasons in pl
 
 #### Manual
 
-- [ ] 7.7 Computer match: Rewanż → pick a faction → a new match on the table
-- [ ] 7.8 Two browsers: A offers, B sees it live, accepts with a faction → both in the new match
-- [ ] 7.9 A offers, B returns to the lobby → A sees the "returned to lobby" message
-- [ ] 7.10 A offers then cancels → B's offer disappears with a message
+- [x] 7.7 Computer match: Rewanż → pick a faction → a new match on the table
+- [x] 7.8 Two browsers: A offers, B sees it live, accepts with a faction → both in the new match
+- [x] 7.9 A offers, B returns to the lobby → A sees the "returned to lobby" message
+- [x] 7.10 A offers then cancels → B's offer disappears with a message
