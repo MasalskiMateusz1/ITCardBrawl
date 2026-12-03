@@ -973,7 +973,7 @@ manual confirmation from the human that the manual testing was successful.
 - [x] 6.8 Idle active player: turn ends at the deadline and the other player is notified; 3 such turns → abandonment win
 - [x] 6.9 A `/join/<code>` link opened while signed out survives sign-in
 - [x] 6.10 Resign from either side ends the match for both with correct pl/en result text
-- [ ] 6.11 After a production deploy, a PvP match works between two real accounts over `wss://`
+- [x] 6.11 After a production deploy, a PvP match works between two real accounts over `wss://`
 
 ### Phase 7: Rematch
 
