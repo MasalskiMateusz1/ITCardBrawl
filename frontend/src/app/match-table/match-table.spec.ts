@@ -204,12 +204,14 @@ function matchView(active: Side = 'PLAYER'): MatchView {
       graveyardCount: 0,
       lastEvent: null,
       graveyard: [],
+      profile: null,
     },
     result: null,
     log: [],
     replay: [],
     actions: [],
     fxMs: 0,
+    mode: 'COMPUTER',
   };
 }
 
@@ -3520,6 +3522,186 @@ describe('MatchTable', () => {
       vi.advanceTimersByTime(LIMIT * 1000);
 
       transport.expectNoSend('end-turn');
+    });
+  });
+
+  describe('against another player, and resigning', () => {
+    const LIMIT = 45;
+
+    /** A match against Ada (a human), on `active`'s turn with the turn limit. */
+    function pvpView(active: Side = 'OPPONENT'): MatchView {
+      const match = matchView(active);
+      return {
+        ...match,
+        mode: 'PVP',
+        turn: { ...match.turn, timeLimitSeconds: LIMIT },
+        opponent: {
+          ...match.opponent,
+          profile: { displayName: 'Ada', avatarUrl: 'https://example.com/ada.png' },
+        },
+      };
+    }
+
+    function finished(winner: Side, reason: EndReason, mode: MatchView['mode']): MatchView {
+      return { ...finishedView(winner, reason), mode };
+    }
+
+    /** Shows a match handed over by the join or invite screen, under the fake clock. */
+    function renderStarted(match: MatchView): ComponentFixture<MatchTable> {
+      TestBed.inject(GameService).setStartedMatch(match);
+      vi.useFakeTimers();
+      const fixture = TestBed.createComponent(MatchTable);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    it("shows the other player's name, avatar and faction in their status panel", async () => {
+      const element = await renderWithMatch(pvpView());
+
+      const panel = element.querySelector('.status.opponent')!;
+      expect(text(panel.querySelector('.name'))).toBe('Ada');
+      expect(text(panel.querySelector('.faction-name'))).toBe('Testerzy');
+      expect(panel.querySelector('img.avatar')?.getAttribute('src')).toBe(
+        'https://example.com/ada.png',
+      );
+      // The computer has no profile: faction only, no avatar image.
+      expect(text(element.querySelector('.status.player .name'))).toBe('Developerzy');
+      expect(element.querySelector('.status.player img')).toBeNull();
+    });
+
+    it('waits for the other player with their countdown, and never ends their turn', () => {
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Czekamy na ruch przeciwnika…');
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 45 s');
+      expect(element.querySelector('.opponent-timer')?.getAttribute('role')).toBe('timer');
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      advance(fixture, 10_000);
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 35 s');
+      advance(fixture, 40_000);
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 0 s');
+      // The server ends the other player's turn; this table sends nothing.
+      transport.expectNoSend();
+    });
+
+    it("switches from the other player's countdown to the player's own when the turn passes", () => {
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+      advance(fixture, 20_000);
+
+      transport.emit({ ...pvpView('PLAYER'), turn: { ...pvpView('PLAYER').turn, number: 2 } });
+      fixture.detectChanges();
+
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 45 s');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('shows the waiting text and the countdown in English', () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Waiting for your opponent…');
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Opponent: 45 s');
+    });
+
+    it("resigns after the confirm step, also on the other player's turn", async () => {
+      const fixture = await renderFixture(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.aside.left .resign').click();
+      await fixture.whenStable();
+      const overlay = element.querySelector('.resign-overlay')!;
+      expect(text(overlay.querySelector('h2'))).toBe('Poddać partię?');
+      expect(text(overlay)).toContain('Przeciwnik wygra tę partię.');
+      transport.expectNoSend();
+
+      button(overlay, '.resign-confirm').click();
+      await fixture.whenStable();
+      const request = transport.expectSend('resign');
+      expect(request.move).toEqual({ kind: 'resign', matchId: MATCH_ID });
+      expect(element.querySelector('.resign-overlay')).toBeNull();
+      expect(button(element, '.aside.left .resign').disabled).toBe(true);
+
+      request.reply(finished('OPPONENT', 'RESIGNED', 'PVP'));
+      await fixture.whenStable();
+      expect(text(element.querySelector('.result h2'))).toBe('Przegrana');
+      expect(text(element.querySelector('.result-reason'))).toBe('Przegrywasz: poddajesz partię');
+      expect(element.querySelector('.aside.left .resign')).toBeNull();
+    });
+
+    it('resigns while the computer moves are played back', () => {
+      const fixture = renderStarted(endTurnResponse());
+      const element = fixture.nativeElement as HTMLElement;
+      expect(element.querySelector('.opponent-moving')).not.toBeNull();
+
+      button(element, '.aside.left .resign').click();
+      fixture.detectChanges();
+      button(element, '.resign-confirm').click();
+      fixture.detectChanges();
+
+      transport.expectSend('resign').reply(finished('OPPONENT', 'RESIGNED', 'COMPUTER'));
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(text(element.querySelector('.result-reason'))).toBe('Przegrywasz: poddajesz partię');
+    });
+
+    it('closes the confirm step without resigning and gives focus back to the button', async () => {
+      const fixture = await renderFixture(pvpView('PLAYER'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.aside.left .resign').click();
+      await fixture.whenStable();
+      button(element, '.resign-cancel').click();
+      await fixture.whenStable();
+
+      expect(element.querySelector('.resign-overlay')).toBeNull();
+      expect(document.activeElement).toBe(element.querySelector('.aside.left .resign'));
+      transport.expectNoSend();
+    });
+
+    it('tells a resign or an abandonment as the backend log does', async () => {
+      const cases: [Side, EndReason, string][] = [
+        ['PLAYER', 'RESIGNED', 'Wygrywasz: przeciwnik się poddał'],
+        ['OPPONENT', 'RESIGNED', 'Przegrywasz: poddajesz partię'],
+        ['PLAYER', 'ABANDONED', 'Wygrywasz: przeciwnik opuścił partię — 3 tury z rzędu bez ruchu'],
+        ['OPPONENT', 'ABANDONED', 'Przegrywasz: opuszczasz partię — 3 tury z rzędu bez ruchu'],
+      ];
+      const fixture = await renderFixture(finished('PLAYER', 'RESIGNED', 'PVP'));
+      const element = fixture.nativeElement as HTMLElement;
+
+      for (const [winner, reason, expected] of cases) {
+        transport.emit(finished(winner, reason, 'PVP'));
+        await fixture.whenStable();
+        expect(text(element.querySelector('.result-reason'))).toBe(expected);
+      }
+    });
+
+    it('tells a resign or an abandonment in English', async () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+      const fixture = await renderFixture(finished('PLAYER', 'RESIGNED', 'PVP'));
+      const element = fixture.nativeElement as HTMLElement;
+      expect(text(element.querySelector('.result-reason'))).toBe('You win: your opponent resigned');
+
+      for (const [winner, expected] of [
+        ['OPPONENT', 'You lose: you resigned'],
+        ['PLAYER', 'You win: your opponent abandoned the match — 3 turns in a row timed out'],
+        ['OPPONENT', 'You lose: you abandoned the match — 3 turns in a row timed out'],
+      ] as const) {
+        const reason: EndReason = expected.includes('resigned') ? 'RESIGNED' : 'ABANDONED';
+        transport.emit(finished(winner, reason, 'PVP'));
+        await fixture.whenStable();
+        expect(text(element.querySelector('.result-reason'))).toBe(expected);
+      }
     });
   });
 

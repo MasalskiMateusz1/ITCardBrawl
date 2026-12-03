@@ -1,0 +1,46 @@
+<h1>{{ texts().playFriend.title }}</h1>
+
+@if (invite(); as current) {
+  <section class="invite">
+    <dl class="invite-code">
+      <dt>{{ texts().playFriend.code }}</dt>
+      <dd class="code">{{ current.code }}</dd>
+    </dl>
+    <label class="link">
+      {{ texts().playFriend.link }}
+      <input type="text" readonly [value]="link()" (focus)="selectAll($event)" />
+    </label>
+    @if (canCopy) {
+      <button type="button" class="copy" (click)="copy()">{{ texts().playFriend.copyLink }}</button>
+    }
+    @if (copied()) {
+      <p class="copied" role="status">{{ texts().playFriend.linkCopied }}</p>
+    }
+    <p class="waiting" role="status">{{ texts().playFriend.waiting }}</p>
+    <p class="valid-until">{{ texts().playFriend.validUntil(validUntil()) }}</p>
+    <button type="button" class="cancel" [disabled]="working()" (click)="cancel()">
+      {{ texts().playFriend.cancel }}
+    </button>
+  </section>
+} @else if (!restoring()) {
+  <app-faction-picker
+    [legend]="texts().playFriend.chooseFaction"
+    [factions]="factions()"
+    [selected]="selectedFactionId()"
+    (selectedChange)="select($event)"
+  />
+  <button
+    type="button"
+    class="create"
+    [disabled]="selectedFactionId() === null || factions().length === 0 || working()"
+    (click)="create()"
+  >
+    {{ texts().playFriend.create }}
+  </button>
+}
+
+@if (errorText(); as text) {
+  <p class="message">{{ text }}</p>
+}
+
+<a routerLink="/">{{ texts().playFriend.backToLobby }}</a>

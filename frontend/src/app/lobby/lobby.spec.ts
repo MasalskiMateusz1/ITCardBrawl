@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, Player } from '../auth.service';
 import { FakeMatchTransport } from '../game/fake-match-transport';
 import { MatchTransport } from '../game/match-transport';
@@ -163,5 +164,44 @@ describe('Lobby', () => {
     expect(element.textContent).toContain('New match');
     expect(element.textContent).toContain('Could not sign out — please try again.');
     expect(element.textContent).not.toContain('Wyloguj');
+  });
+
+  it('links to the invite screen for a match against a friend', async () => {
+    signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
+
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const link = Array.from(element.querySelectorAll('a')).find((candidate) =>
+      candidate.textContent?.includes('Zagraj ze znajomym'),
+    );
+    expect(link?.getAttribute('href')).toBe('/play-friend');
+  });
+
+  describe('after the invite screen sent the host back', () => {
+    async function open(url: string): Promise<HTMLElement> {
+      TestBed.inject(Router).resetConfig([{ path: '', component: Lobby }]);
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(url, Lobby);
+      return harness.routeNativeElement as HTMLElement;
+    }
+
+    it('says the invite expired', async () => {
+      const element = await open('/?invite=expired');
+
+      expect(element.querySelector('.notice')?.textContent).toContain('Zaproszenie wygasło.');
+      expect(element.querySelector('.notice')?.getAttribute('role')).toBe('status');
+    });
+
+    it('says the invite was cancelled, in English too', async () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+
+      const element = await open('/?invite=cancelled');
+
+      expect(element.querySelector('.notice')?.textContent).toContain('Invite cancelled.');
+    });
+
+    it('shows no notice for another value', async () => {
+      expect((await open('/?invite=other')).querySelector('.notice')).toBeNull();
+    });
   });
 });

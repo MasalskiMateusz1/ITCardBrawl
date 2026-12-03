@@ -1,0 +1,36 @@
+<h1>{{ texts().joinMatch.title }}</h1>
+
+@if (invite(); as host) {
+  <section class="host">
+    @if (host.hostAvatarUrl !== null) {
+      <img [src]="host.hostAvatarUrl" alt="" referrerpolicy="no-referrer" width="48" height="48" />
+    }
+    <p class="invited-by">{{ texts().joinMatch.invitedBy(host.hostName) }}</p>
+    @if (hostFaction(); as faction) {
+      <p class="host-faction">{{ texts().joinMatch.hostFaction(faction) }}</p>
+    }
+  </section>
+
+  @if (!gone()) {
+    <app-faction-picker
+      [legend]="texts().joinMatch.chooseFaction"
+      [factions]="factions()"
+      [selected]="selectedFactionId()"
+      (selectedChange)="select($event)"
+    />
+    <button
+      type="button"
+      class="join"
+      [disabled]="selectedFactionId() === null || factions().length === 0 || joining()"
+      (click)="join()"
+    >
+      {{ texts().joinMatch.join }}
+    </button>
+  }
+}
+
+@if (errorText(); as text) {
+  <p class="message">{{ text }}</p>
+}
+
+<a routerLink="/">{{ texts().joinMatch.backToLobby }}</a>

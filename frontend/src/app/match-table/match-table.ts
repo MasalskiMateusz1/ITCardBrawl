@@ -18,6 +18,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { GameService } from '../game/game.service';
 import {
+  ABANDON_AFTER_TIMEOUTS,
   Action,
   BoardCharacter,
   CardType,
@@ -51,6 +52,7 @@ import { HandSlot } from './hand-slot/hand-slot';
 import { HoverAnchor, HoverCard, HoverPlacement } from './hover-card/hover-card';
 import { LiftedCard } from './lifted-card/lifted-card';
 import { OpponentHand } from './opponent-hand/opponent-hand';
+import { Resign } from './resign/resign';
 import { SideCards } from './side-cards/side-cards';
 import { StatusPanel } from './status-panel/status-panel';
 import { TurnTimer } from './turn-timer/turn-timer';
@@ -200,6 +202,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     HoverCard,
     LiftedCard,
     OpponentHand,
+    Resign,
     SideCards,
     StatusPanel,
     TurnTimer,
@@ -277,6 +280,38 @@ export class MatchTable {
       (match !== null && match.status === 'IN_PROGRESS' && match.turn.active === 'OPPONENT')
     );
   });
+  /** A match between two players (else against the computer). */
+  protected readonly pvp = computed(() => this.match()?.mode === 'PVP');
+  /** The other player's turn in a match between two players: they move, the player waits. */
+  protected readonly waitingForOpponent = computed(() => {
+    const match = this.match();
+    return (
+      match !== null &&
+      match.mode === 'PVP' &&
+      match.status === 'IN_PROGRESS' &&
+      match.turn.active === 'OPPONENT'
+    );
+  });
+  /**
+   * The game-over overlay's reason; a resign or an abandonment is told as the backend's log tells
+   * it (who won and why).
+   */
+  protected readonly resultReason = computed(() => {
+    const result = this.match()?.result;
+    if (result === null || result === undefined) {
+      return null;
+    }
+    const t = this.texts().matchTable;
+    const won = result.winner === 'PLAYER';
+    switch (result.reason) {
+      case 'RESIGNED':
+        return t.resigned(won);
+      case 'ABANDONED':
+        return t.abandoned(won, ABANDON_AFTER_TIMEOUTS);
+      default:
+        return t.reason[result.reason];
+    }
+  });
   /** The player may act: the match is running and it is the player's turn. */
   protected readonly myTurn = computed(() => {
     const match = this.match();
@@ -290,8 +325,8 @@ export class MatchTable {
    */
   protected readonly moveReason = computed(() => (this.replaying() ? this.replayReason() : null));
   /**
-   * Seconds left in the player's turn, counted from `turn.timeLimitSeconds` once playback ends;
-   * null when no countdown runs.
+   * Seconds left in the current turn, counted from `turn.timeLimitSeconds` once playback ends: the
+   * player's turn, or in PvP also the other player's; null when no countdown runs.
    */
   protected readonly secondsLeft = signal<number | null>(null);
   /** The countdown bar's full length: the turn limit plus the card-play bonus granted so far. */
@@ -513,6 +548,8 @@ export class MatchTable {
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The match and turn the countdown runs for; a response for the same turn keeps it running. */
   private countdownTurn: string | null = null;
+  /** Whose turn the countdown runs for; only the player's own turn is ended at zero. */
+  private countdownSide: Side | null = null;
   /** The card-play bonus of the countdown turn already added to the countdown (s). */
   private countdownBonus = 0;
   /** The countdown hit zero while a request was in flight; the turn is ended once it settles. */
@@ -1278,6 +1315,20 @@ export class MatchTable {
   }
 
   /**
+   * Gives up the match (confirmed in `app-resign`), on either side's turn: it is sent even during a
+   * playback or the FX of a move (its answer, the finished match, cuts them), but not while another
+   * move is in flight.
+   */
+  protected resign(): void {
+    const match = this.match();
+    if (match === null || match.status !== 'IN_PROGRESS') {
+      return;
+    }
+    this.clearSelection();
+    this.move({ kind: 'resign', matchId: match.matchId }, undefined, true);
+  }
+
+  /**
    * Plays a hand card. Its slot is measured before the request (which takes the card out of the
    * hand): the reveal of the response's `PLAY` action flies from there — or, `fromCentre`, starts at
    * the board centre (the turn bar), where the dragged card was parked.
@@ -1379,10 +1430,12 @@ export class MatchTable {
   /**
    * Sends a move; its answer is the view (or error) carrying the returned `requestId` (see
    * `onView`/`onError`). `rects`: where the move's FX elements were on screen before it was sent.
+   * `anyTime`: the move does not wait for a playback or FX to end (a resign), only for a move in
+   * flight.
    */
-  private move(move: MatchMoveRequest, rects?: FxRects): void {
+  private move(move: MatchMoveRequest, rects?: FxRects, anyTime = false): void {
     // Guards a second click that lands before the disabled state is rendered.
-    if (this.busy()) {
+    if (anyTime ? this.pending() : this.busy()) {
       return;
     }
     this.error.set(null);
@@ -1625,18 +1678,21 @@ export class MatchTable {
   }
 
   /**
-   * Starts the countdown when the player's turn begins, keeps it for another response in the same
-   * turn (adding the card-play bonus granted since) and stops it outside the player's turn. At zero
-   * the target selection is cancelled and the turn is ended.
+   * Starts the countdown when the player's turn begins (in PvP also the other player's), keeps it
+   * for another response in the same turn (adding the card-play bonus granted since) and stops it
+   * outside a counted turn. At zero of the player's own turn the target selection is cancelled and
+   * the turn is ended; the other player's turn is ended by the server.
    */
   private updateCountdown(match: MatchView): void {
     const limit = match.turn.timeLimitSeconds;
-    if (match.status !== 'IN_PROGRESS' || match.turn.active !== 'PLAYER' || limit === null) {
+    const side = match.turn.active;
+    const counted = side === 'PLAYER' || match.mode === 'PVP';
+    if (match.status !== 'IN_PROGRESS' || !counted || limit === null) {
       this.stopCountdown();
       return;
     }
     const bonus = match.turn.bonusSeconds;
-    const turn = `${match.matchId}:${match.turn.number}`;
+    const turn = `${match.matchId}:${match.turn.number}:${side}`;
     if (turn === this.countdownTurn) {
       // The backend extended the turn (a card played): the added seconds show at once.
       const added = bonus - this.countdownBonus;
@@ -1649,6 +1705,7 @@ export class MatchTable {
     }
     this.stopCountdown();
     this.countdownTurn = turn;
+    this.countdownSide = side;
     this.countdownBonus = bonus;
     this.countdownLimit.set(limit + bonus);
     this.secondsLeft.set(limit + bonus);
@@ -1657,7 +1714,9 @@ export class MatchTable {
       this.secondsLeft.set(left);
       if (left === 0) {
         this.clearCountdownTimer();
-        this.timeUp();
+        if (this.countdownSide === 'PLAYER') {
+          this.timeUp();
+        }
       }
     }, 1000);
   }
@@ -1683,6 +1742,7 @@ export class MatchTable {
   private stopCountdown(): void {
     this.clearCountdownTimer();
     this.countdownTurn = null;
+    this.countdownSide = null;
     this.countdownBonus = 0;
     this.endTurnWhenIdle = false;
     this.secondsLeft.set(null);

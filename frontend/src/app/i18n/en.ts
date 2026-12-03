@@ -1,5 +1,10 @@
 import { Messages } from './messages';
 
+/** "3 turns in a row timed out", as in the backend's log. */
+function timedOut(n: number): string {
+  return `${n} ${n === 1 ? 'turn' : 'turns'} in a row timed out`;
+}
+
 export const en: Messages = {
   shell: {
     languageGroup: 'Language',
@@ -16,8 +21,11 @@ export const en: Messages = {
   lobby: {
     welcome: (name) => `Welcome, ${name}`,
     newMatch: 'New match',
+    playFriend: 'Play a friend',
     logout: 'Sign out',
     logoutFailed: 'Could not sign out — please try again.',
+    inviteExpired: 'The invite has expired.',
+    inviteCancelled: 'Invite cancelled.',
   },
   newMatch: {
     title: 'New match',
@@ -26,6 +34,36 @@ export const en: Messages = {
     backToLobby: 'Back to lobby',
     loadFactionsFailed: 'Could not load factions — refresh the page.',
     startFailed: 'Could not start the match — please try again.',
+  },
+  playFriend: {
+    title: 'Play a friend',
+    chooseFaction: 'Choose a faction',
+    create: 'Create invite',
+    code: 'Invite code',
+    link: 'Link for your friend',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied.',
+    waiting: 'Waiting for your friend to join…',
+    validUntil: (time) => `The invite is valid until ${time}`,
+    cancel: 'Cancel invite',
+    backToLobby: 'Back to lobby',
+    loadFactionsFailed: 'Could not load factions — refresh the page.',
+    createFailed: 'Could not create the invite — please try again.',
+    cancelFailed: 'Could not cancel the invite — please try again.',
+    busy: 'You are already playing a match against another player.',
+  },
+  joinMatch: {
+    title: 'Join a match',
+    invitedBy: (name) => `${name} invites you`,
+    hostFaction: (factionName) => `Their faction: ${factionName}`,
+    chooseFaction: 'Choose a faction',
+    join: 'Join',
+    backToLobby: 'Back to lobby',
+    loadFactionsFailed: 'Could not load factions — refresh the page.',
+    notFound: 'This invite has expired or does not exist.',
+    ownCode: 'This is your own invite — send the link to a friend.',
+    busy: 'You or the inviting player are already playing a match against another player.',
+    joinFailed: 'Could not join — please try again.',
   },
   matchTable: {
     opponentZone: 'Opponent',
@@ -52,6 +90,13 @@ export const en: Messages = {
     timeLeft: (s) => `Time left: ${s} s`,
     cancelAttack: 'Cancel attack',
     opponentMoving: 'Opponent is moving…',
+    waitingForOpponent: 'Waiting for your opponent…',
+    opponentTimeLeft: (s) => `Opponent: ${s} s`,
+    resign: 'Resign',
+    resignTitle: 'Resign the match?',
+    resignText: 'Your opponent will win this match.',
+    resignConfirm: 'Yes, resign',
+    resignCancel: 'Keep playing',
     board: 'Board',
     activeEvents: 'Active events',
     showActiveEvents: (count) => `Active events ${count} — show cards`,
@@ -84,6 +129,11 @@ export const en: Messages = {
       HP_DEPLETED: 'Reason: HP dropped to 0 or below',
       EMPTY_DECK: 'Reason: empty deck',
     },
+    resigned: (won) => (won ? 'You win: your opponent resigned' : 'You lose: you resigned'),
+    abandoned: (won, n) =>
+      won
+        ? `You win: your opponent abandoned the match — ${timedOut(n)}`
+        : `You lose: you abandoned the match — ${timedOut(n)}`,
     playAgain: 'Play again',
   },
   cardType: {

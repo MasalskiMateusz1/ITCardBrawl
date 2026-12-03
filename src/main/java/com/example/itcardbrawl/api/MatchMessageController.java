@@ -17,9 +17,17 @@ import com.example.itcardbrawl.game.Move;
 import com.example.itcardbrawl.game.StaleMoveException;
 
 import org.springframework.http.HttpHeaders;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.stereotype.Controller;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Moves over STOMP: SENDs to {@code /app/match.play}, {@code /app/match.attack} and {@code /app/match.end-turn}. The
@@ -29,7 +37,8 @@ import org.springframework.stereotype.Controller;
  *
  * <p>The view's language comes from the SEND frame's {@code Accept-Language} native header, as over HTTP (and is
  * remembered for pushes the player does not cause, {@link PlayerLanguages}); without the header, the player's most
- * recent language. {@code /app/match.resign} gives up the match on either side's turn.
+ * recent language. {@code /app/match.resign} gives up the match on either side's turn. A body that cannot be read as
+ * the move's message is answered with {@link MatchError#REJECTED} (with the {@code requestId}, when it can be read).
  */
 @Controller
 public class MatchMessageController {
@@ -45,12 +54,15 @@ public class MatchMessageController {
 
 	private final PlayerLanguages languages;
 
+	private final JsonMapper jsonMapper;
+
 	public MatchMessageController(MatchService matchService, MatchUpdates updates, MatchPublisher publisher,
-			PlayerLanguages languages) {
+			PlayerLanguages languages, JsonMapper jsonMapper) {
 		this.matchService = matchService;
 		this.updates = updates;
 		this.publisher = publisher;
 		this.languages = languages;
+		this.jsonMapper = jsonMapper;
 	}
 
 	@MessageMapping("/match.play")
@@ -84,6 +96,30 @@ public class MatchMessageController {
 		String playerKey = PlayerAuthenticationToken.playerKey(principal);
 		handle(playerKey, message.matchId(), message.requestId(), headers,
 				matchId -> matchService.resign(playerKey, matchId));
+	}
+
+	/**
+	 * A SEND whose body is not the move's message (not JSON, or a field of the wrong type): the sender learns that the
+	 * move was rejected instead of waiting for an answer that never comes.
+	 */
+	@MessageExceptionHandler({ MessageConversionException.class, MethodArgumentNotValidException.class })
+	public void malformed(Message<?> message, Principal principal) {
+		publisher.error(PlayerAuthenticationToken.playerKey(principal),
+				new MatchError(requestId(message.getPayload()), MatchError.REJECTED, "Nieprawidłowa treść ruchu"));
+	}
+
+	// The requestId of an unreadable move, when the body is a JSON object with a string requestId; otherwise null.
+	private String requestId(Object payload) {
+		if (!(payload instanceof byte[] bytes)) {
+			return null;
+		}
+		try {
+			JsonNode requestId = jsonMapper.readTree(bytes).get("requestId");
+			return requestId != null && requestId.isString() ? requestId.asString() : null;
+		}
+		catch (JacksonException ex) {
+			return null;
+		}
 	}
 
 	private void handle(String playerKey, UUID matchId, String requestId, SimpMessageHeaderAccessor headers,

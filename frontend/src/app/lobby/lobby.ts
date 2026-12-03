@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AuthService } from '../auth.service';
 import { LanguageService } from '../i18n/language.service';
@@ -14,12 +15,24 @@ import { LanguageService } from '../i18n/language.service';
 export class Lobby {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly queryParamMap = toSignal(inject(ActivatedRoute).queryParamMap);
 
   protected readonly texts = inject(LanguageService).texts;
   protected readonly user = this.authService.user;
   /** A flag, not text — the message is taken from the dictionary at render time. */
   protected readonly logoutFailed = signal(false);
   protected readonly loggingOut = signal(false);
+  /** Why the invite screen sent the host back (`?invite=expired|cancelled`), if it did. */
+  protected readonly inviteMessage = computed(() => {
+    switch (this.queryParamMap()?.get('invite')) {
+      case 'expired':
+        return this.texts().lobby.inviteExpired;
+      case 'cancelled':
+        return this.texts().lobby.inviteCancelled;
+      default:
+        return null;
+    }
+  });
 
   protected logout(): void {
     this.logoutFailed.set(false);

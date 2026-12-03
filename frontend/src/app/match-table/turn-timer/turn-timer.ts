@@ -4,7 +4,8 @@ import { LanguageService } from '../../i18n/language.service';
 /**
  * The countdown of the player's turn in the turn bar: the seconds left and a bar of the time left
  * (Board.dc.html timer bar 64×6). The table marks the host `.urgent` from 10 s on, which turns the
- * text and the bar to `--color-danger`.
+ * text and the bar to `--color-danger`. `opponent`: the other player's turn (PvP), named as theirs
+ * and drawn in their muted colour.
  */
 @Component({
   selector: 'app-turn-timer',
@@ -20,6 +21,7 @@ export class TurnTimer {
    * (`turn.timeLimitSeconds + turn.bonusSeconds`), so the bar never exceeds 100%.
    */
   readonly limit = input.required<number>();
+  readonly opponent = input(false);
 
   protected readonly texts = this.languageService.texts;
   protected readonly percent = computed(() => {

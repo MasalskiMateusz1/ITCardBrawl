@@ -863,12 +863,12 @@ phase.
 
 #### Automated
 
-- [ ] 6.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 6.2 Production build passes: `cd frontend && npm run build`
-- [ ] 6.3 E2E passes, including `pvp.spec.ts`: `cd frontend && npm run e2e`
-- [ ] 6.4 Backend suite still passes: `./mvnw -B verify`
-- [ ] 6.5 New specs: `play-friend.spec.ts`, `join-match.spec.ts`, `auth.guard` return-URL spec
-- [ ] 6.6 i18n specs assert Polish via `LANGUAGE_STORAGE_KEY` per AGENTS.md
+- [x] 6.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 6.2 Production build passes: `cd frontend && npm run build`
+- [x] 6.3 E2E passes, including `pvp.spec.ts`: `cd frontend && npm run e2e`
+- [x] 6.4 Backend suite still passes: `./mvnw -B verify`
+- [x] 6.5 New specs: `play-friend.spec.ts`, `join-match.spec.ts`, `auth.guard` return-URL spec
+- [x] 6.6 i18n specs assert Polish via `LANGUAGE_STORAGE_KEY` per AGENTS.md
 
 #### Manual
 

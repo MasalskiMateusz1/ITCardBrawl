@@ -70,6 +70,16 @@ class FakeStompClient {
     this.config.onConnect?.({} as IFrame);
   }
 
+  /**
+   * A connection attempt whose socket closes before CONNECTED (e.g. the handshake answered 401);
+   * stompjs would retry after a delay.
+   */
+  async refuseConnect(): Promise<void> {
+    await this.config.beforeConnect?.(this as unknown as Client);
+    this.connected = false;
+    this.config.onWebSocketClose?.({} as CloseEvent);
+  }
+
   /** The socket closes (network, proxy restart); stompjs would reconnect after a delay. */
   dropSocket(): void {
     this.connected = false;
@@ -395,6 +405,58 @@ describe('StompMatchTransport', () => {
     expect(requests.map((request) => request.cancelled)).toEqual([true, false]);
     requests[1].flush(OTHER_VIEW);
     expect(views).toEqual([{ requestId: null, view: OTHER_VIEW }]);
+  });
+
+  it('sends a resign to /app/match.resign without a turn', async () => {
+    const client = await connected();
+
+    const requestId = transport.send({ kind: 'resign', matchId: MATCH_ID });
+
+    expect(client.published.map((frame) => frame.destination)).toEqual(['/app/match.resign']);
+    expect(JSON.parse(client.published[0].body ?? '')).toEqual({ matchId: MATCH_ID, requestId });
+  });
+
+  it('probes the session after a connection attempt fails and stops retrying on 401', async () => {
+    const client = open();
+
+    await client.refuseConnect();
+    // Another failed attempt while the probe is in flight does not probe again.
+    await client.refuseConnect();
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/me' })
+      .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(client.deactivations).toBe(1);
+    // After signing in again the next use opens a new socket.
+    transport.resync();
+    expect(clients).toHaveLength(2);
+    expect(clients[1].activations).toBe(1);
+    httpTesting.expectOne('/api/matches/current').flush(VIEW);
+  });
+
+  it('keeps retrying when the session is fine (server restarting, network down)', async () => {
+    const client = open();
+
+    await client.refuseConnect();
+    httpTesting.expectOne('/api/me').flush({ provider: 'github', displayName: 'Ada' });
+    await client.refuseConnect();
+    httpTesting
+      .expectOne('/api/me')
+      .flush('Bad Gateway', { status: 502, statusText: 'Bad Gateway' });
+
+    expect(client.deactivations).toBe(0);
+    await client.acceptConnect();
+    httpTesting.expectOne('/api/matches/current').flush(VIEW);
+    expect(views).toEqual([{ requestId: null, view: VIEW }]);
+  });
+
+  it('does not probe the session when an established connection drops', async () => {
+    const client = await connected();
+
+    client.dropSocket();
+
+    httpTesting.expectNone('/api/me');
+    expect(client.deactivations).toBe(0);
   });
 
   it('closes the socket on disconnect and opens a new one on the next use', async () => {

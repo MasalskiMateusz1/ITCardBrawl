@@ -362,6 +362,8 @@ export const midGame: MatchView = {
         text: 'Paliwo projektu. Smakuje jak deadline.',
       },
     ],
+    // The computer: faction only.
+    profile: null,
   },
   result: null,
   log: [
@@ -382,4 +384,5 @@ export const midGame: MatchView = {
   // No FX: the static shots stay deterministic.
   actions: [],
   fxMs: 0,
+  mode: 'COMPUTER',
 };

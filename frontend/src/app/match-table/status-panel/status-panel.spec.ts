@@ -16,6 +16,8 @@ import { StatusPanel } from './status-panel';
       [budget]="budget()"
       [deckCount]="12"
       [handCount]="handCount()"
+      [playerName]="playerName()"
+      [avatarUrl]="avatarUrl()"
       [graveyardCount]="3"
       [graveyardOpen]="graveyardOpen()"
       [detailed]="detailed()"
@@ -30,6 +32,8 @@ class Host {
   readonly hp = signal(24);
   readonly budget = signal<BudgetView>({ current: 2, max: 4 });
   readonly handCount = signal<number | null>(null);
+  readonly playerName = signal<string | null>(null);
+  readonly avatarUrl = signal<string | null>(null);
   readonly graveyardOpen = signal(false);
   readonly detailed = signal(false);
   readonly targetLabel = signal<string | null>(null);
@@ -79,6 +83,29 @@ describe('StatusPanel', () => {
     expect(host.querySelector('.hand-count')).toBeNull();
     expect(host.querySelector('.hp-bar')).toBeNull();
     expect(host.querySelector('.pips')).toBeNull();
+  });
+
+  it("shows another player's name and avatar, with the faction below the name", async () => {
+    const host = panel(
+      await render((h) => {
+        h.playerName.set('Ada');
+        h.avatarUrl.set('https://example.com/ada.png');
+      }),
+    );
+
+    expect(text(host.querySelector('.name'))).toBe('Ada');
+    expect(text(host.querySelector('.faction-name'))).toBe('Backendowcy');
+    const avatar = host.querySelector('img.avatar');
+    expect(avatar?.getAttribute('src')).toBe('https://example.com/ada.png');
+    expect(avatar?.getAttribute('alt')).toBe('');
+  });
+
+  it('keeps the empty avatar frame for a player without an avatar', async () => {
+    const host = panel(await render((h) => h.playerName.set('Grace')));
+
+    expect(text(host.querySelector('.name'))).toBe('Grace');
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('span.avatar')).not.toBeNull();
   });
 
   it('shows the hand count when given', async () => {

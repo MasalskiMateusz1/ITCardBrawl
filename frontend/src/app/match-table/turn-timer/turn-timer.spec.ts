@@ -5,11 +5,12 @@ import { TurnTimer } from './turn-timer';
 
 @Component({
   imports: [TurnTimer],
-  template: `<app-turn-timer [seconds]="seconds()" [limit]="limit()" />`,
+  template: `<app-turn-timer [seconds]="seconds()" [limit]="limit()" [opponent]="opponent()" />`,
 })
 class Host {
   readonly seconds = signal(45);
   readonly limit = signal(60);
+  readonly opponent = signal(false);
 }
 
 describe('TurnTimer', () => {
@@ -54,6 +55,16 @@ describe('TurnTimer', () => {
 
     expect(timer(fixture).textContent?.trim()).toBe('Pozostało: 6 s');
     expect(barWidth(fixture)).toBe('10%');
+  });
+
+  it("names the other player's countdown as theirs", async () => {
+    const fixture = await render(45, 60);
+
+    fixture.componentInstance.opponent.set(true);
+    await fixture.whenStable();
+
+    expect(timer(fixture).textContent?.trim()).toBe('Przeciwnik: 45 s');
+    expect(barWidth(fixture)).toBe('75%');
   });
 
   it('clamps the bar to 0–100% and empties it without a limit', async () => {

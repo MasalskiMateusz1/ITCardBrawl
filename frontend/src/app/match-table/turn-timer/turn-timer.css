@@ -21,6 +21,15 @@
   transition: width 1s linear;
 }
 
+/* The other player's countdown (PvP): informational, so it stays muted. */
+:host(.opponent-timer) {
+  color: var(--color-text-muted);
+}
+
+:host(.opponent-timer) .bar span {
+  background-color: var(--color-text-muted);
+}
+
 :host(.urgent) {
   font-weight: 700;
   color: var(--color-danger);

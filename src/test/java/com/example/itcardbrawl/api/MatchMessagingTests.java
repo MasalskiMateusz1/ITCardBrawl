@@ -86,6 +86,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 
+import tools.jackson.databind.json.JsonMapper;
+
 /**
  * STOMP at the channel level: frames go into {@code clientInboundChannel} (through the real security, CSRF and
  * {@code @MessageMapping} path) and whatever the server sends back is captured from {@code clientOutboundChannel}.
@@ -272,6 +274,35 @@ class MatchMessagingTests {
 
 		DocumentContext error = client.payload("/user/queue/errors");
 		assertThat((String) error.read("$.code")).isEqualTo(MatchError.NOT_FOUND);
+	}
+
+	@Test
+	void unreadableBodyIsRejectedWithItsRequestIdWhenReadable() throws Exception {
+		Client client = connected();
+		client.subscribe("/user/queue/errors");
+		MatchOutcome started = matchService.start(client.playerKey, "developers");
+
+		client.send("/app/match.end-turn", "{\"matchId\":\"" + started.match().id()
+				+ "\",\"requestId\":\"r-bad\",\"turn\":\"not-a-number\"}", null);
+
+		DocumentContext error = client.payload("/user/queue/errors");
+		assertThat((String) error.read("$.code")).as("pole zlego typu daje REJECTED").isEqualTo(MatchError.REJECTED);
+		assertThat((String) error.read("$.requestId")).as("requestId odczytany z tresci").isEqualTo("r-bad");
+		assertThat((String) error.read("$.message")).isNotEmpty();
+		assertThat(matchService.current(client.playerKey).map(outcome -> outcome.match().turnNumber()))
+			.as("stan partii bez zmian").contains(started.match().turnNumber());
+	}
+
+	@Test
+	void bodyThatIsNotJsonIsRejectedWithoutRequestId() throws Exception {
+		Client client = connected();
+		client.subscribe("/user/queue/errors");
+
+		client.send("/app/match.resign", "not json {", null);
+
+		DocumentContext error = client.payload("/user/queue/errors");
+		assertThat((String) error.read("$.code")).isEqualTo(MatchError.REJECTED);
+		assertThat((Object) error.read("$.requestId")).as("brak requestId do odzyskania").isNull();
 	}
 
 	@Test
@@ -591,7 +622,7 @@ class MatchMessagingTests {
 		when(service.sideIn(any(UUID.class), anyString())).thenReturn(Optional.of(Match.Side.PLAYER));
 		when(service.move(anyString(), any(UUID.class), anyInt(), any(Move.class))).thenReturn(Optional.empty());
 		MatchMessageController controller = new MatchMessageController(service, mock(MatchUpdates.class),
-				mock(MatchPublisher.class), mock(PlayerLanguages.class));
+				mock(MatchPublisher.class), mock(PlayerLanguages.class), JsonMapper.builder().build());
 		Client client = new Client();
 		UUID matchId = UUID.randomUUID();
 

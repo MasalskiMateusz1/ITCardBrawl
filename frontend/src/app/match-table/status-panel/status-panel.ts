@@ -3,7 +3,8 @@ import { BudgetView } from '../../game/match';
 import { LanguageService } from '../../i18n/language.service';
 
 /**
- * A side's status in the board aside: name, stats, and for the player budget pips and an HP bar.
+ * A side's status in the board aside: name (the faction's, or in PvP the other player's name and
+ * avatar), stats, and for the player budget pips and an HP bar.
  * The pips a budget gain fills animate in; while the table's `budget` cue runs on the panel
  * (`data-fx="budget"`, set by FxDirective) the budget figure lights up.
  * While the side is a legal attack or event target, `targetLabel` is set and the panel renders a
@@ -23,6 +24,10 @@ export class StatusPanel {
   readonly label = input.required<string>();
   readonly factionId = input.required<string>();
   readonly factionName = input.required<string>();
+  /** The other player's name (PvP): shown as the panel's name, the faction below it. */
+  readonly playerName = input<string | null>(null);
+  /** The other player's avatar (PvP), shown in the avatar frame. */
+  readonly avatarUrl = input<string | null>(null);
   readonly hp = input.required<number>();
   readonly maxHp = input.required<number>();
   readonly budget = input.required<BudgetView>();

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpErrorResponse, HttpXsrfTokenExtractor } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpXsrfTokenExtractor } from '@angular/common/http';
 import { Injectable, InjectionToken, inject } from '@angular/core';
 import { Client, IMessage, ReconnectionTimeMode, StompConfig, StompHeaders } from '@stomp/stompjs';
 import { Observable, Subject, Subscription, defer } from 'rxjs';
@@ -7,6 +7,7 @@ import { LanguageService } from '../i18n/language.service';
 import { GameService } from './game.service';
 import { MatchError, MatchErrorCode, MatchMoveRequest, MatchPush } from './match';
 import { MatchTransport } from './match-transport';
+import { newRequestId } from './request-id';
 
 /** The part of the stompjs `Client` the transport uses (a spec replaces it with a fake). */
 export type StompClient = Pick<
@@ -35,6 +36,12 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
  * the first subscription to `views` (the match table) and reconnects with backoff; after every
  * (re)connect the table is resynced, since pushes sent while the socket was down are lost. A resync
  * stays a GET /api/matches/current.
+ *
+ * A handshake the server refuses (401 once the session has expired) looks to the browser like any
+ * other closed socket, and stompjs would retry it forever. So after a connection attempt that
+ * closes before CONNECTED, the session is probed with GET /api/me: on 401 the auth interceptor
+ * sends the player to sign in and the socket stops retrying; on anything else (server restarting,
+ * network down) the retries go on.
  */
 @Injectable()
 export class StompMatchTransport extends MatchTransport {
@@ -43,6 +50,7 @@ export class StompMatchTransport extends MatchTransport {
   private readonly xsrfTokens = inject(HttpXsrfTokenExtractor);
   private readonly document = inject(DOCUMENT);
   private readonly createClient = inject(STOMP_CLIENT_FACTORY);
+  private readonly http = inject(HttpClient);
   private readonly viewSubject = new Subject<MatchPush>();
   private readonly errorSubject = new Subject<MatchError>();
   readonly views: Observable<MatchPush> = defer(() => {
@@ -57,9 +65,13 @@ export class StompMatchTransport extends MatchTransport {
   private resyncRequest: Subscription | null = null;
   /** The socket (re)connected while a resync was in flight: resync again once it lands. */
   private resyncAgain = false;
+  /** The current connection attempt got CONNECTED; false from `beforeConnect` until then. */
+  private stompConnected = false;
+  /** The session probe after a failed connection attempt; one at a time. */
+  private sessionProbe: Subscription | null = null;
 
   send(move: MatchMoveRequest): string {
-    const requestId = crypto.randomUUID();
+    const requestId = newRequestId();
     const client = this.connect();
     const { kind, ...fields } = move;
     try {
@@ -104,6 +116,8 @@ export class StompMatchTransport extends MatchTransport {
     this.client = null;
     this.resyncAgain = false;
     this.resyncRequest?.unsubscribe();
+    this.sessionProbe?.unsubscribe();
+    this.sessionProbe = null;
     this.inFlight.clear();
     void client?.deactivate();
   }
@@ -119,11 +133,12 @@ export class StompMatchTransport extends MatchTransport {
         // Read on every (re)connect: the XSRF-TOKEN cookie is set by the first /api call (authGuard's
         // /api/me) and may change after signing in again.
         beforeConnect: (client) => {
+          this.stompConnected = false;
           client.connectHeaders = this.connectHeaders();
         },
         onConnect: () => this.onConnect(),
         onStompError: () => this.failInFlight(),
-        onWebSocketClose: () => this.failInFlight(),
+        onWebSocketClose: () => this.onSocketClosed(),
       });
       this.client.activate();
     }
@@ -141,6 +156,7 @@ export class StompMatchTransport extends MatchTransport {
     if (client === null) {
       return;
     }
+    this.stompConnected = true;
     // Subscriptions do not survive a reconnect: subscribe on every connect.
     client.subscribe(MATCH_QUEUE, (message) => this.onPush(message));
     client.subscribe(ERROR_QUEUE, (message) => this.onError(message));
@@ -179,6 +195,30 @@ export class StompMatchTransport extends MatchTransport {
       requestId,
       code: serverCode(error.code),
       message: typeof error.message === 'string' ? error.message : null,
+    });
+  }
+
+  private onSocketClosed(): void {
+    this.failInFlight();
+    if (!this.stompConnected) {
+      this.probeSession();
+    }
+  }
+
+  /**
+   * A connection attempt closed before CONNECTED: if the session has expired, stop retrying (the
+   * auth interceptor redirects the 401 to sign-in); the next use opens a new socket.
+   */
+  private probeSession(): void {
+    if (this.client === null || (this.sessionProbe !== null && !this.sessionProbe.closed)) {
+      return;
+    }
+    this.sessionProbe = this.http.get('/api/me').subscribe({
+      error: (error: unknown) => {
+        if (error instanceof HttpErrorResponse && error.status === 401) {
+          this.disconnect();
+        }
+      },
     });
   }
 

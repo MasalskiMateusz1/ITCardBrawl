@@ -51,7 +51,7 @@
           [closable]="false"
           [dim]="true"
         >
-          <p class="result-reason">{{ texts().matchTable.reason[result.reason] }}</p>
+          <p class="result-reason">{{ resultReason() }}</p>
           <a class="play-again" routerLink="/new-match">{{ texts().matchTable.playAgain }}</a>
         </app-board-overlay>
       }
@@ -185,12 +185,26 @@
               {{ texts().matchTable.cancelTarget }}
             </button>
           }
-          @if (replaying()) {
+          @if (replaying() && !pvp()) {
             <p class="opponent-moving" role="status">{{ texts().matchTable.opponentMoving }}</p>
             @if (moveReason(); as reason) {
               <p class="move-reason" role="status">{{ reason }}</p>
             }
           } @else {
+            @if (waitingForOpponent()) {
+              <p class="opponent-moving waiting" role="status">
+                {{ texts().matchTable.waitingForOpponent }}
+              </p>
+              @if (secondsLeft() !== null) {
+                <app-turn-timer
+                  class="turn-timer opponent-timer"
+                  role="timer"
+                  [opponent]="true"
+                  [seconds]="secondsLeft()!"
+                  [limit]="countdownLimit()"
+                />
+              }
+            }
             @if (myTurn() && secondsLeft() !== null) {
               <app-turn-timer
                 class="turn-timer"
@@ -350,6 +364,8 @@
         [label]="texts().matchTable.opponentStatus"
         [factionId]="m.opponent.faction.id"
         [factionName]="m.opponent.faction.name"
+        [playerName]="m.opponent.profile?.displayName ?? null"
+        [avatarUrl]="m.opponent.profile?.avatarUrl ?? null"
         [hp]="m.opponent.hp"
         [maxHp]="m.opponent.maxHp"
         [budget]="m.opponent.budget"
@@ -366,6 +382,9 @@
         (targetHover)="hoverTarget('target', $event)"
       />
       <app-side-cards class="side-cards opponent-cards" [deckCount]="m.opponent.deckCount" />
+      @if (!finished()) {
+        <app-resign [disabled]="pending()" (resigned)="resign()" />
+      }
     </div>
 
     <div class="aside right">
