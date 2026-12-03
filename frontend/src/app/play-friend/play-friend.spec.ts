@@ -11,8 +11,8 @@ import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service'
 import { PlayFriend } from './play-friend';
 
 const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Szybki kod' },
-  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość' },
+  { id: 'developers', name: 'Developerzy', description: 'Szybki kod', keywords: [], showcase: [] },
+  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość', keywords: [], showcase: [] },
 ];
 
 /** Only what the screen reads of a pushed view. */

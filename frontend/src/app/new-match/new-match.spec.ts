@@ -8,13 +8,37 @@ import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service'
 import { NewMatch } from './new-match';
 
 const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Budują szybko.' },
-  { id: 'testers', name: 'Testerzy', description: 'Znajdują każdy błąd.' },
+  {
+    id: 'developers',
+    name: 'Developerzy',
+    description: 'Budują szybko.',
+    keywords: [],
+    showcase: [],
+  },
+  {
+    id: 'testers',
+    name: 'Testerzy',
+    description: 'Znajdują każdy błąd.',
+    keywords: [],
+    showcase: [],
+  },
 ];
 
 const FACTIONS_EN: FactionSummary[] = [
-  { id: 'developers', name: 'Developers', description: 'They build fast.' },
-  { id: 'testers', name: 'Testers', description: 'They find every bug.' },
+  {
+    id: 'developers',
+    name: 'Developers',
+    description: 'They build fast.',
+    keywords: [],
+    showcase: [],
+  },
+  {
+    id: 'testers',
+    name: 'Testers',
+    description: 'They find every bug.',
+    keywords: [],
+    showcase: [],
+  },
 ];
 
 const MATCH: MatchView = {

@@ -43,6 +43,10 @@ public final class CardCatalog {
 
 	private final Card secondPlayerBonus;
 
+	private final Map<String, List<Card>> showcases;
+
+	private final Card rulesExample;
+
 	/** A catalog without a second player bonus card. */
 	public CardCatalog(List<Faction> factions, List<Card> cards, Map<String, List<DeckEntry>> decks) {
 		this(factions, cards, decks, null);
@@ -54,6 +58,17 @@ public final class CardCatalog {
 	 */
 	public CardCatalog(List<Faction> factions, List<Card> cards, Map<String, List<DeckEntry>> decks,
 			String secondPlayerBonus) {
+		this(factions, cards, decks, secondPlayerBonus, null);
+	}
+
+	/**
+	 * @param secondPlayerBonus id of the card the non-starting side gets on top of its starting hand, or {@code null}
+	 * for none; when given, it must be an existing neutral card
+	 * @param rulesExample id of the card the rules screen explains a card's anatomy on, or {@code null} for none;
+	 * when given, it must be an existing card
+	 */
+	public CardCatalog(List<Faction> factions, List<Card> cards, Map<String, List<DeckEntry>> decks,
+			String secondPlayerBonus, String rulesExample) {
 		List<Faction> factionList = factions != null ? factions : List.of();
 		List<Card> cardList = cards != null ? cards : List.of();
 		Map<String, List<DeckEntry>> deckMap = decks != null ? decks : Map.of();
@@ -64,6 +79,8 @@ public final class CardCatalog {
 		validatePlayableFactions(factionsById, deckMap, errors);
 		Map<String, List<Card>> expandedDecks = expandDecks(deckMap, factionsById, cardsById, errors);
 		Card bonus = resolveSecondPlayerBonus(secondPlayerBonus, factionsById, cardsById, errors);
+		Map<String, List<Card>> resolvedShowcases = resolveShowcases(factionsById, cardsById, errors);
+		Card example = resolveRulesExample(rulesExample, cardsById, errors);
 
 		if (!errors.isEmpty()) {
 			throw new IllegalStateException("Niepoprawny katalog kart:\n- " + String.join("\n- ", errors));
@@ -73,6 +90,8 @@ public final class CardCatalog {
 		this.cards = Collections.unmodifiableMap(cardsById);
 		this.decks = Collections.unmodifiableMap(expandedDecks);
 		this.secondPlayerBonus = bonus;
+		this.showcases = Collections.unmodifiableMap(resolvedShowcases);
+		this.rulesExample = example;
 	}
 
 	/** Playable factions in catalog file order. */
@@ -97,6 +116,25 @@ public final class CardCatalog {
 	/** The card the non-starting side gets on top of its starting hand, outside its deck (if configured). */
 	public Optional<Card> secondPlayerBonus() {
 		return Optional.ofNullable(secondPlayerBonus);
+	}
+
+	/** The card the rules screen explains a card's anatomy on (if configured). */
+	public Optional<Card> rulesExample() {
+		return Optional.ofNullable(rulesExample);
+	}
+
+	/**
+	 * The faction's showcase cards in catalog order (the first shown in full, the rest compact); empty for an unknown
+	 * faction or one without a showcase.
+	 */
+	public List<Card> showcase(String factionId) {
+		List<Card> showcase = factionId != null ? showcases.get(factionId) : null;
+		return showcase != null ? showcase : List.of();
+	}
+
+	/** The faction's own cards (without the neutral pool) in catalog file order. */
+	public List<Card> cardsOf(String factionId) {
+		return cards.values().stream().filter(card -> card.faction().equals(factionId)).toList();
 	}
 
 	/**
@@ -255,6 +293,41 @@ public final class CardCatalog {
 		if (!isNonPlayable(factions.get(card.faction()))) {
 			errors.add("secondPlayerBonus: karta '%s' nie jest neutralna".formatted(id));
 			return null;
+		}
+		return card;
+	}
+
+	// Every showcase id must name an existing card of the faction itself or of a non-playable pool (e.g. neutral).
+	private static Map<String, List<Card>> resolveShowcases(Map<String, Faction> factions, Map<String, Card> cards,
+			List<String> errors) {
+		Map<String, List<Card>> showcases = new LinkedHashMap<>();
+		for (Faction faction : factions.values()) {
+			List<Card> showcase = new ArrayList<>();
+			for (String id : faction.showcase()) {
+				Card card = cards.get(id);
+				if (card == null) {
+					errors.add("showcase frakcji '%s' wskazuje nieistniejącą kartę '%s'".formatted(faction.id(), id));
+				}
+				else if (!faction.id().equals(card.faction()) && !isNonPlayable(factions.get(card.faction()))) {
+					errors.add("showcase frakcji '%s' zawiera kartę '%s' obcej frakcji '%s'"
+						.formatted(faction.id(), id, card.faction()));
+				}
+				else {
+					showcase.add(card);
+				}
+			}
+			showcases.put(faction.id(), List.copyOf(showcase));
+		}
+		return showcases;
+	}
+
+	private static Card resolveRulesExample(String id, Map<String, Card> cards, List<String> errors) {
+		if (id == null) {
+			return null;
+		}
+		Card card = cards.get(id);
+		if (card == null) {
+			errors.add("rulesExample wskazuje nieistniejącą kartę '%s'".formatted(id));
 		}
 		return card;
 	}

@@ -614,6 +614,78 @@ class CardCatalogTests {
 	}
 
 	@Test
+	void realCatalogNamesShowcaseAndRulesExample() {
+		CardCatalog catalog = CardCatalogLoader.load(JsonMapper.builder().build(),
+				new ClassPathResource(CardCatalogLoader.CATALOG_LOCATION));
+
+		assertThat(catalog.showcase("developers")).extracting(Card::id).as("showcase Developerów")
+			.containsExactly("dev-tech-lead", "dev-junior", "dev-force-push");
+		assertThat(catalog.showcase("testers")).extracting(Card::id).as("showcase Testerów")
+			.containsExactly("tst-qa-lead", "tst-intern", "tst-edge-case");
+		assertThat(catalog.showcase("neutral")).as("showcase frakcji neutralnej").isEmpty();
+		assertThat(catalog.rulesExample()).get().extracting(Card::id).as("karta przykładowa zasad")
+			.isEqualTo("tst-manual");
+	}
+
+	@Test
+	void showcaseAndRulesExampleAreOptional() {
+		CardCatalog catalog = build();
+
+		assertThat(catalog.showcase("alpha")).as("frakcja bez showcase").isEmpty();
+		assertThat(catalog.showcase("ghost")).as("nieistniejąca frakcja").isEmpty();
+		assertThat(catalog.rulesExample()).as("brak karty przykładowej").isEmpty();
+	}
+
+	@Test
+	void showcaseWithOwnAndNeutralCardsIsAccepted() {
+		factions.set(0, new Faction("alpha", text("Alfa"), text("opis"), true, List.of("alpha-1", "neutral-2")));
+
+		assertThat(build().showcase("alpha")).extracting(Card::id).as("showcase w kolejności z katalogu")
+			.containsExactly("alpha-1", "neutral-2");
+	}
+
+	@Test
+	void showcaseWithForeignFactionCardIsRejected() {
+		factions.set(0, new Faction("alpha", text("Alfa"), text("opis"), true, List.of("beta-1")));
+
+		assertThatIllegalStateException().isThrownBy(this::build)
+			.withMessageContaining("showcase frakcji 'alpha' zawiera kartę 'beta-1' obcej frakcji 'beta'");
+	}
+
+	@Test
+	void catalogWithUnknownShowcaseCardFailsToLoad() {
+		String json = """
+				{ "factions": [
+				  { "id": "f", "name": { "pl": "Frakcja", "en": "Faction" },
+				    "description": { "pl": "Opis", "en": "Description" }, "playable": true, "showcase": ["ghost"] }
+				], "cards": [] }
+				""";
+		var resource = new ByteArrayResource(json.getBytes(StandardCharsets.UTF_8), "katalog z showcase");
+
+		assertThatIllegalStateException()
+			.isThrownBy(() -> CardCatalogLoader.load(JsonMapper.builder().build(), resource))
+			.withMessageContaining("showcase frakcji 'f' wskazuje nieistniejącą kartę 'ghost'");
+	}
+
+	@Test
+	void unknownRulesExampleIsRejected() {
+		assertThatIllegalStateException().isThrownBy(() -> new CardCatalog(factions, cards, decks, null, "ghost"))
+			.withMessageContaining("rulesExample wskazuje nieistniejącą kartę 'ghost'");
+	}
+
+	@Test
+	void everyAbilityKeywordHasLabelAndRuleInEveryLanguage() {
+		for (AbilityKeyword keyword : AbilityKeyword.values()) {
+			for (Language language : Language.values()) {
+				assertThat(keyword.label().in(language)).as("nazwa %s w języku %s", keyword, language).isNotBlank();
+				assertThat(keyword.rule().in(language)).as("zasada %s w języku %s", keyword, language).isNotBlank();
+			}
+		}
+		assertThat(AbilityKeyword.HEAL.rule().pl()).as("leczenie odwołuje się do MAX_HP")
+			.contains(String.valueOf(MatchRules.MAX_HP));
+	}
+
+	@Test
 	void emptyDeckEntryIsRejected() {
 		decks.get("alpha").set(0, null);
 
