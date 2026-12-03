@@ -1567,16 +1567,30 @@ export class MatchTable {
     if (steps.length <= 1) {
       if (match.actions.length === 0) {
         this.setMatch(match);
-      } else {
-        this.fx.play(match.actions, {
-          before: this.match(),
-          apply: () => this.setMatch(match),
-          done: () => this.whenIdle(),
-          rects,
-        });
+        // The countdown follows the response at once (e.g. the card-play bonus).
+        this.updateCountdown(match);
+        return;
       }
-      // The countdown follows the response at once (e.g. the card-play bonus).
-      this.updateCountdown(match);
+      // A turn that starts with these actions (the end of the other side's turn in PvP) is counted
+      // once they end, as after a replay (the server allows for their playback); within the same
+      // turn the countdown follows the response at once (e.g. the card-play bonus).
+      const newTurn = countdownKey(match) !== this.countdownTurn;
+      if (newTurn) {
+        this.stopCountdown();
+      } else {
+        this.updateCountdown(match);
+      }
+      this.fx.play(match.actions, {
+        before: this.match(),
+        apply: () => this.setMatch(match),
+        done: () => {
+          if (newTurn) {
+            this.updateCountdown(match);
+          }
+          this.whenIdle();
+        },
+        rects,
+      });
       return;
     }
     // The turn changes with the playback — the countdown starts again once it ends.
@@ -1692,7 +1706,7 @@ export class MatchTable {
       return;
     }
     const bonus = match.turn.bonusSeconds;
-    const turn = `${match.matchId}:${match.turn.number}:${side}`;
+    const turn = countdownKey(match);
     if (turn === this.countdownTurn) {
       // The backend extended the turn (a card played): the added seconds show at once.
       const added = bonus - this.countdownBonus;
@@ -1782,6 +1796,11 @@ export class MatchTable {
       this.error.set('loadMatch');
     }
   }
+}
+
+/** The turn a countdown runs for: the match, the turn number and the side to move. */
+function countdownKey(match: MatchView): string {
+  return `${match.matchId}:${match.turn.number}:${match.turn.active}`;
 }
 
 function isPlayerDraw(action: Action): boolean {

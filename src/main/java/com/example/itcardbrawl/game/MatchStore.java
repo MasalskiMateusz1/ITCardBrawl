@@ -174,12 +174,13 @@ public class MatchStore {
 	 * @param replay the following turn's steps (the state after the end of the turn and after each computer move);
 	 * empty when there are none
 	 * @param replayBaseLogSize the log size before the first step of {@code replay} (0 when it is empty)
-	 * @param moveBaseLogSize the log size before an end of turn that finished the match (the player's OVERTIME), so the
-	 * read shows its fragment; {@link #NO_PENDING_MOVE} when there is none
+	 * @param moveBaseLogSize the log size before an end of turn without a computer turn (it finished the match, or the
+	 * other player of a PvP match is to move), so the read shows its fragment; {@link #NO_PENDING_MOVE} when there is
+	 * none
 	 */
 	public record PendingReplay(List<Match> replay, int replayBaseLogSize, int moveBaseLogSize) {
 
-		/** {@link #moveBaseLogSize()} when no finishing fragment is pending. */
+		/** {@link #moveBaseLogSize()} when no end-of-turn fragment is pending. */
 		public static final int NO_PENDING_MOVE = -1;
 
 		public PendingReplay {

@@ -21,8 +21,9 @@ import java.util.Set;
  * is not a player
  * @param replayBaseLogSize the log size before the first replay step (before the end of the player's turn; 0 when the
  * computer starts the match); 0 when there is no replay
- * @param moveBaseLogSize the log size before the player's in-turn move (play, attack, or an end of turn that finished
- * the match); the final log size when the outcome carries no such move
+ * @param moveBaseLogSize the log size before the player's in-turn move (play, attack, or an end of turn without a
+ * computer turn: it finished the match, or the other player of a PvP match is to move); the final log size when the
+ * outcome carries no such move
  * @param bonusSeconds the card-play bonus granted so far in the current turn (0 when the active side is not a player)
  */
 public record MatchOutcome(Match match, Match.Side viewer, MatchMode mode, Map<Match.Side, Participant> participants,
