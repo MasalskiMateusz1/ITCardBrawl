@@ -130,6 +130,8 @@
   --control-min-width: 48px;
   --chip-height: 30px;
   --avatar-sm: 32px;
+  /* The numbered badges that tie the Rules card-anatomy legend to the parts of the example card. */
+  --legend-marker: 22px;
   --brand-mark-md: 48px;
   --brand-mark-lg: 56px;
 

@@ -1,9 +1,20 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { GameService } from '../game/game.service';
 import { AbilityKeyword, KeywordRule, RulesView } from '../game/match';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
 import { Card } from '../ui/card/card';
 import { Notice } from '../ui/notice/notice';
@@ -20,6 +31,47 @@ const KEYWORD_ORDER: readonly AbilityKeyword[] = [
   'HEAL',
 ];
 
+/**
+ * The example card's parts, in legend order (1 = cost … 7 = flavour text): the selector inside
+ * `app-card` and where on that part its numbered badge sits.
+ */
+const CARD_PARTS: readonly { selector: string; anchor: 'top-left' | 'top-right' | 'right' }[] = [
+  { selector: '.cost', anchor: 'top-left' },
+  { selector: '.name', anchor: 'right' },
+  { selector: '.art', anchor: 'right' },
+  { selector: '.stat.attack', anchor: 'top-left' },
+  { selector: '.type-line', anchor: 'right' },
+  { selector: '.body', anchor: 'right' },
+  { selector: '.text', anchor: 'right' },
+];
+
+/** A numbered badge on the example card, positioned relative to the card's wrapper. */
+export type PartMarker = { number: number; x: number; y: number };
+
+/** Where each legend part sits on the rendered card; a part the card doesn't render gets no badge. */
+export function measureParts(figure: HTMLElement): PartMarker[] {
+  const box = figure.getBoundingClientRect();
+  const markers: PartMarker[] = [];
+  CARD_PARTS.forEach(({ selector, anchor }, index) => {
+    const part = figure.querySelector(selector);
+    if (part === null) {
+      return;
+    }
+    const rect = part.getBoundingClientRect();
+    const x = anchor === 'top-left' ? rect.left : rect.right;
+    const y = anchor === 'right' ? rect.top + rect.height / 2 : rect.top;
+    markers.push({ number: index + 1, x: x - box.left, y: y - box.top });
+  });
+  return markers;
+}
+
+function sameMarkers(a: PartMarker[], b: PartMarker[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((m, i) => m.number === b[i].number && m.x === b[i].x && m.y === b[i].y)
+  );
+}
+
 function keywordRank(keyword: AbilityKeyword): number {
   const index = KEYWORD_ORDER.indexOf(keyword);
   return index === -1 ? KEYWORD_ORDER.length : index;
@@ -30,7 +82,7 @@ function keywordRank(keyword: AbilityKeyword): number {
  * from GET /api/rules, fetched again on each language change.
  */
 @Component({
-  imports: [RouterLink, Card, Notice],
+  imports: [RouterLink, Card, LanguageSwitch, Notice],
   selector: 'app-rules',
   styleUrl: './rules.css',
   templateUrl: './rules.html',
@@ -44,6 +96,14 @@ export class Rules {
   protected readonly texts = this.languageService.texts;
   protected readonly rules = signal<RulesView | null>(null);
   protected readonly failed = signal(false);
+
+  /** The legend numbers, 1-7, in the card's top-to-bottom order. */
+  protected readonly legendNumbers = [1, 2, 3, 4, 5, 6, 7] as const;
+  /** The numbered badges drawn on the example card, measured from its rendered parts. */
+  protected readonly markers = signal<PartMarker[]>([]);
+  /** The legend entry / badge pair under the pointer, highlighted together. */
+  protected readonly activePart = signal<number | null>(null);
+  private readonly figure = viewChild<ElementRef<HTMLElement>>('figure');
 
   protected readonly keywords = computed<KeywordRule[]>(() =>
     [...(this.rules()?.keywords ?? [])].sort(
@@ -69,6 +129,28 @@ export class Rules {
       this.languageService.language();
       const request = untracked(() => this.load());
       onCleanup(() => request.unsubscribe());
+    });
+
+    // Re-measure after every render that may move the card's parts (new rules, a language change),
+    // and when the card's box resizes (fonts and art loading, window size).
+    afterRenderEffect((onCleanup) => {
+      this.rules();
+      const figure = this.figure()?.nativeElement;
+      if (figure === undefined) {
+        return;
+      }
+      const measure = () => {
+        const next = measureParts(figure);
+        if (!sameMarkers(untracked(this.markers), next)) {
+          this.markers.set(next);
+        }
+      };
+      measure();
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(measure);
+        observer.observe(figure);
+        onCleanup(() => observer.disconnect());
+      }
     });
   }
 

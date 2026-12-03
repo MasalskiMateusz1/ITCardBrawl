@@ -6,7 +6,7 @@ import { routes } from '../app.routes';
 import { authGuard } from '../auth.guard';
 import { CardFaceView, RulesView } from '../game/match';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
-import { Rules } from './rules';
+import { Rules, measureParts } from './rules';
 
 const EXAMPLE_CARD: CardFaceView = {
   cardId: 'tst-manual',
@@ -173,6 +173,47 @@ describe('Rules', () => {
     expect(card?.textContent).toContain('Ochrona');
   });
 
+  it('marks every legend part on the example card with its number', async () => {
+    const element = (await renderWithRules()).nativeElement as HTMLElement;
+
+    const markers = Array.from(element.querySelectorAll('.figure .marker'));
+    expect(markers.map((marker) => marker.textContent?.trim())).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+    ]);
+    expect(markers.every((marker) => marker.getAttribute('aria-hidden') === 'true')).toBe(true);
+    const legendNumbers = Array.from(element.querySelectorAll('.legend li .num')).map((num) =>
+      num.textContent?.trim(),
+    );
+    expect(legendNumbers).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+  });
+
+  it('highlights a part on the card while its legend entry is hovered', async () => {
+    const fixture = await renderWithRules();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const stats = element.querySelectorAll('.legend li')[3];
+    stats.dispatchEvent(new MouseEvent('mouseenter'));
+    await fixture.whenStable();
+    expect(element.querySelector('.marker.active')?.textContent?.trim()).toBe('4');
+    expect(stats.classList.contains('active')).toBe(true);
+
+    stats.dispatchEvent(new MouseEvent('mouseleave'));
+    await fixture.whenStable();
+    expect(element.querySelector('.marker.active')).toBeNull();
+  });
+
+  it('offers the language switch in the header', async () => {
+    const element = (await renderWithRules()).nativeElement as HTMLElement;
+
+    expect(element.querySelector('header app-language-switch [role="group"]')).not.toBeNull();
+  });
+
   it('shows an error alert when the rules fail to load', async () => {
     const fixture = await render();
     httpTesting
@@ -250,5 +291,31 @@ describe('Rules', () => {
     expect(element.querySelector('[role="alert"]')?.textContent).toContain(
       'Could not load the rules — refresh the page.',
     );
+  });
+});
+
+describe('measureParts', () => {
+  function box(left: number, top: number, width: number, height: number): DOMRect {
+    return new DOMRect(left, top, width, height);
+  }
+
+  it('places each badge on its part relative to the figure and skips parts the card lacks', () => {
+    const figure = document.createElement('div');
+    figure.innerHTML = '<span class="cost"></span><h3 class="name"></h3><div class="art"></div>';
+    figure.getBoundingClientRect = () => box(100, 50, 200, 300);
+    const rects: Record<string, DOMRect> = {
+      cost: box(110, 60, 20, 20),
+      name: box(140, 60, 150, 20),
+      art: box(110, 90, 180, 100),
+    };
+    for (const part of Array.from(figure.children)) {
+      part.getBoundingClientRect = () => rects[part.className];
+    }
+
+    expect(measureParts(figure)).toEqual([
+      { number: 1, x: 10, y: 10 },
+      { number: 2, x: 190, y: 20 },
+      { number: 3, x: 190, y: 90 },
+    ]);
   });
 });

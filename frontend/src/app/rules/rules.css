@@ -14,8 +14,12 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-5);
   height: var(--control-md);
+}
+
+.language {
+  margin-inline-start: auto;
 }
 
 h1 {
@@ -73,6 +77,9 @@ h2.follow {
 .legend {
   display: flex;
   flex-direction: column;
+}
+
+.steps {
   padding-left: var(--space-6);
 }
 
@@ -90,9 +97,57 @@ h2.follow {
 .legend {
   gap: var(--space-2);
   margin: 0;
+  padding: 0;
+  list-style: none;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   line-height: 1.4;
+}
+
+/* The badges on the card and in the legend share one look; hovering either lights up the pair. */
+.figure {
+  position: relative;
+  flex: none;
+}
+
+.marker,
+.num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--legend-marker);
+  height: var(--legend-marker);
+  border-radius: 50%;
+  background-color: var(--color-text);
+  color: var(--color-on-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.marker {
+  position: absolute;
+  z-index: 1;
+  translate: -50% -50%;
+  box-shadow: var(--shadow-card);
+}
+
+.legend li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.marker.active,
+.legend li.active .num {
+  background-color: var(--color-accent-testers);
+}
+
+.legend li.active {
+  color: var(--color-text);
 }
 
 .attack {

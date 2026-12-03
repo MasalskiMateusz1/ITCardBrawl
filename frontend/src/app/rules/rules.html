@@ -1,5 +1,6 @@
 <header class="header">
   <h1>{{ texts().rules.title }}</h1>
+  <app-language-switch class="language" />
   <a class="btn back" routerLink="/">
     <svg
       viewBox="0 0 24 24"
@@ -45,45 +46,108 @@
       <h2>{{ t.anatomyTitle }}</h2>
       <div class="anatomy">
         @if (r.exampleCard; as card) {
-          <app-card
-            variant="full"
-            [cardId]="card.cardId"
-            [faction]="card.faction"
-            [type]="card.type"
-            [name]="card.name"
-            [cost]="card.cost"
-            [attack]="card.attack"
-            [health]="card.health"
-            [keyword]="exampleKeyword()"
-            [ability]="card.ability?.text ?? null"
-            [text]="card.text"
-            [effects]="exampleEffects()"
-            [duration]="card.duration"
-          />
+          <div class="figure" #figure>
+            <app-card
+              variant="full"
+              [cardId]="card.cardId"
+              [faction]="card.faction"
+              [type]="card.type"
+              [name]="card.name"
+              [cost]="card.cost"
+              [attack]="card.attack"
+              [health]="card.health"
+              [keyword]="exampleKeyword()"
+              [ability]="card.ability?.text ?? null"
+              [text]="card.text"
+              [effects]="exampleEffects()"
+              [duration]="card.duration"
+            />
+            @for (marker of markers(); track marker.number) {
+              <span
+                class="marker"
+                aria-hidden="true"
+                [class.active]="activePart() === marker.number"
+                [style.left.px]="marker.x"
+                [style.top.px]="marker.y"
+                (mouseenter)="activePart.set(marker.number)"
+                (mouseleave)="activePart.set(null)"
+                >{{ marker.number }}</span
+              >
+            }
+          </div>
         }
         <ol class="legend">
-          <li>
-            <b>{{ t.legend.cost.term }}</b>{{ t.legend.cost.rest }}
+          <li
+            [class.active]="activePart() === 1"
+            (mouseenter)="activePart.set(1)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">1</span>
+            <span>
+              <b>{{ t.legend.cost.term }}</b>{{ t.legend.cost.rest }}
+            </span>
           </li>
-          <li>
-            <b>{{ t.legend.name.term }}</b>{{ t.legend.name.rest }}
+          <li
+            [class.active]="activePart() === 2"
+            (mouseenter)="activePart.set(2)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">2</span>
+            <span>
+              <b>{{ t.legend.name.term }}</b>{{ t.legend.name.rest }}
+            </span>
           </li>
-          <li>
-            <b>{{ t.legend.art.term }}</b>{{ t.legend.art.rest }}
+          <li
+            [class.active]="activePart() === 3"
+            (mouseenter)="activePart.set(3)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">3</span>
+            <span>
+              <b>{{ t.legend.art.term }}</b>{{ t.legend.art.rest }}
+            </span>
           </li>
-          <li>
-            {{ t.legend.stats.before }}<b class="attack">{{ t.legend.stats.attack }}</b
-            >{{ t.legend.stats.middle }}<b class="hp">{{ t.legend.stats.hp }}</b
-            >{{ t.legend.stats.after }}
+          <li
+            [class.active]="activePart() === 4"
+            (mouseenter)="activePart.set(4)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">4</span>
+            <span>
+              {{ t.legend.stats.before }}<b class="attack">{{ t.legend.stats.attack }}</b
+              >{{ t.legend.stats.middle }}<b class="hp">{{ t.legend.stats.hp }}</b
+              >{{ t.legend.stats.after }}
+            </span>
           </li>
-          <li>
-            <b>{{ t.legend.type.term }}</b>{{ t.legend.type.rest }}
+          <li
+            [class.active]="activePart() === 5"
+            (mouseenter)="activePart.set(5)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">5</span>
+            <span>
+              <b>{{ t.legend.type.term }}</b>{{ t.legend.type.rest }}
+            </span>
           </li>
-          <li>
-            <b>{{ t.legend.ability.term }}</b>{{ t.legend.ability.rest }}
+          <li
+            [class.active]="activePart() === 6"
+            (mouseenter)="activePart.set(6)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">6</span>
+            <span>
+              <b>{{ t.legend.ability.term }}</b>{{ t.legend.ability.rest }}
+            </span>
           </li>
-          <li>
-            <b>{{ t.legend.flavor.term }}</b>{{ t.legend.flavor.rest }}
+          <li
+            [class.active]="activePart() === 7"
+            (mouseenter)="activePart.set(7)"
+            (mouseleave)="activePart.set(null)"
+          >
+            <span class="num" aria-hidden="true">7</span>
+            <span>
+              <b>{{ t.legend.flavor.term }}</b>{{ t.legend.flavor.rest }}
+            </span>
           </li>
         </ol>
       </div>
