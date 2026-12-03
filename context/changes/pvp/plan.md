@@ -943,7 +943,7 @@ manual confirmation from the human that the manual testing was successful.
 #### Manual
 
 - [x] 4.7 Full computer match over the socket locally, with the replay and timer as before
-- [ ] 4.8 Killing the socket reconnects and resyncs without a page reload
+- [x] 4.8 Killing the socket reconnects and resyncs without a page reload
 - [ ] 4.9 After deploying to production, the `wss://` handshake succeeds behind Caddy
 
 ### Phase 5: PvP backend
