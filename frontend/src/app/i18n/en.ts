@@ -168,4 +168,47 @@ export const en: Messages = {
       neutral: 'Neutral',
     },
   },
+  rules: {
+    title: 'How to play',
+    backToMenu: 'Back to menu',
+    loading: 'Loading the rules…',
+    loadFailed: 'Could not load the rules — refresh the page.',
+    goalTitle: 'Goal',
+    goal: (maxHp) => ({
+      before: 'Both sides start with ',
+      strong: `${maxHp} HP`,
+      after:
+        ". You win when the opponent's HP drops to 0 or below, or when the opponent has to draw from an empty deck.",
+    }),
+    turnTitle: 'Your turn',
+    turnBudget: (budgetCap) =>
+      `Your max budget grows by 1 (up to ${budgetCap}) and refills completely.`,
+    turnDraw: (handLimit) =>
+      `You draw 1 card. With a full hand (${handLimit}) the drawn card is burned.`,
+    turnPlay: 'You play cards you can afford: characters and events.',
+    turnAttack: "Characters attack the opponent's characters or their HP.",
+    turnEnd: (turnSeconds) => ({
+      before: 'You end your turn — you have ',
+      strong: `${turnSeconds} ${turnSeconds === 1 ? 'second' : 'seconds'}`,
+      after: ' for it.',
+    }),
+    firstTurn: (secondPlayerBonus) =>
+      "The starting side has a 1/1 budget on turn 1 and doesn't draw." +
+      (secondPlayerBonus ? ` The other side starts with a ${secondPlayerBonus} card.` : ''),
+    anatomyTitle: 'Card anatomy',
+    legend: {
+      cost: { term: 'Cost', rest: ' — how much budget it uses.' },
+      name: { term: 'Name', rest: '' },
+      art: { term: 'Artwork', rest: '' },
+      stats: { before: 'Character ', attack: 'attack', middle: ' and ', hp: 'HP', after: '.' },
+      type: { term: 'Type', rest: ' and faction.' },
+      ability: { term: 'Ability', rest: ' — what the card does.' },
+      flavor: { term: 'Flavor text', rest: ' — just for fun.' },
+    },
+    eventsNote: (boardLimit) =>
+      `Events have no attack or HP — they work instantly or for the given number of turns. Up to ${boardLimit} of your characters fit on the board.`,
+    keywordsTitle: 'Keywords',
+    damageNote:
+      'Character damage clears at the end of each turn — a character dies only if it loses all its HP within one turn.',
+  },
 };

@@ -185,4 +185,53 @@ export interface Messages {
     /** Faction names on the type line, by faction id; unknown ids show the type only. */
     faction: Record<string, string>;
   };
+  /**
+   * The rules screen (Rules.dc.html). Every rule number is a parameter taken from `RulesView`;
+   * keyword names and definitions come from the response too.
+   */
+  rules: {
+    title: string;
+    backToMenu: string;
+    loading: string;
+    loadFailed: string;
+    goalTitle: string;
+    goal: (maxHp: number) => Emphasis;
+    turnTitle: string;
+    turnBudget: (budgetCap: number) => string;
+    turnDraw: (handLimit: number) => string;
+    turnPlay: string;
+    turnAttack: string;
+    turnEnd: (turnSeconds: number) => Emphasis;
+    /** The footnote; the bonus card sentence is left out when the response has none. */
+    firstTurn: (secondPlayerBonus: string | null) => string;
+    anatomyTitle: string;
+    /** The numbered legend next to the example card, in the card's top-to-bottom order. */
+    legend: {
+      cost: LegendTerm;
+      name: LegendTerm;
+      art: LegendTerm;
+      stats: StatsLegend;
+      type: LegendTerm;
+      ability: LegendTerm;
+      flavor: LegendTerm;
+    };
+    eventsNote: (boardLimit: number) => string;
+    keywordsTitle: string;
+    damageNote: string;
+  };
 }
+
+/** A sentence with one emphasised part: `before` + **`strong`** + `after`. */
+export type Emphasis = { before: string; strong: string; after: string };
+
+/** A legend entry: the emphasised term, then the rest of the line (may be empty). */
+export type LegendTerm = { term: string; rest: string };
+
+/** The stats legend entry: the attack and HP words are emphasised in their stat colours. */
+export type StatsLegend = {
+  before: string;
+  attack: string;
+  middle: string;
+  hp: string;
+  after: string;
+};

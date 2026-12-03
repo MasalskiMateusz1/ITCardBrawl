@@ -1,0 +1,110 @@
+<header class="header">
+  <h1>{{ texts().rules.title }}</h1>
+  <a class="btn back" routerLink="/">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15 6l-6 6 6 6"></path>
+    </svg>
+    {{ texts().rules.backToMenu }}
+  </a>
+</header>
+
+@if (rules(); as r) {
+  @let t = texts().rules;
+  @let goal = t.goal(r.maxHp);
+  @let end = t.turnEnd(r.turnSeconds);
+  <div class="panels">
+    <section class="panel">
+      <h2>{{ t.goalTitle }}</h2>
+      <p class="body">
+        {{ goal.before }}<b>{{ goal.strong }}</b
+        >{{ goal.after }}
+      </p>
+      <h2 class="follow">{{ t.turnTitle }}</h2>
+      <ol class="body steps">
+        <li>{{ t.turnBudget(r.budgetCap) }}</li>
+        <li>{{ t.turnDraw(r.handLimit) }}</li>
+        <li>{{ t.turnPlay }}</li>
+        <li>{{ t.turnAttack }}</li>
+        <li>
+          {{ end.before }}<b>{{ end.strong }}</b
+          >{{ end.after }}
+        </li>
+      </ol>
+      <p class="note">{{ t.firstTurn(r.secondPlayerBonus) }}</p>
+    </section>
+
+    <section class="panel">
+      <h2>{{ t.anatomyTitle }}</h2>
+      <div class="anatomy">
+        @if (r.exampleCard; as card) {
+          <app-card
+            variant="full"
+            [cardId]="card.cardId"
+            [faction]="card.faction"
+            [type]="card.type"
+            [name]="card.name"
+            [cost]="card.cost"
+            [attack]="card.attack"
+            [health]="card.health"
+            [keyword]="exampleKeyword()"
+            [ability]="card.ability?.text ?? null"
+            [text]="card.text"
+            [effects]="exampleEffects()"
+            [duration]="card.duration"
+          />
+        }
+        <ol class="legend">
+          <li>
+            <b>{{ t.legend.cost.term }}</b>{{ t.legend.cost.rest }}
+          </li>
+          <li>
+            <b>{{ t.legend.name.term }}</b>{{ t.legend.name.rest }}
+          </li>
+          <li>
+            <b>{{ t.legend.art.term }}</b>{{ t.legend.art.rest }}
+          </li>
+          <li>
+            {{ t.legend.stats.before }}<b class="attack">{{ t.legend.stats.attack }}</b
+            >{{ t.legend.stats.middle }}<b class="hp">{{ t.legend.stats.hp }}</b
+            >{{ t.legend.stats.after }}
+          </li>
+          <li>
+            <b>{{ t.legend.type.term }}</b>{{ t.legend.type.rest }}
+          </li>
+          <li>
+            <b>{{ t.legend.ability.term }}</b>{{ t.legend.ability.rest }}
+          </li>
+          <li>
+            <b>{{ t.legend.flavor.term }}</b>{{ t.legend.flavor.rest }}
+          </li>
+        </ol>
+      </div>
+      <p class="note">{{ t.eventsNote(r.boardLimit) }}</p>
+    </section>
+
+    <section class="panel">
+      <h2>{{ t.keywordsTitle }}</h2>
+      <dl class="keywords">
+        @for (rule of keywords(); track rule.keyword) {
+          <div>
+            <dt>{{ rule.name }}</dt>
+            <dd>{{ rule.description }}</dd>
+          </div>
+        }
+      </dl>
+      <p class="note">{{ t.damageNote }}</p>
+    </section>
+  </div>
+} @else if (failed()) {
+  <app-notice kind="danger">{{ texts().rules.loadFailed }}</app-notice>
+} @else {
+  <p class="loading" role="status">{{ texts().rules.loading }}</p>
+}
