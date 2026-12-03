@@ -167,7 +167,7 @@
           @if (selectedAttacker() !== null) {
             <button
               type="button"
-              class="cancel-attack"
+              class="btn cancel-attack"
               [disabled]="busy()"
               (click)="cancelAttack()"
             >
@@ -178,7 +178,7 @@
             <p class="choose-target" role="status">{{ texts().matchTable.chooseTarget }}</p>
             <button
               type="button"
-              class="cancel-target"
+              class="btn cancel-target"
               [disabled]="busy()"
               (click)="cancelTarget()"
             >
@@ -216,7 +216,7 @@
             }
             <button
               type="button"
-              class="end-turn"
+              class="btn btn-primary btn-md end-turn"
               [disabled]="busy() || !myTurn()"
               (click)="endTurn()"
             >
@@ -388,9 +388,9 @@
       <div class="aside-top">
         <app-language-switch />
         @if (m.result && m.mode === 'PVP') {
-          <button class="exit" (click)="rematchPanel()?.cancel(true)">{{ texts().matchTable.exit }}</button>
+          <button type="button" class="btn btn-link exit" (click)="rematchPanel()?.cancel(true)">{{ texts().matchTable.exit }}</button>
         } @else {
-          <a class="exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+          <a class="btn btn-link exit" routerLink="/">{{ texts().matchTable.exit }}</a>
         }
       </div>
 
@@ -488,7 +488,7 @@
 } @else if (errorText(); as message) {
   <div class="table-empty">
     <p class="message" role="alert">{{ message }}</p>
-    <a class="exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+    <a class="btn btn-link exit" routerLink="/">{{ texts().matchTable.exit }}</a>
   </div>
 } @else {
   <app-board-skeleton />

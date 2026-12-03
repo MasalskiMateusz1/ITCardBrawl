@@ -1,7 +1,8 @@
 /*
  * Overlay over the main column (Board.dc.html B:113-152). Only tokens. Inside the zoomed main
  * column, so it is absolutely positioned and scales with it. The game over (`dim`) lets the board
- * show through and centres its panel; the table marks a won game with `.win`.
+ * show through and centres its panel; the table marks a won game with `.win`. The close button is
+ * the global .btn (styles.css).
  */
 :host {
   position: absolute;
@@ -64,21 +65,6 @@
 
 :host(.dim) .overlay-title {
   font-size: 28px;
-}
-
-.overlay-close {
-  height: 44px;
-  padding: 0 var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card-compact);
-  background-color: var(--color-raised);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.overlay-close:hover {
-  border-color: var(--color-border-strong);
 }
 
 .body {
