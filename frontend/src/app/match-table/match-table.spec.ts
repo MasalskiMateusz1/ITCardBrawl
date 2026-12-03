@@ -3686,6 +3686,15 @@ describe('MatchTable', () => {
       }
     });
 
+    it('links a finished PvP match back to the lobby instead of a computer rematch', async () => {
+      for (const winner of ['PLAYER', 'OPPONENT'] as const) {
+        const element = await renderWithMatch(finished(winner, 'HP_DEPLETED', 'PVP'));
+        const link = element.querySelector('.result a.play-again');
+        expect(text(link)).toBe('Wróć do lobby');
+        expect(link?.getAttribute('href')).toBe('/');
+      }
+    });
+
     it('tells a resign or an abandonment in English', async () => {
       TestBed.inject(LanguageService).setLanguage('en');
       const fixture = await renderFixture(finished('PLAYER', 'RESIGNED', 'PVP'));

@@ -135,6 +135,7 @@ export const en: Messages = {
         ? `You win: your opponent abandoned the match — ${timedOut(n)}`
         : `You lose: you abandoned the match — ${timedOut(n)}`,
     playAgain: 'Play again',
+    resultBackToLobby: 'Back to lobby',
   },
   cardType: {
     CHARACTER: 'Character',

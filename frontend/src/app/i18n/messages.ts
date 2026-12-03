@@ -149,6 +149,8 @@ export interface Messages {
     /** … and for an abandoned one (`turns` timed-out turns in a row). */
     abandoned: (won: boolean, turns: number) => string;
     playAgain: string;
+    /** The result overlay's link back to the lobby after a PvP match (no rematch). */
+    resultBackToLobby: string;
   };
   cardType: Record<CardType, string>;
   /** Labels of the shared card (ui/card). */

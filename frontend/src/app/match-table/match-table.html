@@ -52,7 +52,11 @@
           [dim]="true"
         >
           <p class="result-reason">{{ resultReason() }}</p>
-          <a class="play-again" routerLink="/new-match">{{ texts().matchTable.playAgain }}</a>
+          @if (pvp()) {
+            <a class="play-again" routerLink="/">{{ texts().matchTable.resultBackToLobby }}</a>
+          } @else {
+            <a class="play-again" routerLink="/new-match">{{ texts().matchTable.playAgain }}</a>
+          }
         </app-board-overlay>
       }
       @if (openOverlay(); as kind) {

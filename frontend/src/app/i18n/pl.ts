@@ -143,6 +143,7 @@ export const pl: Messages = {
         ? `Wygrywasz: przeciwnik opuścił partię — ${turns(n)} z rzędu bez ruchu`
         : `Przegrywasz: opuszczasz partię — ${turns(n)} z rzędu bez ruchu`,
     playAgain: 'Zagraj ponownie',
+    resultBackToLobby: 'Wróć do lobby',
   },
   cardType: {
     CHARACTER: 'Postać',
