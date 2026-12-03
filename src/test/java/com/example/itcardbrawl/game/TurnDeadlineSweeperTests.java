@@ -82,12 +82,17 @@ class TurnDeadlineSweeperTests {
 		Match after = current();
 		assertThat(after.activeSide()).as("tura przechodzi na gościa").isEqualTo(Side.OPPONENT);
 		assertThat(after.turnNumber()).isEqualTo(match.turnNumber() + 1);
-		assertThat(store.find(match.id()).orElseThrow().turnDeadline()).as("limit tury gościa liczony od teraz")
-			.isEqualTo(clock.instant().plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
 		assertThat(events).hasSize(1);
 		TurnTimedOut event = (TurnTimedOut) events.getFirst();
 		assertThat(event.causedBy()).as("zmianę wykrył sweep, nie żądanie gracza").isNull();
 		assertThat(event.outcome().match()).isSameAs(after);
+		// The end of the host's turn reaches both players as the outcome's actions; the guest's limit starts after
+		// its playback on the guest's screen.
+		assertThat(event.outcome().moveBaseLogSize()).as("koniec tury jako akcje").isEqualTo(match.log().size());
+		int guestFxMs = FxTimings.fragmentMs(after.log(), match.log().size(), Side.OPPONENT);
+		assertThat(store.find(match.id()).orElseThrow().turnDeadline())
+			.as("limit tury gościa liczony od teraz, po animacji końca tury")
+			.isEqualTo(clock.instant().plusMillis(guestFxMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE));
 		assertThat(event.outcome().playerKeys()).containsValues(HOST.playerKey(), GUEST.playerKey());
 
 		sweeper.sweep();

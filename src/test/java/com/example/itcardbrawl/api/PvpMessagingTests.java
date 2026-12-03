@@ -15,11 +15,16 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import com.example.itcardbrawl.config.PlayerAuthenticationToken;
+import com.example.itcardbrawl.game.BoardCharacter;
+import com.example.itcardbrawl.game.CardCatalog;
+import com.example.itcardbrawl.game.CardInstance;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEngine;
 import com.example.itcardbrawl.game.MatchOutcome;
 import com.example.itcardbrawl.game.MatchRules;
 import com.example.itcardbrawl.game.MatchService;
+import com.example.itcardbrawl.game.MatchSide;
+import com.example.itcardbrawl.game.MatchStore;
 import com.example.itcardbrawl.game.Move;
 import com.example.itcardbrawl.game.MutableClock;
 import com.example.itcardbrawl.game.Participant;
@@ -83,6 +88,12 @@ class PvpMessagingTests {
 
 	@Autowired
 	private TurnDeadlineSweeper sweeper;
+
+	@Autowired
+	private MatchStore store;
+
+	@Autowired
+	private CardCatalog catalog;
 
 	@Autowired
 	private MutableClock clock;
@@ -209,6 +220,96 @@ class PvpMessagingTests {
 		sweeper.sweep();
 		assertThat(table.host().next(SimpMessageType.MESSAGE, "/user/queue/match", Duration.ofMillis(300)))
 			.as("nowa tura jeszcze trwa: brak kolejnych pushy").isNull();
+	}
+
+	/** An OVERTIME character (neu-devops) put on the board of the side to move; an id no dealt card has. */
+	private static final int OVERTIME_CHARACTER = 9001;
+
+	private Match withOvertimeOnTheActiveBoard(Table table) {
+		Match match = table.started().match();
+		MatchSide active = match.side(table.activeSide());
+		MatchSide seeded = new MatchSide(active.faction(), active.deck(), active.hand(), active.hp(),
+				active.budgetCurrent(), active.budgetMax(),
+				List.of(new BoardCharacter(
+						new CardInstance(OVERTIME_CHARACTER, catalog.card("neu-devops").orElseThrow()), 0, false,
+						false)),
+				active.graveyard(), active.activeEvents());
+		Match next = new Match(match.id(), match.turnNumber(), match.activeSide(),
+				table.activeSide() == Match.Side.PLAYER ? seeded : match.player(),
+				table.activeSide() == Match.Side.PLAYER ? match.opponent() : seeded, match.status(), match.result(),
+				match.log());
+		store.update(match.id(), entry -> entry.withMatch(next));
+		return next;
+	}
+
+	// Both players' pushes carry the end of the turn as actions, each relative to its viewer: the OVERTIME of the side
+	// that ended its turn and the next player's draw, whose card only that player sees.
+	@SuppressWarnings("unchecked")
+	private static void assertEndOfTurnAnimatedForBoth(DocumentContext ender, DocumentContext next) {
+		Map<String, Object> enderOvertime = overtime(ender);
+		assertThat(enderOvertime).as("OVERTIME u konczacego ture jest jego").containsEntry("side", "PLAYER");
+		assertThat((List<Map<String, Object>>) enderOvertime.get("targets")).singleElement()
+			.satisfies(hit -> assertThat(hit).containsEntry("instanceId", null)
+				.containsEntry("side", "OPPONENT")
+				.containsEntry("delta", -1));
+		Map<String, Object> nextOvertime = overtime(next);
+		assertThat(nextOvertime).as("OVERTIME u drugiego gracza jest przeciwnika").containsEntry("side", "OPPONENT");
+		assertThat((List<Map<String, Object>>) nextOvertime.get("targets")).singleElement()
+			.satisfies(hit -> assertThat(hit).containsEntry("instanceId", null)
+				.containsEntry("side", "PLAYER")
+				.containsEntry("delta", -1));
+		for (DocumentContext push : List.of(ender, next)) {
+			assertThat((Integer) push.read("$.view.fxMs")).as("koniec tury jest animowany").isPositive();
+			assertThat((List<?>) push.read("$.view.replay")).isEmpty();
+		}
+
+		List<Integer> nextHand = next.read("$.view.player.hand[*].instanceId");
+		List<Map<String, Object>> nextDraws = next.read("$.view.actions[?(@.type == 'DRAW')]");
+		assertThat(nextDraws).as("dobranie na poczatku tury drugiego gracza").isNotEmpty()
+			.allSatisfy(draw -> assertThat(draw).containsEntry("side", "PLAYER"))
+			.allSatisfy(draw -> assertThat(nextHand).contains((Integer) draw.get("instanceId")));
+		List<Map<String, Object>> enderDraws = ender.read("$.view.actions[?(@.type == 'DRAW')]");
+		assertThat(enderDraws).as("konczacy ture widzi dobranie przeciwnika bez karty").hasSameSizeAs(nextDraws)
+			.allSatisfy(draw -> assertThat(draw).containsEntry("side", "OPPONENT").containsEntry("instanceId", null));
+		List<Integer> seenByEnder = ender.read("$.view..instanceId");
+		assertThat(seenByEnder).as("widok konczacego ture nie zawiera kart z reki drugiego gracza")
+			.doesNotContainAnyElementsOf(nextHand);
+	}
+
+	private static Map<String, Object> overtime(DocumentContext push) {
+		List<Map<String, Object>> abilities = push.read("$.view.actions[?(@.type == 'ABILITY')]");
+		assertThat(abilities).as("akcja OVERTIME w pushu").singleElement()
+			.satisfies(ability -> assertThat(ability).containsEntry("keyword", "OVERTIME")
+				.containsEntry("sourceInstanceId", OVERTIME_CHARACTER));
+		return abilities.getFirst();
+	}
+
+	@Test
+	void endOfTurnIsAnimatedForBothPlayers() throws Exception {
+		Table table = table();
+		Match match = withOvertimeOnTheActiveBoard(table);
+
+		table.active().send("/app/match.end-turn", endTurn(match, "end"), "pl");
+
+		DocumentContext ender = table.active().payload("/user/queue/match");
+		DocumentContext next = table.waiting().payload("/user/queue/match");
+		assertThat((String) ender.read("$.requestId")).isEqualTo("end");
+		assertEndOfTurnAnimatedForBoth(ender, next);
+	}
+
+	@Test
+	void endOfTurnExpiredBySweepIsAnimatedForBothPlayers() throws Exception {
+		Table table = table();
+		withOvertimeOnTheActiveBoard(table);
+
+		clock.advance(MatchRules.TURN_LIMIT.plus(MatchRules.TURN_GRACE).plusSeconds(1));
+		sweeper.sweep();
+
+		DocumentContext ender = table.active().payload("/user/queue/match");
+		DocumentContext next = table.waiting().payload("/user/queue/match");
+		assertThat((Object) ender.read("$.requestId")).isNull();
+		assertThat((Object) next.read("$.requestId")).isNull();
+		assertEndOfTurnAnimatedForBoth(ender, next);
 	}
 
 	@Test

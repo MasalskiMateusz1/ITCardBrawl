@@ -3605,6 +3605,78 @@ describe('MatchTable', () => {
       expect(button(element, '.end-turn').disabled).toBe(false);
     });
 
+    /** The end of `side`'s turn: its OVERTIME on the other hero, then the other side's draw. */
+    function endOfTurnActions(side: Side): Action[] {
+      const other: Side = side === 'PLAYER' ? 'OPPONENT' : 'PLAYER';
+      return [
+        {
+          type: 'ABILITY',
+          side,
+          sourceInstanceId: 7,
+          keyword: 'OVERTIME',
+          targets: [{ instanceId: null, side: other, delta: -1 }],
+          durationMs: 750,
+        },
+        other === 'PLAYER'
+          ? { type: 'DRAW', side: 'PLAYER', instanceId: 99, durationMs: 0 }
+          : { type: 'DRAW', side: 'OPPONENT', instanceId: null, durationMs: 600 },
+      ];
+    }
+
+    it("plays the other player's end-of-turn OVERTIME before the player's countdown starts", () => {
+      const fixture = renderStarted(pvpView('OPPONENT'));
+      const element = fixture.nativeElement as HTMLElement;
+      const fxPlay = vi.spyOn(fixture.debugElement.injector.get(FxPlayer), 'play');
+      const actions = endOfTurnActions('OPPONENT');
+      advance(fixture, 20_000);
+
+      transport.emit({
+        ...pvpView('PLAYER'),
+        turn: { ...pvpView('PLAYER').turn, number: 2 },
+        actions,
+        fxMs: 750,
+      });
+      fixture.detectChanges();
+
+      expect(fxPlay).toHaveBeenLastCalledWith(actions, expect.anything());
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+      expect(element.querySelector('.turn-timer')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      advance(fixture, 749);
+      expect(element.querySelector('.turn-timer')).toBeNull();
+
+      advance(fixture, 1);
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 45 s');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      advance(fixture, 1000);
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 44 s');
+    });
+
+    it("plays the player's own end-of-turn OVERTIME before the other player's countdown starts", () => {
+      const fixture = renderStarted(pvpView('PLAYER'));
+      const element = fixture.nativeElement as HTMLElement;
+      const fxPlay = vi.spyOn(fixture.debugElement.injector.get(FxPlayer), 'play');
+      const actions = endOfTurnActions('PLAYER');
+
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn').reply({
+        ...pvpView('OPPONENT'),
+        turn: { ...pvpView('OPPONENT').turn, number: 2 },
+        actions,
+        fxMs: 1350,
+      });
+      fixture.detectChanges();
+
+      expect(fxPlay).toHaveBeenLastCalledWith(actions, expect.anything());
+      expect(element.querySelector('.turn-timer')).toBeNull();
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+      advance(fixture, 1349);
+      expect(element.querySelector('.opponent-timer')).toBeNull();
+
+      advance(fixture, 1);
+      expect(text(element.querySelector('.opponent-timer'))).toBe('Przeciwnik: 45 s');
+    });
+
     it('shows the waiting text and the countdown in English', () => {
       TestBed.inject(LanguageService).setLanguage('en');
       const fixture = renderStarted(pvpView('OPPONENT'));

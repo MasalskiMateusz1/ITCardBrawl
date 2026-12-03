@@ -27,9 +27,10 @@ import org.springframework.stereotype.Component;
  * with any resulting computer turn, runs in a single atomic update {@link MatchStore#update}. The computer plays only
  * when the side to move is {@link Participant.Computer}.
  *
- * <p>A player's turn deadline is set when their turn starts: now + the playback of the computer turn shown first
- * ({@link FxTimings#replayMs}) + {@link MatchRules#TURN_LIMIT} + {@link MatchRules#TURN_GRACE}. Every card the player
- * plays extends it by {@link MatchRules#CARD_PLAY_BONUS}, until the playable turn reaches {@link MatchRules#TURN_CAP}.
+ * <p>A player's turn deadline is set when their turn starts: now + the playback shown first (the computer turn,
+ * {@link FxTimings#replayMs}, or in PvP the end of the other player's turn, {@link FxTimings#fragmentMs}) +
+ * {@link MatchRules#TURN_LIMIT} + {@link MatchRules#TURN_GRACE}. Every card the player plays extends it by
+ * {@link MatchRules#CARD_PLAY_BONUS}, until the playable turn reaches {@link MatchRules#TURN_CAP}.
  * It is checked lazily: every {@link #move} and {@link #current} first ends an expired player turn (with the computer
  * turn), in the same atomic update; {@link #expire} does the same from the server-side sweep. Every turn ended by the
  * deadline is published as a {@link TurnTimedOut} event, so the other players of the match can be told. A side whose
@@ -95,7 +96,7 @@ public class MatchService {
 			match = steps.isEmpty() ? match : steps.getLast();
 		}
 		// The starting step is the factory match: its actions start at the beginning of the log.
-		entry = entry.nextTurn(match, deadline(entry, match, replay, 0, clock.instant()));
+		entry = entry.nextTurn(match, deadline(entry, match, replay, 0, NO_MOVE, clock.instant()));
 		store.save(entry);
 		return outcome(entry, Side.PLAYER, replay, 0, NO_MOVE);
 	}
@@ -118,7 +119,7 @@ public class MatchService {
 		requireNotInPvp(guest.playerKey());
 		Match match = factory.create(hostFactionId, guestFactionId);
 		Entry entry = Entry.pvp(match, host, guest, null);
-		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, clock.instant()));
+		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()));
 		store.save(entry);
 		return outcome(entry, Side.OPPONENT, List.of(), 0, NO_MOVE);
 	}
@@ -161,8 +162,10 @@ public class MatchService {
 	/**
 	 * Applies a move as the player's side; after an end of turn in a match in progress it also plays the computer turn
 	 * when the computer is to move. {@code replay} is then the state after the end of turn and the state after each
-	 * computer move; for any other move it is empty. When the active player's turn deadline has passed, the turn is
-	 * ended automatically first (and stored) and the move is rejected as stale, because the turn number has changed;
+	 * computer move; for any other move it is empty. An end of turn without a computer turn (it finishes the match, or
+	 * the other player is to move) is the outcome's move fragment instead. When the active player's turn deadline has
+	 * passed, the turn is ended automatically first (and stored) and the move is rejected as stale, because the turn
+	 * number has changed;
 	 * what followed is kept in the entry so that the caller's next {@link #current} replays it.
 	 *
 	 * @param move the move in absolute sides
@@ -192,7 +195,8 @@ public class MatchService {
 				// The expired turn is ended and stored with what followed for the caller's next read (the SPA reloads
 				// after the 409); the move itself is stale (thrown after the update).
 				timedOut.set(true);
-				// A finishing end of turn (no computer turn) keeps its fragment's base for the next read instead.
+				// An end of turn without a computer turn (finishing, or PvP) keeps its fragment's base for the next
+				// read instead.
 				return timeOut(current, now, replay, replayBase, moveBase)
 					.withPendingReplay(side, new PendingReplay(replay.get(), replayBase.get(), moveBase.get()));
 			}
@@ -282,7 +286,7 @@ public class MatchService {
 	 * The player's current match, seen from their side. When the active player's turn deadline has passed, the turn is
 	 * ended automatically first; {@code replay} is then the computer turn as after a manual end of turn. A turn kept
 	 * for this player by their move rejected after the deadline is returned once and cleared; so is the end-of-turn
-	 * fragment of such a move when that end of turn finished the match (as the outcome's move). Otherwise
+	 * fragment of such a move when that end of turn had no computer turn (as the outcome's move). Otherwise
 	 * {@code replay} is empty.
 	 */
 	public Optional<MatchOutcome> current(String playerKey) {
@@ -342,40 +346,42 @@ public class MatchService {
 	}
 
 	// Ends side's turn and, when the computer is to move next, plays its turn; the steps go to replay, the log size
-	// before the end of the turn to replayBase, the new deadline into the entry. When the end of the turn itself
-	// finishes the match (the player's OVERTIME), there is no computer turn: the end-of-turn fragment becomes the
-	// response's actions instead (moveBase), so the SPA shows the finishing ability before the result.
+	// before the end of the turn to replayBase, the new deadline into the entry. Without a computer turn — the end of
+	// the turn finishes the match (the OVERTIME of the side ending it), or the next side is a player (PvP) — the
+	// end-of-turn fragment (OVERTIME, expiring events, the next turn's start) becomes the response's actions instead
+	// (moveBase), so every player's SPA animates it; the next player's deadline allows for its playback.
 	private Entry endTurn(Entry entry, Side side, Instant now, AtomicReference<List<Match>> replay,
 			AtomicInteger replayBase, AtomicInteger moveBase) {
 		Match match = entry.match();
 		replayBase.set(match.log().size());
 		Match after = engine.apply(match, side, new Move.EndTurn());
-		if (after.status() == Status.IN_PROGRESS) {
-			if (!entry.isHuman(after.activeSide())) {
-				List<Match> steps = opponent.playTurnSteps(after);
-				replay.set(withFirst(after, steps));
-				after = steps.isEmpty() ? after : steps.getLast();
-			}
+		if (after.status() == Status.IN_PROGRESS && !entry.isHuman(after.activeSide())) {
+			List<Match> steps = opponent.playTurnSteps(after);
+			replay.set(withFirst(after, steps));
+			after = steps.isEmpty() ? after : steps.getLast();
 		}
 		else {
 			moveBase.set(match.log().size());
 		}
-		return entry.nextTurn(after, deadline(entry, after, replay.get(), replayBase.get(), now));
+		return entry.nextTurn(after, deadline(entry, after, replay.get(), replayBase.get(), moveBase.get(), now));
 	}
 
 	private static boolean expired(Entry entry, Instant now) {
 		return entry.isHumanTurn() && entry.turnDeadline() != null && now.isAfter(entry.turnDeadline());
 	}
 
-	// The SPA starts counting the turn limit after the replay, so the server allows for its playback on the active
-	// player's screen (the same FxTimings the view reports) and for a grace period.
-	private static Instant deadline(Entry entry, Match match, List<Match> replay, int replayBase, Instant now) {
+	// The SPA starts counting the turn limit after the replay, or after the end-of-turn actions that start the turn
+	// (moveBase, PvP), so the server allows for their playback on the active player's screen (the same FxTimings the
+	// view reports) and for a grace period.
+	private static Instant deadline(Entry entry, Match match, List<Match> replay, int replayBase, int moveBase,
+			Instant now) {
 		if (!entry.isHumanTurn(match)) {
 			return null;
 		}
-		return now.plusMillis(FxTimings.replayMs(replay, replayBase, match.activeSide()))
-			.plus(MatchRules.TURN_LIMIT)
-			.plus(MatchRules.TURN_GRACE);
+		Side active = match.activeSide();
+		long playbackMs = FxTimings.replayMs(replay, replayBase, active)
+				+ (moveBase == NO_MOVE ? 0 : FxTimings.fragmentMs(match.log(), moveBase, active));
+		return now.plusMillis(playbackMs).plus(MatchRules.TURN_LIMIT).plus(MatchRules.TURN_GRACE);
 	}
 
 	// The bonus for one card play: CARD_PLAY_BONUS, but the playable turn never exceeds TURN_CAP.
