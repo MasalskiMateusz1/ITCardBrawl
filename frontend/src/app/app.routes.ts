@@ -12,13 +12,7 @@ export const routes: Routes = [
   { path: 'new-match', component: NewMatch, canActivate: [authGuard] },
   { path: 'play-friend', component: PlayFriend, canActivate: [authGuard] },
   { path: 'join/:code', component: JoinMatch, canActivate: [authGuard] },
-  {
-    path: 'match',
-    component: MatchTable,
-    canActivate: [authGuard],
-    // The board owns the full viewport: the app shell skips its header.
-    data: { fullscreen: true },
-  },
+  { path: 'match', component: MatchTable, canActivate: [authGuard] },
   { path: 'sign-in', component: SignIn },
   { path: '**', redirectTo: '' },
 ];

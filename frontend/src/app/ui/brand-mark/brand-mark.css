@@ -1,0 +1,46 @@
+/* Brand mark (Login.dc.html:49-52 lg, Main.dc.html:26-29 md). Only tokens. */
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  --mark: var(--brand-mark-md);
+  --mark-radius: var(--radius-control-md);
+  --mark-glyph: var(--text-lg-plus);
+  --wordmark: var(--text-2xl-plus);
+}
+
+:host(.lg) {
+  --mark: var(--brand-mark-lg);
+  --mark-radius: var(--radius-control-lg);
+  --mark-glyph: var(--text-xl);
+  --wordmark: var(--text-display-sm);
+}
+
+.tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--mark);
+  height: var(--mark);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--mark-radius);
+  background-color: var(--color-raised-2);
+  color: var(--color-accent-developers);
+  font-family: var(--font-mono);
+  font-size: var(--mark-glyph);
+  font-weight: 600;
+}
+
+.wordmark {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--wordmark);
+  font-weight: 700;
+  letter-spacing: var(--tracking-snug);
+}
+
+.accent {
+  color: var(--color-accent-testers);
+}

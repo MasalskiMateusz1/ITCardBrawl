@@ -6,6 +6,10 @@ export interface Messages {
     languageGroup: string;
     pl: string;
     en: string;
+    /** The brand mark (ui/brand-mark): the tile glyph and the wordmark, its accented end last. */
+    brandMark: string;
+    brandName: string;
+    brandAccent: string;
   };
   signIn: {
     withGithub: string;
