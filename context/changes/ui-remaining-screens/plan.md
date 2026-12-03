@@ -719,10 +719,10 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Automated
 
-- [ ] 5.1 New-match spec passes
-- [ ] 5.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false`
+- [x] 5.1 New-match spec passes — d09bf07
+- [x] 5.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false` — d09bf07
 - [ ] 5.3 Production build passes without a component style budget warning
-- [ ] 5.4 No hard-coded values in new-match CSS
+- [x] 5.4 No hard-coded values in new-match CSS — d09bf07
 
 #### Manual
 
@@ -734,10 +734,10 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Automated
 
-- [ ] 6.1 Rules spec covers request, rendering from the response, refetch, error and back link
-- [ ] 6.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false`
+- [x] 6.1 Rules spec covers request, rendering from the response, refetch, error and back link — 431f8d8
+- [x] 6.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false` — 431f8d8
 - [ ] 6.3 Production build passes without a component style budget warning
-- [ ] 6.4 No hard-coded values in rules CSS
+- [x] 6.4 No hard-coded values in rules CSS — 431f8d8
 
 #### Manual
 
