@@ -677,7 +677,7 @@ The `fullscreen` route data is removed together with its only reader.
 #### Automated
 
 - [x] 2.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 2e6a6cb
-- [ ] 2.2 Production build passes without a component style budget warning
+- [x] 2.2 Production build passes without a component style budget warning — 886862a (warning cleared by p3)
 - [ ] 2.3 Board screenshot suite still passes: `cd frontend && npm run e2e`
 - [x] 2.4 No hex literal in the new pieces — 2e6a6cb
 
@@ -690,9 +690,9 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Automated
 
-- [ ] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 3.2 Production build passes without a component style budget warning
-- [ ] 3.3 No base-button duplicates remain
+- [x] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 886862a
+- [x] 3.2 Production build passes without a component style budget warning — 886862a
+- [x] 3.3 No base-button duplicates remain — 886862a
 - [ ] 3.4 Board screenshot suite passes against re-pinned baselines: `cd frontend && npm run e2e`
 
 #### Manual
@@ -706,7 +706,7 @@ The `fullscreen` route data is removed together with its only reader.
 
 - [x] 4.1 Sign-in and lobby specs pass — 124b02a
 - [x] 4.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false` — 124b02a
-- [ ] 4.3 Production build passes without a component style budget warning
+- [x] 4.3 Production build passes without a component style budget warning — 886862a (warning cleared by p3)
 - [x] 4.4 No hard-coded values in sign-in and lobby CSS — 124b02a
 
 #### Manual
@@ -721,7 +721,7 @@ The `fullscreen` route data is removed together with its only reader.
 
 - [x] 5.1 New-match spec passes — d09bf07
 - [x] 5.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false` — d09bf07
-- [ ] 5.3 Production build passes without a component style budget warning
+- [x] 5.3 Production build passes without a component style budget warning — 886862a (warning cleared by p3)
 - [x] 5.4 No hard-coded values in new-match CSS — d09bf07
 
 #### Manual
@@ -736,7 +736,7 @@ The `fullscreen` route data is removed together with its only reader.
 
 - [x] 6.1 Rules spec covers request, rendering from the response, refetch, error and back link — 431f8d8
 - [x] 6.2 Full frontend suite passes: `cd frontend && npx ng test --watch=false` — 431f8d8
-- [ ] 6.3 Production build passes without a component style budget warning
+- [x] 6.3 Production build passes without a component style budget warning — 886862a (warning cleared by p3)
 - [x] 6.4 No hard-coded values in rules CSS — 431f8d8
 
 #### Manual
