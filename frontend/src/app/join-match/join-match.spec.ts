@@ -10,8 +10,8 @@ import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service'
 import { JoinMatch } from './join-match';
 
 const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Szybki kod' },
-  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość' },
+  { id: 'developers', name: 'Developerzy', description: 'Szybki kod', keywords: [], showcase: [] },
+  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość', keywords: [], showcase: [] },
 ];
 
 const INVITE: InviteDetails = {

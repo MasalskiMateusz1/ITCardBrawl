@@ -1,6 +1,7 @@
 package com.example.itcardbrawl.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -161,6 +162,86 @@ class MatchControllerTests {
 			.andExpect(jsonPath("$[0].id").value("developers"))
 			.andExpect(jsonPath("$[0].description")
 				.value(catalog.faction("developers").orElseThrow().description().in(Language.EN)));
+	}
+
+	@Test
+	void factionsCarryKeywordsAndShowcase() throws Exception {
+		mockMvc.perform(get("/api/factions").with(newPlayer()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].keywords",
+					contains("Obrażenia po zagraniu", "Leczenie po zagraniu", "Ochrona", "Szarża")))
+			.andExpect(jsonPath("$[1].keywords", contains("Obrażenia po zagraniu", "Ochrona", "Nadgodziny")))
+			.andExpect(jsonPath("$[0].showcase[*].cardId", contains("dev-tech-lead", "dev-junior", "dev-force-push")))
+			.andExpect(jsonPath("$[1].showcase[*].cardId", contains("tst-qa-lead", "tst-intern", "tst-edge-case")))
+			.andExpect(jsonPath("$[0].showcase[0].name").value("Tech Lead"))
+			.andExpect(jsonPath("$[0].showcase[0].type").value("CHARACTER"))
+			.andExpect(jsonPath("$[0].showcase[0].cost").value(10))
+			.andExpect(jsonPath("$[0].showcase[0].faction").value("developers"))
+			.andExpect(jsonPath("$[0].showcase[0].attack").value(7))
+			.andExpect(jsonPath("$[0].showcase[0].health").value(8))
+			.andExpect(jsonPath("$[0].showcase[0].ability.keyword").value("ON_PLAY_DAMAGE"))
+			.andExpect(jsonPath("$[0].showcase[0].ability.text").value("Po zagraniu: zadaj przeciwnikowi 4 obrażenia"))
+			.andExpect(jsonPath("$[0].showcase[2].type").value("EVENT"))
+			.andExpect(jsonPath("$[0].showcase[2].duration").value(0))
+			.andExpect(jsonPath("$[0].showcase[2].effects", hasSize(1)))
+			.andExpect(jsonPath("$[0].showcase[2].attack").value(nullValue()))
+			.andExpect(jsonPath("$[0].showcase[0].instanceId").doesNotExist())
+			.andExpect(jsonPath("$[0].showcase[0].text")
+				.value(catalog.card("dev-tech-lead").orElseThrow().text().in(Language.PL)));
+	}
+
+	@Test
+	void factionKeywordsAndShowcaseInEnglishWhenRequested() throws Exception {
+		mockMvc.perform(get("/api/factions").with(newPlayer()).header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].keywords", contains("Damage on play", "Heal on play", "Guard", "Rush")))
+			.andExpect(jsonPath("$[1].keywords", contains("Damage on play", "Guard", "Overtime")))
+			.andExpect(jsonPath("$[1].showcase[*].cardId", contains("tst-qa-lead", "tst-intern", "tst-edge-case")))
+			.andExpect(jsonPath("$[1].showcase[1].name").value("QA Intern"))
+			.andExpect(jsonPath("$[1].showcase[1].ability.text").value("On play: deal 1 damage to the opponent"))
+			.andExpect(jsonPath("$[1].showcase[2].text")
+				.value(catalog.card("tst-edge-case").orElseThrow().text().in(Language.EN)));
+	}
+
+	@Test
+	void rulesComeFromMatchRules() throws Exception {
+		mockMvc.perform(get("/api/rules").with(newPlayer()))
+			.andExpect(status().isOk())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.maxHp").value(MatchRules.MAX_HP))
+			.andExpect(jsonPath("$.deckSize").value(MatchRules.DECK_SIZE))
+			.andExpect(jsonPath("$.budgetCap").value(MatchRules.BUDGET_CAP))
+			.andExpect(jsonPath("$.handLimit").value(MatchRules.HAND_LIMIT))
+			.andExpect(jsonPath("$.boardLimit").value(MatchRules.BOARD_LIMIT))
+			.andExpect(jsonPath("$.startingHand").value(MatchRules.STARTING_HAND))
+			.andExpect(jsonPath("$.turnSeconds").value((int) MatchRules.TURN_LIMIT.toSeconds()))
+			.andExpect(jsonPath("$.secondPlayerBonus").value("Gumowa kaczka"))
+			.andExpect(jsonPath("$.keywords[*].keyword",
+					contains("ON_PLAY_DAMAGE", "HEAL", "GUARD", "RUSH", "OVERTIME")))
+			.andExpect(jsonPath("$.keywords[*].name",
+					contains("Obrażenia po zagraniu", "Leczenie po zagraniu", "Ochrona", "Szarża", "Nadgodziny")))
+			.andExpect(jsonPath("$.keywords[2].description").value("Musi zostać zaatakowana jako pierwsza."))
+			.andExpect(jsonPath("$.keywords[1].description")
+				.value("Po zagraniu przywraca Ci podaną liczbę HP (najwyżej do %d).".formatted(MatchRules.MAX_HP)))
+			.andExpect(jsonPath("$.exampleCard.cardId").value("tst-manual"))
+			.andExpect(jsonPath("$.exampleCard.name").value("Tester manualny"))
+			.andExpect(jsonPath("$.exampleCard.attack").value(2))
+			.andExpect(jsonPath("$.exampleCard.health").value(5))
+			.andExpect(jsonPath("$.exampleCard.ability.keyword").value("GUARD"));
+	}
+
+	@Test
+	void rulesInEnglishWhenRequested() throws Exception {
+		mockMvc.perform(get("/api/rules").with(newPlayer()).header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
+			.andExpect(status().isOk())
+			.andExpect(header().stringValues(HttpHeaders.VARY, hasItem(HttpHeaders.ACCEPT_LANGUAGE)))
+			.andExpect(jsonPath("$.maxHp").value(MatchRules.MAX_HP))
+			.andExpect(jsonPath("$.secondPlayerBonus").value("Rubber duck"))
+			.andExpect(jsonPath("$.keywords[*].name", contains("Damage on play", "Heal on play", "Guard", "Rush",
+					"Overtime")))
+			.andExpect(jsonPath("$.keywords[3].description").value("Attacks the turn it is played."))
+			.andExpect(jsonPath("$.exampleCard.cardId").value("tst-manual"))
+			.andExpect(jsonPath("$.exampleCard.name").value("Manual Tester"));
 	}
 
 	@Test
@@ -426,6 +507,9 @@ class MatchControllerTests {
 			.andExpect(status().isUnauthorized())
 			.andExpect(header().doesNotExist("Location"));
 		mockMvc.perform(get("/api/matches/current"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(header().doesNotExist("Location"));
+		mockMvc.perform(get("/api/rules"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(header().doesNotExist("Location"));
 		mockMvc.perform(startMatch("{\"factionId\":\"developers\"}"))

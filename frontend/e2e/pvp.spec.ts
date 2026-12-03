@@ -8,8 +8,20 @@ import { midGame } from './fixtures/mid-game';
 import { mockMatch } from './mock-match';
 
 const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Szybki kod, szybkie poprawki' },
-  { id: 'testers', name: 'Testerzy', description: 'Jakość ponad wszystko' },
+  {
+    id: 'developers',
+    name: 'Developerzy',
+    description: 'Szybki kod, szybkie poprawki',
+    keywords: [],
+    showcase: [],
+  },
+  {
+    id: 'testers',
+    name: 'Testerzy',
+    description: 'Jakość ponad wszystko',
+    keywords: [],
+    showcase: [],
+  },
 ];
 
 /** The mid-game board against Ada, a human: her name on her panel, a countdown on both turns. */

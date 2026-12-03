@@ -1,9 +1,60 @@
-/** Mirror of the backend JSON contract (MatchController.FactionSummary, MatchView). */
+/**
+ * Mirror of the backend JSON contract (MatchController.FactionSummary, MatchView,
+ * RulesController.RulesView).
+ */
 
+/**
+ * `keywords` are the localized labels of the faction's ability keywords; `showcase` the cards the
+ * faction select screen shows (the first in full, the rest compact).
+ */
 export type FactionSummary = {
   id: string;
   name: string;
   description: string;
+  keywords: string[];
+  showcase: CardFaceView[];
+};
+
+/**
+ * A catalog card outside a match (MatchView.CardFaceView): `attack`, `health` and `ability` only
+ * for characters, `duration` and `effects` only for events (others `null`/empty).
+ */
+export type CardFaceView = {
+  cardId: string;
+  name: string;
+  type: CardType;
+  cost: number;
+  faction: string;
+  attack: number | null;
+  health: number | null;
+  ability: AbilityView | null;
+  duration: number | null;
+  effects: EffectView[];
+  text: string;
+};
+
+/** A keyword's localized name and its amount-free rule (RulesController.KeywordRuleView). */
+export type KeywordRule = {
+  keyword: AbilityKeyword;
+  name: string;
+  description: string;
+};
+
+/**
+ * The game rules (GET /api/rules): numbers from `MatchRules`, keyword definitions in enum order.
+ * `secondPlayerBonus` is the localized card name; `exampleCard` the card the rules screen explains.
+ */
+export type RulesView = {
+  maxHp: number;
+  deckSize: number;
+  budgetCap: number;
+  handLimit: number;
+  boardLimit: number;
+  startingHand: number;
+  turnSeconds: number;
+  secondPlayerBonus: string | null;
+  keywords: KeywordRule[];
+  exampleCard: CardFaceView | null;
 };
 
 export type FactionRef = {
