@@ -1,3 +1,11 @@
+<header class="screen-header">
+  <app-brand-mark size="md" />
+  <div class="tools">
+    <app-language-switch />
+    <a class="btn back" routerLink="/">{{ texts().joinMatch.backToLobby }}</a>
+  </div>
+</header>
+
 <h1>{{ texts().joinMatch.title }}</h1>
 
 @if (invite(); as host) {
@@ -32,5 +40,3 @@
 @if (errorText(); as text) {
   <p class="message">{{ text }}</p>
 }
-
-<a routerLink="/">{{ texts().joinMatch.backToLobby }}</a>

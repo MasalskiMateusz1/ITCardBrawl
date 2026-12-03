@@ -6,7 +6,9 @@ import { Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
 import { InviteDetails, InviteService } from '../game/invite.service';
 import { FactionSummary } from '../game/match';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
+import { BrandMark } from '../ui/brand-mark/brand-mark';
 import { FactionPicker } from '../ui/faction-picker/faction-picker';
 
 type JoinMatchError = 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join';
@@ -17,7 +19,7 @@ type JoinMatchError = 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join';
  * An unknown or expired code shows a message instead of the choice.
  */
 @Component({
-  imports: [RouterLink, FactionPicker],
+  imports: [BrandMark, FactionPicker, LanguageSwitch, RouterLink],
   selector: 'app-join-match',
   styleUrl: './join-match.css',
   templateUrl: './join-match.html',

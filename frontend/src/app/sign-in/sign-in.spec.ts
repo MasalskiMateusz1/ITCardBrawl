@@ -50,28 +50,37 @@ describe('SignIn', () => {
     expect(links[1].textContent).toContain('Zaloguj przez Google');
   });
 
-  it('shows the login failure message for ?error', async () => {
-    const element = await render('/sign-in?error');
+  it.each([
+    ['?error', 'Logowanie nie powiodło się — spróbuj ponownie.', 'danger', 'alert'],
+    ['?unavailable', 'Serwer gry niedostępny — spróbuj później.', 'warning', 'alert'],
+    ['?logout', 'Wylogowano.', 'info', 'status'],
+  ])('shows the %s message with its tint and role', async (query, text, kind, role) => {
+    const element = await render(`/sign-in${query}`);
 
-    expect(element.textContent).toContain('Logowanie nie powiodło się — spróbuj ponownie.');
+    const notice = element.querySelector('app-notice');
+    expect(notice?.textContent).toContain(text);
+    expect(notice?.classList).toContain(kind);
+    expect(notice?.getAttribute('role')).toBe(role);
   });
 
-  it('shows the server unavailable message for ?unavailable', async () => {
-    const element = await render('/sign-in?unavailable');
-
-    expect(element.textContent).toContain('Serwer gry niedostępny — spróbuj później.');
-  });
-
-  it('shows the logout confirmation for ?logout', async () => {
-    const element = await render('/sign-in?logout');
-
-    expect(element.textContent).toContain('Wylogowano.');
-  });
-
-  it('shows no message without query params', async () => {
+  it('shows no notice without query params', async () => {
     const element = await render('/sign-in');
 
-    expect(element.querySelector('.message')).toBeNull();
+    expect(element.querySelector('app-notice')).toBeNull();
+  });
+
+  it('has one headline, the brand mark and a hidden decorative half', async () => {
+    const element = await render('/sign-in');
+
+    const headings = element.querySelectorAll('h1');
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent).toContain('Gra karciana dla ludzi z');
+    expect(element.querySelector('app-brand-mark')?.classList).toContain('lg');
+    expect(element.querySelector('app-language-switch')).not.toBeNull();
+    const art = element.querySelector('.art');
+    expect(art?.getAttribute('aria-hidden')).toBe('true');
+    expect(art?.textContent).toContain('Developerzy');
+    expect(art?.textContent).toContain('Testerzy');
   });
 
   it('renders in English when English is chosen', async () => {

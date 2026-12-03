@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, Player } from '../auth.service';
 import { FakeMatchTransport } from '../game/fake-match-transport';
 import { MatchTransport } from '../game/match-transport';
+import { RULES } from '../game/rules';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { Lobby } from './lobby';
 
@@ -77,6 +78,33 @@ describe('Lobby', () => {
 
     expect(element.textContent).toContain('Witaj, Grace');
     expect(element.querySelector('img')).toBeNull();
+    expect(element.querySelector('.user .initial')?.textContent?.trim()).toBe('G');
+  });
+
+  it('shows the user chip with the name and the provider', async () => {
+    signIn({ provider: 'google', displayName: 'Grace', avatarUrl: null });
+
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const chip = element.querySelector('header .user');
+    expect(chip?.getAttribute('role')).toBe('group');
+    expect(chip?.getAttribute('aria-label')).toBe('Zalogowany gracz');
+    expect(chip?.querySelector('.name')?.textContent?.trim()).toBe('Grace');
+    expect(chip?.querySelector('.provider')?.textContent?.trim()).toBe('· Google');
+  });
+
+  it('has one headline and a subtitle with the rule numbers', async () => {
+    signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
+
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const headings = element.querySelectorAll('h1');
+    expect(headings).toHaveLength(1);
+    expect(headings[0].textContent?.trim()).toBe('Gotowy na kolejny sprint?');
+    expect(element.querySelector('.subtitle')?.textContent?.trim()).toBe(
+      `Partia z komputerem · ${RULES.maxHp} HP · gotowa talia ${RULES.deckSize} kart`,
+    );
+    expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe('Menu główne');
   });
 
   it('logs out, clears the player and navigates to /sign-in?logout', async () => {
@@ -109,6 +137,9 @@ describe('Lobby', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(
       'Nie udało się wylogować — spróbuj ponownie.',
     );
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('app-notice')?.getAttribute('role'),
+    ).toBe('alert');
     expect(transport.disconnects).toBe(0);
   });
 
@@ -116,7 +147,9 @@ describe('Lobby', () => {
     signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await render();
-    const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
+    const button = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'button.logout',
+    )!;
 
     clickLogout(fixture);
     await fixture.whenStable();
@@ -138,6 +171,8 @@ describe('Lobby', () => {
       candidate.textContent?.includes('Nowa partia'),
     );
     expect(link?.getAttribute('href')).toBe('/new-match');
+    expect(link?.classList).toContain('btn-primary');
+    expect(link?.getAttribute('data-faction')).toBe('testers');
   });
 
   it('renders in English when English is chosen', async () => {
@@ -147,8 +182,10 @@ describe('Lobby', () => {
     const element = (await render()).nativeElement as HTMLElement;
 
     expect(element.textContent).toContain('Welcome, Ada');
-    expect(element.querySelector('a')?.textContent).toContain('New match');
-    expect(element.querySelector('button')?.textContent).toContain('Sign out');
+    expect(element.querySelector('a[href="/new-match"]')?.textContent).toContain('New match');
+    expect(element.querySelector('button.logout')?.textContent).toContain('Sign out');
+    expect(element.querySelector('.provider')?.textContent).toContain('GitHub');
+    expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe('Main menu');
   });
 
   it('switches the texts and a shown logout error live when the language changes', async () => {

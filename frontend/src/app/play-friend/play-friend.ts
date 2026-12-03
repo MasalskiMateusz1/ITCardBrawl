@@ -8,7 +8,9 @@ import { GameService } from '../game/game.service';
 import { Invite, InviteService } from '../game/invite.service';
 import { FactionSummary, MatchView } from '../game/match';
 import { MatchTransport } from '../game/match-transport';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
+import { BrandMark } from '../ui/brand-mark/brand-mark';
 import { FactionPicker } from '../ui/faction-picker/faction-picker';
 
 type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy';
@@ -23,7 +25,7 @@ export type InviteEnd = 'expired' | 'cancelled';
  * friend joins, opens the table. The invite's expiry or a cancel returns to the lobby with a message.
  */
 @Component({
-  imports: [RouterLink, FactionPicker],
+  imports: [BrandMark, FactionPicker, LanguageSwitch, RouterLink],
   selector: 'app-play-friend',
   styleUrl: './play-friend.css',
   templateUrl: './play-friend.html',

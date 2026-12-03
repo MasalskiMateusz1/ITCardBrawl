@@ -1,3 +1,23 @@
+/* The screen's own header (brand, language, back to the menu); the body keeps its plain look. */
+:host {
+  display: block;
+  padding: var(--space-9) var(--space-12) calc(2 * var(--space-6));
+}
+
+.screen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--control-md);
+  margin-block-end: var(--space-9);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
 .host {
   display: flex;
   flex-wrap: wrap;
@@ -17,9 +37,4 @@ img {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-}
-
-a {
-  display: block;
-  margin-block: var(--space-2);
 }

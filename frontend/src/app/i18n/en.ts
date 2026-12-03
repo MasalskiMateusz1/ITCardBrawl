@@ -15,6 +15,13 @@ export const en: Messages = {
     brandAccent: 'Brawl',
   },
   signIn: {
+    title: 'A card game for people in\u00a0IT',
+    lead: 'Developers versus Testers. A short match against the computer, right in your browser — nothing to install.',
+    footnote:
+      'You sign in with your GitHub or Google account — the game stores no passwords. An account is required to play.',
+    pillDevelopers: 'Developers',
+    versus: 'vs',
+    pillTesters: 'Testers',
     withGithub: 'Sign in with GitHub',
     withGoogle: 'Sign in with Google',
     loginFailed: 'Sign-in failed — please try again.',
@@ -22,6 +29,12 @@ export const en: Messages = {
     loggedOut: 'Signed out.',
   },
   lobby: {
+    title: 'Ready for another sprint?',
+    subtitle: (maxHp, deckSize) =>
+      `Match vs computer · ${maxHp} HP · ready-made ${deckSize}-card deck`,
+    menuLabel: 'Main menu',
+    userChip: 'Signed-in player',
+    provider: { github: 'GitHub', google: 'Google' },
     welcome: (name) => `Welcome, ${name}`,
     newMatch: 'New match',
     playFriend: 'Play a friend',

@@ -1,3 +1,11 @@
+<header class="screen-header">
+  <app-brand-mark size="md" />
+  <div class="tools">
+    <app-language-switch />
+    <a class="btn back" routerLink="/">{{ texts().playFriend.backToLobby }}</a>
+  </div>
+</header>
+
 <h1>{{ texts().playFriend.title }}</h1>
 
 @if (invite(); as current) {
@@ -42,5 +50,3 @@
 @if (errorText(); as text) {
   <p class="message">{{ text }}</p>
 }
-
-<a routerLink="/">{{ texts().playFriend.backToLobby }}</a>

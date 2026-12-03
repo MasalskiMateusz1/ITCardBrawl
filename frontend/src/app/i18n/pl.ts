@@ -23,6 +23,13 @@ export const pl: Messages = {
     brandAccent: 'Brawl',
   },
   signIn: {
+    title: 'Gra karciana dla ludzi z\u00a0IT',
+    lead: 'Developerzy kontra Testerzy. Krótka partia z komputerem w przeglądarce — bez instalacji.',
+    footnote:
+      'Logujesz się kontem GitHub lub Google — gra nie przechowuje haseł. Konto jest potrzebne, żeby zagrać.',
+    pillDevelopers: 'Developerzy',
+    versus: 'vs',
+    pillTesters: 'Testerzy',
     withGithub: 'Zaloguj przez GitHub',
     withGoogle: 'Zaloguj przez Google',
     loginFailed: 'Logowanie nie powiodło się — spróbuj ponownie.',
@@ -30,6 +37,12 @@ export const pl: Messages = {
     loggedOut: 'Wylogowano.',
   },
   lobby: {
+    title: 'Gotowy na kolejny sprint?',
+    subtitle: (maxHp, deckSize) =>
+      `Partia z komputerem · ${maxHp} HP · gotowa talia ${deckSize} kart`,
+    menuLabel: 'Menu główne',
+    userChip: 'Zalogowany gracz',
+    provider: { github: 'GitHub', google: 'Google' },
     welcome: (name) => `Witaj, ${name}`,
     newMatch: 'Nowa partia',
     playFriend: 'Zagraj ze znajomym',
