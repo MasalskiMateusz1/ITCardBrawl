@@ -69,11 +69,30 @@ export interface Messages {
     deckLine: (deckSize: number) => string;
     footerHint: string;
   };
-  /** The host's screen: pick a faction, create an invite, share it and wait. */
+  /** The host's screen: a faction tile creates the invite, then share it and wait. */
   playFriend: {
-    title: string;
-    chooseFaction: string;
-    create: string;
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    /** The h1 while the host picks a faction. */
+    heading: string;
+    /** The h1 once the invite exists. */
+    inviteHeading: string;
+    /** Accessible name of the tiles' nav. */
+    factionsLabel: string;
+    /** The pill on a tile. */
+    invite: string;
+    /** A tile's accessible name. */
+    inviteAs: (factionName: string) => string;
+    /** The clicked tile's pill while the invite is being created. */
+    creating: string;
+    /** Status shown while the factions load. */
+    loadingFactions: string;
+    footerHint: string;
+    /** The footer once the invite exists. */
+    footerWaiting: string;
+    /** Label of the chosen faction in the invite panel. */
+    yourFaction: string;
     code: string;
     link: string;
     copyLink: string;
@@ -82,7 +101,6 @@ export interface Messages {
     /** When the invite stops working (a local time, e.g. 14:05). */
     validUntil: (time: string) => string;
     cancel: string;
-    backToLobby: string;
     loadFactionsFailed: string;
     createFailed: string;
     cancelFailed: string;

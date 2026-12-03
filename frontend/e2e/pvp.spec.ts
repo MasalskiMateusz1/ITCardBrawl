@@ -153,8 +153,8 @@ test('the host creates an invite, and the pushed match of the friend opens the t
 
   await page.goto('/');
   await page.getByRole('link', { name: 'Zagraj ze znajomym' }).click();
-  await page.getByRole('radio', { name: /Developerzy/ }).check();
-  await page.getByRole('button', { name: 'Utwórz zaproszenie' }).click();
+  // Clicking a faction tile creates the invite straight away.
+  await page.getByRole('button', { name: 'Utwórz zaproszenie jako Developerzy' }).click();
 
   await expect(page.getByText('ABC234')).toBeVisible();
   expect(created).toEqual({ factionId: 'developers' });

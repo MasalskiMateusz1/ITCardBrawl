@@ -1,52 +1,104 @@
-<header class="screen-header">
-  <app-brand-mark size="md" />
-  <div class="tools">
-    <app-language-switch />
-    <a class="btn back" routerLink="/">{{ texts().playFriend.backToLobby }}</a>
-  </div>
-</header>
+<main class="screen" data-faction="neutral">
+  <header class="header">
+    <a class="btn" routerLink="/">
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M15 6l-6 6 6 6"></path>
+      </svg>
+      {{ texts().playFriend.menu }}
+    </a>
+    <div class="titles">
+      <p class="eyebrow">{{ texts().playFriend.eyebrow }}</p>
+      <h1>
+        {{ invite() === null ? texts().playFriend.heading : texts().playFriend.inviteHeading }}
+      </h1>
+    </div>
+    <app-language-switch class="language" />
+  </header>
 
-<h1>{{ texts().playFriend.title }}</h1>
+  @if (errorText(); as text) {
+    <app-notice kind="danger">{{ text }}</app-notice>
+  }
 
-@if (invite(); as current) {
-  <section class="invite">
-    <dl class="invite-code">
-      <dt>{{ texts().playFriend.code }}</dt>
-      <dd class="code">{{ current.code }}</dd>
-    </dl>
-    <label class="link">
-      {{ texts().playFriend.link }}
-      <input type="text" readonly [value]="link()" (focus)="selectAll($event)" />
-    </label>
-    @if (canCopy) {
-      <button type="button" class="copy" (click)="copy()">{{ texts().playFriend.copyLink }}</button>
-    }
-    @if (copied()) {
-      <p class="copied" role="status">{{ texts().playFriend.linkCopied }}</p>
-    }
-    <p class="waiting" role="status">{{ texts().playFriend.waiting }}</p>
-    <p class="valid-until">{{ texts().playFriend.validUntil(validUntil()) }}</p>
-    <button type="button" class="cancel" [disabled]="working()" (click)="cancel()">
-      {{ texts().playFriend.cancel }}
-    </button>
-  </section>
-} @else if (!restoring()) {
-  <app-faction-picker
-    [legend]="texts().playFriend.chooseFaction"
-    [factions]="factions()"
-    [selected]="selectedFactionId()"
-    (selectedChange)="select($event)"
-  />
-  <button
-    type="button"
-    class="create"
-    [disabled]="selectedFactionId() === null || factions().length === 0 || working()"
-    (click)="create()"
-  >
-    {{ texts().playFriend.create }}
-  </button>
-}
+  @if (invite(); as current) {
+    <section class="invite">
+      @if (inviteFaction(); as faction) {
+        <p class="faction" [attr.data-faction]="faction.id">
+          {{ texts().playFriend.yourFaction }}:
+          <span class="faction-name">{{ faction.name }}</span>
+        </p>
+      }
+      <dl class="invite-code">
+        <dt>{{ texts().playFriend.code }}</dt>
+        <dd class="code">{{ current.code }}</dd>
+      </dl>
+      <label class="link">
+        {{ texts().playFriend.link }}
+        <input type="text" readonly [value]="link()" (focus)="selectAll($event)" />
+      </label>
+      <div class="actions">
+        @if (canCopy) {
+          <button type="button" class="btn btn-primary copy" (click)="copy()">
+            {{ texts().playFriend.copyLink }}
+          </button>
+        }
+        @if (copied()) {
+          <p class="copied" role="status">{{ texts().playFriend.linkCopied }}</p>
+        }
+      </div>
+      <p class="waiting" role="status">{{ texts().playFriend.waiting }}</p>
+      <p class="valid-until">{{ texts().playFriend.validUntil(validUntil()) }}</p>
+      <button
+        type="button"
+        class="btn btn-secondary cancel"
+        [disabled]="working()"
+        (click)="cancel()"
+      >
+        {{ texts().playFriend.cancel }}
+      </button>
+    </section>
+  } @else if (restoring() || loadingFactions()) {
+    <p class="loading" role="status">{{ texts().playFriend.loadingFactions }}</p>
+  } @else {
+    <nav class="tiles" [attr.aria-label]="texts().playFriend.factionsLabel">
+      @for (faction of factions(); track faction.id) {
+        <button
+          appFactionTile
+          [faction]="faction"
+          [pillLabel]="texts().playFriend.invite"
+          [accessibleName]="texts().playFriend.inviteAs(faction.name)"
+          [disabled]="creating()"
+          [busyLabel]="creatingFactionId() === faction.id ? texts().playFriend.creating : null"
+          (click)="create(faction.id)"
+        ></button>
+      }
+    </nav>
+  }
 
-@if (errorText(); as text) {
-  <p class="message">{{ text }}</p>
-}
+  <footer class="footer">
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path>
+      <path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path>
+    </svg>
+    <p>
+      {{ invite() === null ? texts().playFriend.footerHint : texts().playFriend.footerWaiting }}
+    </p>
+  </footer>
+</main>
