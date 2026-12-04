@@ -678,7 +678,7 @@ The `fullscreen` route data is removed together with its only reader.
 
 - [x] 2.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 2e6a6cb
 - [x] 2.2 Production build passes without a component style budget warning — 886862a (warning cleared by p3)
-- [ ] 2.3 Board screenshot suite still passes: `cd frontend && npm run e2e`
+- [x] 2.3 Board screenshot suite still passes: `cd frontend && npm run e2e` — 2be6e4e (verified with the p3 re-pinned baselines)
 - [x] 2.4 No hex literal in the new pieces — 2e6a6cb
 
 #### Manual
@@ -693,7 +693,7 @@ The `fullscreen` route data is removed together with its only reader.
 - [x] 3.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 886862a
 - [x] 3.2 Production build passes without a component style budget warning — 886862a
 - [x] 3.3 No base-button duplicates remain — 886862a
-- [ ] 3.4 Board screenshot suite passes against re-pinned baselines: `cd frontend && npm run e2e`
+- [x] 3.4 Board screenshot suite passes against re-pinned baselines: `cd frontend && npm run e2e` — 2be6e4e
 
 #### Manual
 
