@@ -199,8 +199,7 @@ test('the join link shows who invites and starts the match with the chosen facti
 
   await expect(page.getByText('Zaprasza Cię: Ada Lovelace')).toBeVisible();
   await expect(page.getByText('Frakcja zapraszającego: Testerzy')).toBeVisible();
-  await page.getByRole('radio', { name: /Testerzy/ }).check();
-  await page.getByRole('button', { name: 'Dołącz' }).click();
+  await page.getByRole('button', { name: 'Dołącz jako Testerzy' }).click();
 
   await expect(page).toHaveURL(/\/match$/);
   expect(joined).toEqual({ factionId: 'testers' });
@@ -256,8 +255,17 @@ test('accepts a pushed rematch offer on the result screen', async ({ page }) => 
   const dialog = page.getByRole('dialog', { name: 'Przegrana' });
   await expect(dialog).toBeVisible();
   await subscribed(socket);
-  socket.push({ ...resigned, rematch: { state: 'OFFERED', byMe: false, factionId: 'developers', reason: null } });
-  await expect(dialog.getByText(/Ada Lovelace chce rewanżu/)).toBeVisible();
+  // The socket's connect resync (GET /api/matches/current) may still be in flight: its view, without
+  // the offer, would replace a push that came first. Push again until the offer stays shown (an
+  // identical view is ignored, so a repeat push changes nothing).
+  const offered: MatchView = {
+    ...resigned,
+    rematch: { state: 'OFFERED', byMe: false, factionId: 'developers', reason: null },
+  };
+  await expect(async () => {
+    socket.push(offered);
+    await expect(dialog.getByText(/Ada Lovelace chce rewanżu/)).toBeVisible({ timeout: 500 });
+  }).toPass();
   await dialog.getByRole('radio', { name: /Testerzy/ }).check();
   await dialog.getByRole('button', { name: 'Przyjmij' }).click();
   await expect(dialog).toHaveCount(0);
