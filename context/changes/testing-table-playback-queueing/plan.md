@@ -502,8 +502,8 @@ None. The version field is additive, the state is in memory, and old SPA bundles
 
 #### Automated
 
-- [x] 6.1 §6.2 and §6.3 no longer read "TBD"
+- [x] 6.1 §6.2 and §6.3 no longer read "TBD" — 0120968
 
 #### Manual
 
-- [x] 6.2 A reader can follow §6.2 and §6.3 alone to add a new queued-view or reconnect test
+- [x] 6.2 A reader can follow §6.2 and §6.3 alone to add a new queued-view or reconnect test — 0120968
