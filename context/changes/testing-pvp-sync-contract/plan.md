@@ -421,20 +421,20 @@ None. State is in memory, and the version starts at 0 for new entries. Coordinat
 
 #### Automated
 
-- [x] 4.1 The race test was red before the fix
-- [x] 4.2 Backend tests pass: `./mvnw -B verify`
-- [x] 4.3 The race test is stable over 10 runs in a row
+- [x] 4.1 The race test was red before the fix — adb1da1
+- [x] 4.2 Backend tests pass: `./mvnw -B verify` — adb1da1
+- [x] 4.3 The race test is stable over 10 runs in a row — adb1da1
 
 #### Manual
 
-- [x] 4.4 Two browsers: a card played just before the deadline, then a timeout, leaves both tables in agreement without a reload
+- [x] 4.4 Two browsers: a card played just before the deadline, then a timeout, leaves both tables in agreement without a reload — adb1da1
 
 ### Phase 5: Document the pattern
 
 #### Automated
 
-- [ ] 5.1 §6.1 no longer reads "TBD"
+- [x] 5.1 §6.1 no longer reads "TBD"
 
 #### Manual
 
-- [ ] 5.2 A reader can follow §6.1 alone to add a new two-player rejection test
+- [x] 5.2 A reader can follow §6.1 alone to add a new two-player rejection test
