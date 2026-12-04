@@ -1,10 +1,10 @@
 ---
 change_id: testing-pvp-sync-contract
 title: Testing pvp sync contract
-status: impl_reviewed
+status: archived
 created: 2026-12-04
 updated: 2026-12-04
-archived_at: null
+archived_at: 2026-12-04T13:14:39Z
 ---
 
 ## Notes
