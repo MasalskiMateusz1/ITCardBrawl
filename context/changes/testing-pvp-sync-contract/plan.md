@@ -397,18 +397,18 @@ None. State is in memory, and the version starts at 0 for new entries. Coordinat
 
 #### Automated
 
-- [x] 1.1 Backend tests pass: `./mvnw -B verify`
-- [x] 1.2 The `MatchMessagingTests` and `PvpMessagingTests` test counts are unchanged versus `main`
-- [x] 1.3 No nested STOMP client class remains in the two messaging test files
+- [x] 1.1 Backend tests pass: `./mvnw -B verify` — 4be31a7
+- [x] 1.2 The `MatchMessagingTests` and `PvpMessagingTests` test counts are unchanged versus `main` — 4be31a7
+- [x] 1.3 No nested STOMP client class remains in the two messaging test files — 4be31a7
 
 ### Phase 2: Sync and leak contract
 
 #### Automated
 
-- [ ] 2.1 Backend tests pass: `./mvnw -B verify`
-- [ ] 2.2 The new class runs alone: `./mvnw -B test -Dtest=PvpSyncContractTests`
-- [ ] 2.3 A deliberate break is caught by the agreement check
-- [ ] 2.4 A deliberate break is caught by the leak check
+- [x] 2.1 Backend tests pass: `./mvnw -B verify`
+- [x] 2.2 The new class runs alone: `./mvnw -B test -Dtest=PvpSyncContractTests`
+- [x] 2.3 A deliberate break is caught by the agreement check
+- [x] 2.4 A deliberate break is caught by the leak check
 
 ### Phase 3: Rejected moves change nothing
 
