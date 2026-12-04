@@ -3,7 +3,7 @@ change_id: ui-remaining-screens
 title: Apply the prod-ui design system to sign-in, lobby and new-match
 status: implementing
 created: 2026-11-23
-updated: 2026-11-24
+updated: 2026-12-04
 archived_at: null
 ---
 

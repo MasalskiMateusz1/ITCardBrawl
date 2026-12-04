@@ -62,7 +62,6 @@ export const pl: Messages = {
     eyebrow: 'Nowa partia · przeciwko komputerowi',
     heading: 'Wybierz frakcję',
     factionsLabel: 'Wybierz frakcję, aby rozpocząć partię',
-    play: 'Zagraj',
     playAs: (factionName) => `Zagraj jako ${factionName}`,
     starting: 'Rozpoczynanie…',
     deckLine: (deckSize) =>

@@ -182,6 +182,7 @@ describe('Rules', () => {
       '2',
       '3',
       '4',
+      '4',
       '5',
       '6',
       '7',
@@ -200,7 +201,9 @@ describe('Rules', () => {
     const stats = element.querySelectorAll('.legend li')[3];
     stats.dispatchEvent(new MouseEvent('mouseenter'));
     await fixture.whenStable();
-    expect(element.querySelector('.marker.active')?.textContent?.trim()).toBe('4');
+    // Attack and HP share number 4: both badges light up.
+    const active = Array.from(element.querySelectorAll('.marker.active'));
+    expect(active.map((marker) => marker.textContent?.trim())).toEqual(['4', '4']);
     expect(stats.classList.contains('active')).toBe(true);
 
     stats.dispatchEvent(new MouseEvent('mouseleave'));
@@ -316,6 +319,27 @@ describe('measureParts', () => {
       { number: 1, x: 10, y: 10 },
       { number: 2, x: 190, y: 20 },
       { number: 3, x: 190, y: 90 },
+    ]);
+  });
+
+  it('puts the stats badges on the outer side of attack and HP, and flavour on its top corner', () => {
+    const figure = document.createElement('div');
+    figure.innerHTML =
+      '<span class="stat attack"></span><span class="stat hp"></span><p class="text"></p>';
+    figure.getBoundingClientRect = () => box(100, 50, 200, 300);
+    const rects: Record<string, DOMRect> = {
+      'stat attack': box(90, 330, 30, 30),
+      'stat hp': box(280, 330, 30, 30),
+      text: box(120, 300, 160, 30),
+    };
+    for (const part of Array.from(figure.children)) {
+      part.getBoundingClientRect = () => rects[part.className];
+    }
+
+    expect(measureParts(figure)).toEqual([
+      { number: 4, x: -10, y: 295 },
+      { number: 4, x: 210, y: 295 },
+      { number: 7, x: 180, y: 250 },
     ]);
   });
 });

@@ -670,7 +670,7 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Manual
 
-- [ ] 1.4 `GET /api/factions` shows keywords and three showcase cards per faction, and `GET /api/rules` shows the rule numbers, five keywords and `tst-manual`
+- [x] 1.4 `GET /api/factions` shows keywords and three showcase cards per faction, and `GET /api/rules` shows the rule numbers, five keywords and `tst-manual`
 
 ### Phase 2: Global layer and shared pieces
 
@@ -683,8 +683,8 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Manual
 
-- [ ] 2.5 Sign-in, lobby and new-match render dark with the body font, and Tab shows the token focus ring on every control
-- [ ] 2.6 No route shows the old shell header
+- [x] 2.5 Sign-in, lobby and new-match render dark with the body font, and Tab shows the token focus ring on every control
+- [x] 2.6 No route shows the old shell header
 
 ### Phase 3: Board on the shared buttons
 
@@ -697,8 +697,8 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Manual
 
-- [ ] 3.5 The diff report before re-pinning shows changes only on buttons, each listed in the commit message
-- [ ] 3.6 A full match plays as before with mouse and keyboard
+- [x] 3.5 The diff report before re-pinning shows changes only on buttons, each listed in the commit message
+- [x] 3.6 A full match plays as before with mouse and keyboard
 
 ### Phase 4: Sign-in and lobby
 
@@ -711,9 +711,9 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Manual
 
-- [ ] 4.5 At 1440×900, `/sign-in` and `/` match `Login.dc.html` (minus the cards) and `Main.dc.html`, in PL and EN
-- [ ] 4.6 Each sign-in notice shows its tint and is announced by a screen reader
-- [ ] 4.7 Sign-in with GitHub and Google, and sign-out, still work end to end
+- [x] 4.5 At 1440×900, `/sign-in` and `/` match `Login.dc.html` (minus the cards) and `Main.dc.html`, in PL and EN
+- [x] 4.6 Each sign-in notice shows its tint and is announced by a screen reader
+- [x] 4.7 Sign-in with GitHub and Google, and sign-out, still work end to end
 
 ### Phase 5: New match
 
@@ -726,9 +726,9 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Manual
 
-- [ ] 5.5 At 1440×900, `/new-match` matches `FactionSelect.dc.html` in PL and EN, with real card art
-- [ ] 5.6 One click on a tile starts a match as that faction, and keyboard Tab + Enter works
-- [ ] 5.7 At 1280×720 nothing is clipped
+- [x] 5.5 At 1440×900, `/new-match` matches `FactionSelect.dc.html` in PL and EN, with real card art
+- [x] 5.6 One click on a tile starts a match as that faction, and keyboard Tab + Enter works
+- [x] 5.7 At 1280×720 nothing is clipped
 
 ### Phase 6: Rules screen
 
@@ -741,21 +741,21 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Manual
 
-- [ ] 6.5 At 1440×900, `/rules` matches `Rules.dc.html` in PL and EN, and every number matches `MatchRules`
-- [ ] 6.6 Lobby "Zasady gry" opens `/rules`, "Wróć do menu" returns, and signed out it redirects to sign-in
+- [x] 6.5 At 1440×900, `/rules` matches `Rules.dc.html` in PL and EN, and every number matches `MatchRules`
+- [x] 6.6 Lobby "Zasady gry" opens `/rules`, "Wróć do menu" returns, and signed out it redirects to sign-in
 
 ### Phase 7: States and visual gate
 
 #### Automated
 
-- [ ] 7.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 7.2 Production build passes without a component style budget warning
-- [ ] 7.3 Screenshot suites pass against committed baselines: `cd frontend && npm run e2e`
-- [ ] 7.4 Hard-coded-value scan on all four views is clean
+- [x] 7.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 7.2 Production build passes without a component style budget warning
+- [x] 7.3 Screenshot suites pass against committed baselines: `cd frontend && npm run e2e`
+- [x] 7.4 Hard-coded-value scan on all four views is clean
 - [ ] 7.5 CI e2e job is green on the PR
 
 #### Manual
 
-- [ ] 7.6 `state-matrix.md` has every cell shown or N/A with a reason, and each screenshot matches its cell
-- [ ] 7.7 Muted text on `--color-panel-glass` and `--color-ground` has at least 4.5:1 contrast
-- [ ] 7.8 Baselines at 1440×900 compared side by side with the four artboards
+- [x] 7.6 `state-matrix.md` has every cell shown or N/A with a reason, and each screenshot matches its cell
+- [x] 7.7 Muted text on `--color-panel-glass` and `--color-ground` has at least 4.5:1 contrast
+- [x] 7.8 Baselines at 1440×900 compared side by side with the four artboards

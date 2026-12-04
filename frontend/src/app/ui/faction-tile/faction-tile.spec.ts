@@ -39,7 +39,7 @@ const TESTERS: FactionSummary = {
     <button
       appFactionTile
       [faction]="faction"
-      pillLabel="Zagraj"
+      [pillLabel]="pillLabel()"
       [accessibleName]="'Zagraj jako ' + faction.name"
       [disabled]="disabled()"
       [busyLabel]="busyLabel()"
@@ -50,6 +50,7 @@ const TESTERS: FactionSummary = {
 class Host {
   readonly faction = TESTERS;
   readonly disabled = signal(false);
+  readonly pillLabel = signal<string | null>('Zagraj');
   readonly busyLabel = signal<string | null>(null);
   clicks = 0;
 }
@@ -104,6 +105,16 @@ describe('FactionTile', () => {
     await fixture.whenStable();
 
     expect(tile().querySelector('.play')?.textContent?.trim()).toBe('Tworzenie…');
+  });
+
+  it('shows no pill without a pill label until its action is in flight', async () => {
+    fixture.componentInstance.pillLabel.set(null);
+    await fixture.whenStable();
+    expect(tile().querySelector('.play')).toBeNull();
+
+    fixture.componentInstance.busyLabel.set('Rozpoczynanie…');
+    await fixture.whenStable();
+    expect(tile().querySelector('.play')?.textContent?.trim()).toBe('Rozpoczynanie…');
   });
 
   it('emits clicks while enabled and none while disabled', async () => {

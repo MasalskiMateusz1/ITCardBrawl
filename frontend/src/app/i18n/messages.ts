@@ -60,8 +60,7 @@ export interface Messages {
     heading: string;
     /** Accessible name of the tiles' nav. */
     factionsLabel: string;
-    /** The pill on a tile, and the tile's accessible name. */
-    play: string;
+    /** The tile's accessible name (the tile has no idle pill: a click starts the match). */
     playAs: (factionName: string) => string;
     /** The clicked tile's pill while the match is starting. */
     starting: string;

@@ -251,9 +251,8 @@ describe('NewMatch', () => {
     expect(tile(fixture, 'Zagraj jako Developerzy').querySelector('.play')?.textContent).toContain(
       'Rozpoczynanie…',
     );
-    expect(tile(fixture, 'Zagraj jako Testerzy').querySelector('.play')?.textContent).toContain(
-      'Zagraj',
-    );
+    // The other tiles show no pill: there is no idle "Zagraj" label.
+    expect(tile(fixture, 'Zagraj jako Testerzy').querySelector('.play')).toBeNull();
     // A second click on a disabled tile sends nothing (verify() fails on a second POST).
     tile(fixture, 'Zagraj jako Testerzy').click();
 
@@ -278,9 +277,7 @@ describe('NewMatch', () => {
     expect(notice?.getAttribute('role')).toBe('alert');
     expect(notice?.textContent).toContain('Nie udało się rozpocząć partii — spróbuj ponownie.');
     expect(tiles(fixture).every((candidate) => !candidate.disabled)).toBe(true);
-    expect(
-      tile(fixture, 'Zagraj jako Developerzy').querySelector('.play')?.textContent,
-    ).not.toContain('Rozpoczynanie…');
+    expect(tile(fixture, 'Zagraj jako Developerzy').querySelector('.play')).toBeNull();
   });
 
   it('shows an error when the factions fail to load with 500', async () => {
@@ -377,9 +374,7 @@ describe('NewMatch', () => {
 
     expect(element.querySelector('h1')?.textContent).toContain('Choose your faction');
     expect(element.textContent).toContain('New match · against the computer');
-    expect(tile(fixture, 'Play as Developers').querySelector('.play')?.textContent).toContain(
-      'Play',
-    );
+    expect(tile(fixture, 'Play as Developers')).toBeTruthy();
     expect(element.querySelector('a')?.textContent).toContain('Menu');
     expect(element.textContent).toContain('Click a faction to start right away.');
   });

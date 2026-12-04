@@ -54,7 +54,6 @@ export const en: Messages = {
     eyebrow: 'New match · against the computer',
     heading: 'Choose your faction',
     factionsLabel: 'Choose a faction to start the match',
-    play: 'Play',
     playAs: (factionName) => `Play as ${factionName}`,
     starting: 'Starting…',
     deckLine: (deckSize) =>

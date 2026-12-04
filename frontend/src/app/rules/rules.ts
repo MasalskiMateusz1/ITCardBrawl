@@ -32,17 +32,24 @@ const KEYWORD_ORDER: readonly AbilityKeyword[] = [
 ];
 
 /**
- * The example card's parts, in legend order (1 = cost … 7 = flavour text): the selector inside
- * `app-card` and where on that part its numbered badge sits.
+ * The example card's parts, in legend order (1 = cost … 7 = flavour text): the legend number, the
+ * selector inside `app-card` and where on that part its numbered badge sits. Attack and HP share
+ * number 4, one badge on the outer side of each stat, so neither badge lands on the flavour line;
+ * the flavour badge sits on the line's top corner, clear of the HP badge.
  */
-const CARD_PARTS: readonly { selector: string; anchor: 'top-left' | 'top-right' | 'right' }[] = [
-  { selector: '.cost', anchor: 'top-left' },
-  { selector: '.name', anchor: 'right' },
-  { selector: '.art', anchor: 'right' },
-  { selector: '.stat.attack', anchor: 'top-right' },
-  { selector: '.type-line', anchor: 'right' },
-  { selector: '.body', anchor: 'right' },
-  { selector: '.text', anchor: 'right' },
+const CARD_PARTS: readonly {
+  number: number;
+  selector: string;
+  anchor: 'top-left' | 'top-right' | 'left' | 'right';
+}[] = [
+  { number: 1, selector: '.cost', anchor: 'top-left' },
+  { number: 2, selector: '.name', anchor: 'right' },
+  { number: 3, selector: '.art', anchor: 'right' },
+  { number: 4, selector: '.stat.attack', anchor: 'left' },
+  { number: 4, selector: '.stat.hp', anchor: 'right' },
+  { number: 5, selector: '.type-line', anchor: 'right' },
+  { number: 6, selector: '.body', anchor: 'right' },
+  { number: 7, selector: '.text', anchor: 'top-right' },
 ];
 
 /** A numbered badge on the example card, positioned relative to the card's wrapper. */
@@ -52,16 +59,16 @@ export type PartMarker = { number: number; x: number; y: number };
 export function measureParts(figure: HTMLElement): PartMarker[] {
   const box = figure.getBoundingClientRect();
   const markers: PartMarker[] = [];
-  CARD_PARTS.forEach(({ selector, anchor }, index) => {
+  for (const { number, selector, anchor } of CARD_PARTS) {
     const part = figure.querySelector(selector);
     if (part === null) {
-      return;
+      continue;
     }
     const rect = part.getBoundingClientRect();
-    const x = anchor === 'top-left' ? rect.left : rect.right;
-    const y = anchor === 'right' ? rect.top + rect.height / 2 : rect.top;
-    markers.push({ number: index + 1, x: x - box.left, y: y - box.top });
-  });
+    const x = anchor === 'top-left' || anchor === 'left' ? rect.left : rect.right;
+    const y = anchor === 'left' || anchor === 'right' ? rect.top + rect.height / 2 : rect.top;
+    markers.push({ number, x: x - box.left, y: y - box.top });
+  }
   return markers;
 }
 

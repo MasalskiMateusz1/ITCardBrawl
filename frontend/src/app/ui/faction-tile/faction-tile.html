@@ -1,20 +1,22 @@
 <span class="title-row">
   <span class="name">{{ faction().name }}</span>
-  <span class="play">
-    <svg
-      class="icon"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2.6"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M7 4l12 8-12 8z"></path>
-    </svg>
-    {{ busyLabel() ?? pillLabel() }}
-  </span>
+  @if (busyLabel() ?? pillLabel(); as label) {
+    <span class="play">
+      <svg
+        class="icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M7 4l12 8-12 8z"></path>
+      </svg>
+      {{ label }}
+    </span>
+  }
 </span>
 <span class="description">{{ faction().description }}</span>
 @if (faction().keywords.length > 0) {

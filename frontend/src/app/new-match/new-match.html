@@ -40,7 +40,6 @@
             <button
               appFactionTile
               [faction]="faction"
-              [pillLabel]="texts().newMatch.play"
               [accessibleName]="texts().newMatch.playAs(faction.name)"
               [disabled]="starting()"
               [busyLabel]="startingFactionId() === faction.id ? texts().newMatch.starting : null"

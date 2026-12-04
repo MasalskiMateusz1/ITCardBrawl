@@ -22,8 +22,8 @@ type ShowcaseCard = {
 };
 
 /**
- * A faction tile (FactionSelect.dc.html F:33-56): the faction's name in its accent with an action
- * pill, its description, keyword chips, the deck line and three showcase cards. The tile is the
+ * A faction tile (FactionSelect.dc.html F:33-56): the faction's name in its accent with an optional
+ * action pill, its description, keyword chips, the deck line and three showcase cards. The tile is the
  * `<button>` itself (`<button appFactionTile>`), so the screen binds `(click)` and the tile stays a
  * single focusable control. The showcase is hidden from assistive tech; the accessible name carries
  * the action.
@@ -46,8 +46,11 @@ export class FactionTile {
   protected readonly rules = RULES;
 
   readonly faction = input.required<FactionSummary>();
-  /** The pill's text, e.g. "Zagraj". */
-  readonly pillLabel = input.required<string>();
+  /**
+   * The pill's text when idle, e.g. "Dołącz". Without it the pill shows only while the action is in
+   * flight (`busyLabel`): on /new-match the click itself starts the match, so an idle pill adds nothing.
+   */
+  readonly pillLabel = input<string | null>(null);
   /** The button's accessible name, e.g. "Zagraj jako Developerzy". */
   readonly accessibleName = input.required<string>();
   readonly disabled = input(false);
