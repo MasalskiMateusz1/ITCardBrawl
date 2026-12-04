@@ -92,7 +92,7 @@ public class MatchFactory {
 			hand.add(bonus);
 		}
 		List<CardInstance> rest = deck.subList(MatchRules.STARTING_HAND, deck.size());
-		int budget = active ? 1 : 0;
+		int budget = active ? MatchRules.STARTING_BUDGET : 0;
 		return new MatchSide(faction, rest, hand, MatchRules.MAX_HP, budget, budget, List.of(), List.of(), List.of());
 	}
 

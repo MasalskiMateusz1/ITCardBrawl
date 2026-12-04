@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { LANGUAGE_STORAGE_KEY } from '../../i18n/language.service';
+import { LANGUAGE_STORAGE_KEY, LanguageService } from '../../i18n/language.service';
 import { Rematch } from './rematch';
 
 describe('Rematch', () => {
@@ -30,13 +30,50 @@ describe('Rematch', () => {
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
     const leave = Array.from(root.querySelectorAll('button')).find(
-      button => button.textContent.trim() === 'Wróć do lobby',
+      (button) => button.textContent.trim() === 'Wróć do lobby',
     )!;
     leave.click();
     expect(navigate).not.toHaveBeenCalled();
-    const request = TestBed.inject(HttpTestingController).expectOne('/api/matches/old/rematch?leaving=true');
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      '/api/matches/old/rematch?leaving=true',
+    );
     expect(request.request.method).toBe('DELETE');
     request.flush(null, { status: 404, statusText: 'Not Found' });
     expect(navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('refetches the factions in the new language while the picker is open', async () => {
+    const httpTesting = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(Rematch);
+    fixture.componentRef.setInput('match', {
+      matchId: 'old',
+      mode: 'PVP',
+      opponent: {
+        profile: { displayName: 'Ada' },
+        faction: { id: 'developers', name: 'Developerzy' },
+      },
+      rematch: { state: 'OFFERED', byMe: false, reason: null, factionId: 'developers' },
+    });
+    await fixture.whenStable();
+    httpTesting
+      .expectOne('/api/factions')
+      .flush([
+        { id: 'developers', name: 'Developerzy', description: '', keywords: [], showcase: [] },
+      ]);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.textContent).toContain('Developerzy');
+
+    TestBed.inject(LanguageService).setLanguage('en');
+    await fixture.whenStable();
+    httpTesting
+      .expectOne('/api/factions')
+      .flush([
+        { id: 'developers', name: 'Developers', description: '', keywords: [], showcase: [] },
+      ]);
+    await fixture.whenStable();
+
+    expect(root.textContent).toContain('Developers');
+    expect(root.textContent).not.toContain('Developerzy');
   });
 });

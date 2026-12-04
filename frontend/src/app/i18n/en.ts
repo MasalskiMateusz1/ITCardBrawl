@@ -102,6 +102,7 @@ export const en: Messages = {
     loading: 'Loading the invite…',
     footerHint: 'Click a faction to join right away. You may pick the same faction as your friend.',
     footerGone: 'Ask your friend for a new invite, or go back to the menu.',
+    loadInviteFailed: 'Could not load the invite — refresh the page.',
     loadFactionsFailed: 'Could not load factions — refresh the page.',
     notFound: 'This invite has expired or does not exist.',
     ownCode: 'This is your own invite — send the link to a friend.',
@@ -220,10 +221,10 @@ export const en: Messages = {
         ". You win when the opponent's HP drops to 0 or below, or when the opponent has to draw from an empty deck.",
     }),
     turnTitle: 'Your turn',
-    turnBudget: (budgetCap) =>
-      `Your max budget grows by 1 (up to ${budgetCap}) and refills completely.`,
-    turnDraw: (handLimit) =>
-      `You draw 1 card. With a full hand (${handLimit}) the drawn card is burned.`,
+    turnBudget: (budgetPerTurn, budgetCap) =>
+      `Your max budget grows by ${budgetPerTurn} (up to ${budgetCap}) and refills completely.`,
+    turnDraw: (drawPerTurn, handLimit) =>
+      `You draw ${drawPerTurn} ${drawPerTurn === 1 ? 'card' : 'cards'}. With a full hand (${handLimit}) the drawn card is burned.`,
     turnPlay: 'You play cards you can afford: characters and events.',
     turnAttack: "Characters attack the opponent's characters or their HP.",
     turnEnd: (turnSeconds) => ({
@@ -231,8 +232,8 @@ export const en: Messages = {
       strong: `${turnSeconds} ${turnSeconds === 1 ? 'second' : 'seconds'}`,
       after: ' for it.',
     }),
-    firstTurn: (secondPlayerBonus) =>
-      "The starting side has a 1/1 budget on turn 1 and doesn't draw." +
+    firstTurn: (startingHand, startingBudget, secondPlayerBonus) =>
+      `Both sides start with ${startingHand} ${startingHand === 1 ? 'card' : 'cards'} in hand. The starting side has a ${startingBudget}/${startingBudget} budget on its first turn and doesn't draw.` +
       (secondPlayerBonus ? ` The other side starts with a ${secondPlayerBonus} card.` : ''),
     anatomyTitle: 'Card anatomy',
     legend: {

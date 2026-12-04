@@ -32,7 +32,7 @@ const RULES: RulesView = {
   startingHand: 4,
   turnSeconds: 47,
   secondPlayerBonus: 'Gumowa kaczka',
-  // Enum order, as the API sends them.
+  // Not the artboard order: the screen keeps whatever order the API sends.
   keywords: [
     { keyword: 'ON_PLAY_DAMAGE', name: 'Obrażenia po zagraniu', description: 'Zadaje obrażenia.' },
     { keyword: 'HEAL', name: 'Leczenie po zagraniu', description: 'Przywraca HP.' },
@@ -41,6 +41,9 @@ const RULES: RulesView = {
     { keyword: 'OVERTIME', name: 'Nadgodziny', description: 'Zadaje 1 obrażenie.' },
   ],
   exampleCard: EXAMPLE_CARD,
+  startingBudget: 2,
+  budgetPerTurn: 3,
+  drawPerTurn: 2,
 };
 
 const RULES_EN: RulesView = {
@@ -128,8 +131,10 @@ describe('Rules', () => {
     const content = text(await renderWithRules());
 
     expect(content).toContain('Obie strony zaczynają z 31 HP.');
-    expect(content).toContain('(najwyżej 11)');
-    expect(content).toContain('Przy pełnej ręce (12)');
+    expect(content).toContain('Maksymalny budżet rośnie o 3 (najwyżej 11)');
+    expect(content).toContain('Dobierasz 2 karty. Przy pełnej ręce (12)');
+    expect(content).toContain('Na start każda strona ma w ręce 4 karty.');
+    expect(content).toContain('w pierwszej turze budżet 2/2 i nie dobiera karty.');
     expect(content).toContain('masz na nią 47 sekund.');
     expect(content).toContain('Na stole mieści się do 6 Twoich postaci.');
     expect(content).toContain('Druga strona dostaje na start kartę Gumowa kaczka.');
@@ -146,19 +151,23 @@ describe('Rules', () => {
     expect(text(fixture)).not.toContain('Druga strona');
   });
 
-  it('lists the keywords in the artboard order with their definitions', async () => {
+  it('lists the keywords in the order the API sends them, with their definitions', async () => {
     const element = (await renderWithRules()).nativeElement as HTMLElement;
 
-    expect(Array.from(element.querySelectorAll('dt')).map((dt) => dt.textContent?.trim())).toEqual([
-      'Ochrona',
-      'Szarża',
-      'Nadgodziny',
-      'Obrażenia po zagraniu',
-      'Leczenie po zagraniu',
-    ]);
-    expect(element.querySelectorAll('dd')[0].textContent).toContain(
+    expect(Array.from(element.querySelectorAll('dt')).map((dt) => dt.textContent?.trim())).toEqual(
+      RULES.keywords.map((rule) => rule.name),
+    );
+    expect(element.querySelectorAll('dd')[2].textContent).toContain(
       'Musi zostać zaatakowana jako pierwsza.',
     );
+  });
+
+  it('puts the rules in a main landmark after the header', async () => {
+    const element = (await renderWithRules()).nativeElement as HTMLElement;
+
+    const main = element.querySelector('main');
+    expect(main?.querySelectorAll('section').length).toBe(3);
+    expect(main?.querySelector('h1')).toBeNull();
   });
 
   it('shows the example card in full with its keyword name from the response', async () => {
@@ -254,7 +263,9 @@ describe('Rules', () => {
     expect(text(fixture)).toContain('Both sides start with 31 HP.');
     expect(text(fixture)).toContain('you have 47 seconds for it.');
     expect(text(fixture)).toContain('The other side starts with a Rubber duck card.');
-    expect(element.querySelector('dt')?.textContent).toContain('Guard');
+    expect(element.querySelector('dt')?.textContent).toContain('Damage on play');
+    expect(text(fixture)).toContain('You draw 2 cards.');
+    expect(text(fixture)).toContain('Both sides start with 4 cards in hand.');
     expect(text(fixture)).not.toContain('Ochrona');
   });
 

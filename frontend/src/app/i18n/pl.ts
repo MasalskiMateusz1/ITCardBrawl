@@ -111,6 +111,7 @@ export const pl: Messages = {
     footerHint:
       'Kliknij frakcję, żeby od razu dołączyć. Możesz wybrać tę samą frakcję co zapraszający.',
     footerGone: 'Poproś znajomego o nowe zaproszenie albo wróć do menu.',
+    loadInviteFailed: 'Nie udało się wczytać zaproszenia — odśwież stronę.',
     loadFactionsFailed: 'Nie udało się wczytać frakcji — odśwież stronę.',
     notFound: 'To zaproszenie wygasło albo nie istnieje.',
     ownCode: 'To Twoje zaproszenie — wyślij link znajomemu.',
@@ -229,10 +230,10 @@ export const pl: Messages = {
         '. Wygrywasz, gdy HP przeciwnika spadnie do 0 lub niżej, albo gdy przeciwnik musi dobrać kartę z pustej talii.',
     }),
     turnTitle: 'Twoja tura',
-    turnBudget: (budgetCap) =>
-      `Maksymalny budżet rośnie o 1 (najwyżej ${budgetCap}) i odnawia się do pełna.`,
-    turnDraw: (handLimit) =>
-      `Dobierasz 1 kartę. Przy pełnej ręce (${handLimit}) dobrana karta przepada.`,
+    turnBudget: (budgetPerTurn, budgetCap) =>
+      `Maksymalny budżet rośnie o ${budgetPerTurn} (najwyżej ${budgetCap}) i odnawia się do pełna.`,
+    turnDraw: (drawPerTurn, handLimit) =>
+      `Dobierasz ${cards(drawPerTurn)}. Przy pełnej ręce (${handLimit}) dobrana karta przepada.`,
     turnPlay: 'Zagrywasz karty, na które starcza budżetu: postacie i wydarzenia.',
     turnAttack: 'Postacie atakują postacie przeciwnika lub jego HP.',
     turnEnd: (turnSeconds) => ({
@@ -240,8 +241,8 @@ export const pl: Messages = {
       strong: seconds(turnSeconds),
       after: '.',
     }),
-    firstTurn: (secondPlayerBonus) =>
-      'Zaczynający ma w 1. turze budżet 1/1 i nie dobiera karty.' +
+    firstTurn: (startingHand, startingBudget, secondPlayerBonus) =>
+      `Na start każda strona ma w ręce ${cards(startingHand)}. Zaczynający ma w pierwszej turze budżet ${startingBudget}/${startingBudget} i nie dobiera karty.` +
       (secondPlayerBonus ? ` Druga strona dostaje na start kartę ${secondPlayerBonus}.` : ''),
     anatomyTitle: 'Budowa karty',
     legend: {
@@ -260,6 +261,19 @@ export const pl: Messages = {
       'Obrażenia postaci znikają na koniec tury — postać ginie tylko, gdy w jednej turze straci całe HP.',
   },
 };
+
+/** Polish plural of "karta" in the accusative: 1 kartę, 2–4 karty (not 12–14), otherwise kart. */
+function cards(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (n === 1) {
+    return `${n} kartę`;
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${n} karty`;
+  }
+  return `${n} kart`;
+}
 
 /** Polish plural of "sekunda": 1 sekunda, 2–4 sekundy (not 12–14), otherwise sekund. */
 function seconds(n: number): string {

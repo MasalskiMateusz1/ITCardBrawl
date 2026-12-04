@@ -484,7 +484,7 @@ public class MatchEngine {
 		}
 
 		int previous = own.budgetCurrent;
-		own.budgetMax = Math.min(own.budgetMax + 1, MatchRules.BUDGET_CAP);
+		own.budgetMax = Math.min(own.budgetMax + MatchRules.BUDGET_PER_TURN, MatchRules.BUDGET_CAP);
 		own.budgetCurrent = own.budgetMax;
 		state.logBudget(starting, previous);
 		own.board.replaceAll(c -> c.withAttackReady(true));

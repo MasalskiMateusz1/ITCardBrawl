@@ -132,10 +132,12 @@ export interface Messages {
     footerHint: string;
     /** The footer once the code is known to be gone. */
     footerGone: string;
+    /** The invite lookup failed for a reason other than a gone code (server, network). */
+    loadInviteFailed: string;
     loadFactionsFailed: string;
     /** 404: the code is unknown, used, cancelled or expired. */
     notFound: string;
-    /** 400: the player opened their own invite. */
+    /** 422: the player opened their own invite. */
     ownCode: string;
     /** 409: one of the players is already in a match against another player. */
     busy: string;
@@ -263,13 +265,17 @@ export interface Messages {
     goalTitle: string;
     goal: (maxHp: number) => Emphasis;
     turnTitle: string;
-    turnBudget: (budgetCap: number) => string;
-    turnDraw: (handLimit: number) => string;
+    turnBudget: (budgetPerTurn: number, budgetCap: number) => string;
+    turnDraw: (drawPerTurn: number, handLimit: number) => string;
     turnPlay: string;
     turnAttack: string;
     turnEnd: (turnSeconds: number) => Emphasis;
     /** The footnote; the bonus card sentence is left out when the response has none. */
-    firstTurn: (secondPlayerBonus: string | null) => string;
+    firstTurn: (
+      startingHand: number,
+      startingBudget: number,
+      secondPlayerBonus: string | null,
+    ) => string;
     anatomyTitle: string;
     /** The numbered legend next to the example card, in the card's top-to-bottom order. */
     legend: {

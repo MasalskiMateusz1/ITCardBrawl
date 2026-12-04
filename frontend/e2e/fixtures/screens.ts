@@ -118,7 +118,7 @@ export const factions: FactionSummary[] = [
   },
 ];
 
-/** MatchRules' numbers, the keyword definitions in enum order and the example card (tst-manual). */
+/** MatchRules' numbers, the keyword definitions in the rules screen order and the example card (tst-manual). */
 export const rules: RulesView = {
   maxHp: 30,
   deckSize: 30,
@@ -129,6 +129,13 @@ export const rules: RulesView = {
   turnSeconds: 45,
   secondPlayerBonus: 'Gumowa kaczka',
   keywords: [
+    { keyword: 'GUARD', name: 'Ochrona', description: 'Musi zostać zaatakowana jako pierwsza.' },
+    { keyword: 'RUSH', name: 'Szarża', description: 'Atakuje już w turze zagrania.' },
+    {
+      keyword: 'OVERTIME',
+      name: 'Nadgodziny',
+      description: 'Na koniec Twojej tury zadaje przeciwnikowi 1 obrażenie.',
+    },
     {
       keyword: 'ON_PLAY_DAMAGE',
       name: 'Obrażenia po zagraniu',
@@ -138,13 +145,6 @@ export const rules: RulesView = {
       keyword: 'HEAL',
       name: 'Leczenie po zagraniu',
       description: 'Po zagraniu przywraca Ci podaną liczbę HP (najwyżej do 30).',
-    },
-    { keyword: 'GUARD', name: 'Ochrona', description: 'Musi zostać zaatakowana jako pierwsza.' },
-    { keyword: 'RUSH', name: 'Szarża', description: 'Atakuje już w turze zagrania.' },
-    {
-      keyword: 'OVERTIME',
-      name: 'Nadgodziny',
-      description: 'Na koniec Twojej tury zadaje przeciwnikowi 1 obrażenie.',
     },
   ],
   exampleCard: {
@@ -160,4 +160,7 @@ export const rules: RulesView = {
     effects: [],
     text: 'Przeklikał ścieżkę 47 razy. Za 48. razem znalazł buga.',
   },
+  startingBudget: 1,
+  budgetPerTurn: 1,
+  drawPerTurn: 1,
 };

@@ -6,9 +6,9 @@ import java.time.Duration;
  * Match rule constants in one place.
  *
  * <p>Starting state = the start of the starting side's turn 1: both sides have {@link #STARTING_HAND} cards in hand,
- * the starting side has a budget of 1/1, the other side 0/0. The non-starting side also gets the catalog's second player
- * bonus card ({@link CardCatalog#secondPlayerBonus()}) on top of its hand. The budget grows by 1 per own turn up to
- * {@link #BUDGET_CAP}. Every turn starts by drawing {@link #DRAW_PER_TURN} card, except the starting side's first turn
+ * the starting side has a budget of {@link #STARTING_BUDGET}/{@link #STARTING_BUDGET}, the other side 0/0. The
+ * non-starting side also gets the catalog's second player bonus card ({@link CardCatalog#secondPlayerBonus()}) on top
+ * of its hand. The budget grows by {@link #BUDGET_PER_TURN} per own turn up to {@link #BUDGET_CAP}. Every turn starts by drawing {@link #DRAW_PER_TURN} card, except the starting side's first turn
  * (rule enforced since S-03).
  */
 public final class MatchRules {
@@ -21,6 +21,12 @@ public final class MatchRules {
 	public static final int MAX_HP = 30;
 
 	public static final int BUDGET_CAP = 10;
+
+	/** The starting side's current and maximum budget in its first turn (the other side starts at 0/0). */
+	public static final int STARTING_BUDGET = 1;
+
+	/** How much a side's maximum budget grows at the start of each of its turns (up to {@link #BUDGET_CAP}). */
+	public static final int BUDGET_PER_TURN = 1;
 
 	public static final int DRAW_PER_TURN = 1;
 

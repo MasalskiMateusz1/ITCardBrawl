@@ -215,13 +215,16 @@ class MatchControllerTests {
 			.andExpect(jsonPath("$.boardLimit").value(MatchRules.BOARD_LIMIT))
 			.andExpect(jsonPath("$.startingHand").value(MatchRules.STARTING_HAND))
 			.andExpect(jsonPath("$.turnSeconds").value((int) MatchRules.TURN_LIMIT.toSeconds()))
+			.andExpect(jsonPath("$.startingBudget").value(MatchRules.STARTING_BUDGET))
+			.andExpect(jsonPath("$.budgetPerTurn").value(MatchRules.BUDGET_PER_TURN))
+			.andExpect(jsonPath("$.drawPerTurn").value(MatchRules.DRAW_PER_TURN))
 			.andExpect(jsonPath("$.secondPlayerBonus").value("Gumowa kaczka"))
 			.andExpect(jsonPath("$.keywords[*].keyword",
-					contains("ON_PLAY_DAMAGE", "HEAL", "GUARD", "RUSH", "OVERTIME")))
+					contains("GUARD", "RUSH", "OVERTIME", "ON_PLAY_DAMAGE", "HEAL")))
 			.andExpect(jsonPath("$.keywords[*].name",
-					contains("Obrażenia po zagraniu", "Leczenie po zagraniu", "Ochrona", "Szarża", "Nadgodziny")))
-			.andExpect(jsonPath("$.keywords[2].description").value("Musi zostać zaatakowana jako pierwsza."))
-			.andExpect(jsonPath("$.keywords[1].description")
+					contains("Ochrona", "Szarża", "Nadgodziny", "Obrażenia po zagraniu", "Leczenie po zagraniu")))
+			.andExpect(jsonPath("$.keywords[0].description").value("Musi zostać zaatakowana jako pierwsza."))
+			.andExpect(jsonPath("$.keywords[4].description")
 				.value("Po zagraniu przywraca Ci podaną liczbę HP (najwyżej do %d).".formatted(MatchRules.MAX_HP)))
 			.andExpect(jsonPath("$.exampleCard.cardId").value("tst-manual"))
 			.andExpect(jsonPath("$.exampleCard.name").value("Tester manualny"))
@@ -237,9 +240,9 @@ class MatchControllerTests {
 			.andExpect(header().stringValues(HttpHeaders.VARY, hasItem(HttpHeaders.ACCEPT_LANGUAGE)))
 			.andExpect(jsonPath("$.maxHp").value(MatchRules.MAX_HP))
 			.andExpect(jsonPath("$.secondPlayerBonus").value("Rubber duck"))
-			.andExpect(jsonPath("$.keywords[*].name", contains("Damage on play", "Heal on play", "Guard", "Rush",
-					"Overtime")))
-			.andExpect(jsonPath("$.keywords[3].description").value("Attacks the turn it is played."))
+			.andExpect(jsonPath("$.keywords[*].name", contains("Guard", "Rush", "Overtime", "Damage on play",
+					"Heal on play")))
+			.andExpect(jsonPath("$.keywords[1].description").value("Attacks the turn it is played."))
 			.andExpect(jsonPath("$.exampleCard.cardId").value("tst-manual"))
 			.andExpect(jsonPath("$.exampleCard.name").value("Manual Tester"));
 	}
