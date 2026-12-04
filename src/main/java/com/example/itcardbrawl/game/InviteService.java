@@ -89,13 +89,14 @@ public class InviteService {
 	 *
 	 * @return the new match, seen by the guest
 	 * @throws InviteNotFoundException when there is no live invite with the code
-	 * @throws IllegalArgumentException when the guest is the host, or the faction does not exist or is not playable
+	 * @throws OwnInviteException when the guest is the host
+	 * @throws IllegalArgumentException when the faction does not exist or is not playable
 	 * @throws PvpMatchInProgressException when the host or the guest is in a PvP match in progress
 	 */
 	public synchronized MatchOutcome join(String code, Participant.Human guest, String factionId) {
 		Invite invite = find(code).orElseThrow(() -> new InviteNotFoundException("Nie ma takiego zaproszenia"));
 		if (invite.host().playerKey().equals(guest.playerKey())) {
-			throw new IllegalArgumentException("Nie można dołączyć do własnego zaproszenia");
+			throw new OwnInviteException("Nie można dołączyć do własnego zaproszenia");
 		}
 		MatchOutcome outcome = matchService.startPvp(invite.host(), invite.hostFactionId(), guest, factionId);
 		invites.remove(invite.code());

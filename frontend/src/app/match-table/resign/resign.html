@@ -12,7 +12,12 @@
   >
     <p class="resign-text">{{ texts().matchTable.resignText }}</p>
     <div class="resign-actions">
-      <button type="button" class="resign-confirm btn btn-danger" [disabled]="disabled()" (click)="confirm()">
+      <button
+        type="button"
+        class="resign-confirm btn btn-danger"
+        [disabled]="disabled()"
+        (click)="confirm()"
+      >
         {{ texts().matchTable.resignConfirm }}
       </button>
       <button type="button" class="resign-cancel btn" (click)="keepPlaying()">

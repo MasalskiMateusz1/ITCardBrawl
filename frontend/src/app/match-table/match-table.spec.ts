@@ -3825,19 +3825,23 @@ describe('MatchTable', () => {
     const root = fixture.nativeElement as HTMLElement;
     const button = (label: string) =>
       Array.from(root.querySelectorAll<HTMLButtonElement>('app-rematch button')).find(
-        candidate => text(candidate) === label,
+        (candidate) => text(candidate) === label,
       )!;
     if (flow !== 'accept') {
       button('Rewanż').click();
       await fixture.whenStable();
     }
-    httpTesting.expectOne('/api/factions').flush([{ id: 'testers', name: 'Testerzy', description: '' }]);
+    httpTesting
+      .expectOne('/api/factions')
+      .flush([{ id: 'testers', name: 'Testerzy', description: '' }]);
     await fixture.whenStable();
     root.querySelector<HTMLInputElement>('app-faction-picker input')!.click();
     await fixture.whenStable();
     button(flow === 'accept' ? 'Przyjmij' : 'Rewanż').click();
     const url = '/api/matches/' + game.matchId + '/rematch';
-    const request = httpTesting.expectOne(flow === 'computer' ? '/api/matches' : flow === 'accept' ? url + '/accept' : url);
+    const request = httpTesting.expectOne(
+      flow === 'computer' ? '/api/matches' : flow === 'accept' ? url + '/accept' : url,
+    );
     expect(request.request.body).toEqual({ factionId: 'testers' });
     if (flow === 'offer') {
       request.flush({ ...game, rematch: { ...offer, byMe: true } });
@@ -3862,10 +3866,17 @@ describe('MatchTable', () => {
     const root = await renderWithMatch({
       ...finishedView('PLAYER', 'RESIGNED'),
       mode: 'PVP',
-      rematch: { state: reason === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED', factionId: 'testers', byMe, reason },
+      rematch: {
+        state: reason === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED',
+        factionId: 'testers',
+        byMe,
+        reason,
+      },
     });
     expect(text(root.querySelector('app-rematch [role=status]'))).toBe(message);
-    expect(text(root.querySelector('app-rematch button'))).toBe(reason === 'LEFT' ? 'Wróć do lobby' : 'Rewanż');
+    expect(text(root.querySelector('app-rematch button'))).toBe(
+      reason === 'LEFT' ? 'Wróć do lobby' : 'Rewanż',
+    );
   });
 
   it('shows the loss and the real HP below zero', async () => {

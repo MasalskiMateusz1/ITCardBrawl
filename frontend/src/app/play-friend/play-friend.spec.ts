@@ -324,6 +324,30 @@ describe('PlayFriend', () => {
     expect(navigate).toHaveBeenCalledWith(['/'], { queryParams: { invite: 'expired' } });
   });
 
+  it('cancels an invite request still in flight when the player leaves, so no expiry timer starts', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const fixture = await render();
+
+    tile(fixture.nativeElement as HTMLElement, 'Utwórz zaproszenie jako Testerzy').click();
+    const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
+    fixture.destroy();
+
+    expect(request.cancelled).toBe(true);
+    vi.advanceTimersByTime(15 * 60_000);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('cancels the live-invite lookup when the player leaves before it answers', () => {
+    const fixture = TestBed.createComponent(PlayFriend);
+    fixture.detectChanges();
+    const restore = httpTesting.expectOne({ method: 'GET', url: '/api/invites/current' });
+    const factions = httpTesting.expectOne('/api/factions');
+    fixture.destroy();
+
+    expect(restore.cancelled).toBe(true);
+    expect(factions.cancelled).toBe(true);
+  });
+
   it('opens the table with the pushed match once the friend joins', async () => {
     await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
 

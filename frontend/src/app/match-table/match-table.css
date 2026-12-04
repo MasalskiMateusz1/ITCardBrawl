@@ -91,7 +91,7 @@
 
 .zone {
   box-sizing: border-box;
-  border: 1px solid var(--color-border);
+  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-zone);
   display: grid;
   /* The slots take the width; the active-events column is as wide as one stacked card. */
@@ -142,7 +142,7 @@ ul {
 
 .turn-bar {
   box-sizing: border-box;
-  border: 1px solid var(--color-border);
+  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-zone);
   position: relative;
   display: flex;

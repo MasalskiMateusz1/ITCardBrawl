@@ -11,7 +11,7 @@ import { LanguageService } from '../i18n/language.service';
 import { FactionTile } from '../ui/faction-tile/faction-tile';
 import { Notice } from '../ui/notice/notice';
 
-type JoinMatchError = 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join';
+type JoinMatchError = 'loadInvite' | 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join';
 
 /**
  * The joining player's side of a match against a friend (`/join/:code`), on the faction screen
@@ -51,6 +51,8 @@ export class JoinMatch {
   protected readonly errorText = computed(() => {
     const t = this.texts().joinMatch;
     switch (this.error()) {
+      case 'loadInvite':
+        return t.loadInviteFailed;
       case 'loadFactions':
         return t.loadFactionsFailed;
       case 'notFound':
@@ -122,9 +124,11 @@ export class JoinMatch {
       .subscribe({
         next: (invite) => this.invite.set(invite),
         error: (error: unknown) => {
+          // A 401 is handled by authInterceptor, which redirects to /sign-in.
           if (!isStatus(error, 401)) {
             this.invite.set(null);
-            this.error.set('notFound');
+            // Only a 404 means the code is gone; a server or network failure may pass on a reload.
+            this.error.set(isStatus(error, 404) ? 'notFound' : 'loadInvite');
           }
         },
       });
@@ -150,13 +154,16 @@ export class JoinMatch {
   }
 }
 
-/** A failed join: 400 is the player's own code, 404 a code no longer live, 409 a PvP match. */
+/**
+ * A failed join: 422 is the player's own code, 404 a code no longer live, 409 a PvP match. A 400
+ * (an unknown or unplayable faction) and anything else get the generic message.
+ */
 function joinError(error: unknown): JoinMatchError | null {
   if (!(error instanceof HttpErrorResponse)) {
     return 'join';
   }
   switch (error.status) {
-    case 400:
+    case 422:
       return 'ownCode';
     case 401:
       // Handled by authInterceptor, which redirects to /sign-in.

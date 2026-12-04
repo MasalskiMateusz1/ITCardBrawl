@@ -9,6 +9,7 @@ import com.example.itcardbrawl.game.InviteNotFoundException;
 import com.example.itcardbrawl.game.InviteService;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.MatchOutcome;
+import com.example.itcardbrawl.game.OwnInviteException;
 import com.example.itcardbrawl.game.PvpMatchInProgressException;
 
 import org.springframework.http.HttpStatus;
@@ -30,8 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
  * may cancel it; another signed-in player looks the code up and joins with their own faction, which starts the match:
  * the guest gets the view as the answer, the host a push ({@link MatchUpdates}).
  *
- * <p>Errors: an unknown, used, cancelled or expired code → 404; joining your own code or an unplayable faction → 400;
- * the host or the guest already in a PvP match in progress → 409.
+ * <p>Errors: an unknown, used, cancelled or expired code → 404; an unplayable faction → 400; joining your own code →
+ * 422 (so the SPA can tell it from a bad faction); the host or the guest already in a PvP match in progress → 409.
  */
 @RestController
 @RequestMapping(path = "/api/invites", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -90,6 +91,11 @@ public class InviteController {
 	@ExceptionHandler(InviteNotFoundException.class)
 	public ResponseEntity<ErrorView> notFound(InviteNotFoundException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorView(ex.getMessage()));
+	}
+
+	@ExceptionHandler(OwnInviteException.class)
+	public ResponseEntity<ErrorView> ownInvite(OwnInviteException ex) {
+		return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT).body(new ErrorView(ex.getMessage()));
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)

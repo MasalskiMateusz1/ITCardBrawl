@@ -230,6 +230,26 @@ describe('JoinMatch', () => {
     );
   });
 
+  it('keeps a failed invite lookup retryable: not "gone" unless the server says 404', async () => {
+    const { element } = await open('ABC234', 500);
+
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(text(notice(element))).toBe('Nie udało się wczytać zaproszenia — odśwież stronę.');
+    expect(element.querySelector('nav')).toBeNull();
+    expect(text(element.querySelector('footer'))).toBe(
+      'Kliknij frakcję, żeby od razu dołączyć. Możesz wybrać tę samą frakcję co zapraszający.',
+    );
+  });
+
+  it('gives a bad faction (400) the generic message, not "your own invite"', async () => {
+    const { harness, element } = await open('ABC234');
+
+    await failJoin(harness, element, 'Dołącz jako Testerzy', 400);
+
+    expect(text(notice(element))).toBe('Nie udało się dołączyć — spróbuj ponownie.');
+    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
+  });
+
   it('says the invite expired when it runs out before joining', async () => {
     const { harness, element } = await open('ABC234');
 
@@ -243,7 +263,7 @@ describe('JoinMatch', () => {
   it('tells the host they opened their own invite, and re-enables the tiles', async () => {
     const { harness, element } = await open('ABC234');
 
-    await failJoin(harness, element, 'Dołącz jako Testerzy', 400);
+    await failJoin(harness, element, 'Dołącz jako Testerzy', 422);
 
     expect(notice(element)?.classList).toContain('danger');
     expect(text(notice(element))).toBe('To Twoje zaproszenie — wyślij link znajomemu.');

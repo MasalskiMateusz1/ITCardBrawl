@@ -94,6 +94,8 @@
   --text-display: 40px;
   --text-display-plus: 44px;
   --text-display-lg: 48px;
+  /* The board's smallest caption (a status panel's faction name). */
+  --text-caption: 12px;
 
   /* Letter spacing: display headings, the wordmark, uppercase pills and eyebrows. */
   --tracking-tight: -0.02em;
@@ -134,6 +136,8 @@
   --legend-marker: 22px;
   --brand-mark-md: 48px;
   --brand-mark-lg: 56px;
+  /* How far a card's attack and HP badges hang over its bottom corners. */
+  --stat-badge-overhang: 8px;
 
   /* Screen layout widths: the sign-in content column (L:48) and the lobby menu panel (M:45). */
   --layout-sign-in-content: 460px;

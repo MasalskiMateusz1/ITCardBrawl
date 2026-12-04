@@ -343,7 +343,8 @@ class InviteControllerTests {
 		Player host = Player.fresh("Ala");
 		String code = invite(host, "developers");
 
-		mockMvc.perform(join(host, code, "testers")).andExpect(status().isBadRequest());
+		// 422, not 400: the SPA tells "your own code" apart from a bad faction (400).
+		mockMvc.perform(join(host, code, "testers")).andExpect(status().is(422));
 		mockMvc.perform(get("/api/invites/" + code).with(login(host))).andExpect(status().isOk());
 	}
 

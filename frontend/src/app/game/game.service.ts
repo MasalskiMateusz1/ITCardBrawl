@@ -35,7 +35,9 @@ export class GameService {
   }
 
   rematch(id: string, factionId: string, accept: boolean): Observable<MatchView> {
-    return this.http.post<MatchView>(`/api/matches/${id}/rematch${accept ? '/accept' : ''}`, { factionId });
+    return this.http.post<MatchView>(`/api/matches/${id}/rematch${accept ? '/accept' : ''}`, {
+      factionId,
+    });
   }
 
   cancelRematch(id: string, leaving = false): Observable<void> {

@@ -17,158 +17,160 @@
   </a>
 </header>
 
-@if (rules(); as r) {
-  @let t = texts().rules;
-  @let goal = t.goal(r.maxHp);
-  @let end = t.turnEnd(r.turnSeconds);
-  <div class="panels">
-    <section class="panel">
-      <h2>{{ t.goalTitle }}</h2>
-      <p class="body">
-        {{ goal.before }}<b>{{ goal.strong }}</b
-        >{{ goal.after }}
-      </p>
-      <h2 class="follow">{{ t.turnTitle }}</h2>
-      <ol class="body steps">
-        <li>{{ t.turnBudget(r.budgetCap) }}</li>
-        <li>{{ t.turnDraw(r.handLimit) }}</li>
-        <li>{{ t.turnPlay }}</li>
-        <li>{{ t.turnAttack }}</li>
-        <li>
-          {{ end.before }}<b>{{ end.strong }}</b
-          >{{ end.after }}
-        </li>
-      </ol>
-      <p class="note">{{ t.firstTurn(r.secondPlayerBonus) }}</p>
-    </section>
-
-    <section class="panel">
-      <h2>{{ t.anatomyTitle }}</h2>
-      <div class="anatomy">
-        @if (r.exampleCard; as card) {
-          <div class="figure" #figure>
-            <app-card
-              variant="full"
-              [cardId]="card.cardId"
-              [faction]="card.faction"
-              [type]="card.type"
-              [name]="card.name"
-              [cost]="card.cost"
-              [attack]="card.attack"
-              [health]="card.health"
-              [keyword]="exampleKeyword()"
-              [ability]="card.ability?.text ?? null"
-              [text]="card.text"
-              [effects]="exampleEffects()"
-              [duration]="card.duration"
-            />
-            @for (marker of markers(); track $index) {
-              <span
-                class="marker"
-                aria-hidden="true"
-                [class.active]="activePart() === marker.number"
-                [style.left.px]="marker.x"
-                [style.top.px]="marker.y"
-                (mouseenter)="activePart.set(marker.number)"
-                (mouseleave)="activePart.set(null)"
-                >{{ marker.number }}</span
-              >
-            }
-          </div>
-        }
-        <ol class="legend">
-          <li
-            [class.active]="activePart() === 1"
-            (mouseenter)="activePart.set(1)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">1</span>
-            <span>
-              <b>{{ t.legend.cost.term }}</b>{{ t.legend.cost.rest }}
-            </span>
-          </li>
-          <li
-            [class.active]="activePart() === 2"
-            (mouseenter)="activePart.set(2)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">2</span>
-            <span>
-              <b>{{ t.legend.name.term }}</b>{{ t.legend.name.rest }}
-            </span>
-          </li>
-          <li
-            [class.active]="activePart() === 3"
-            (mouseenter)="activePart.set(3)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">3</span>
-            <span>
-              <b>{{ t.legend.art.term }}</b>{{ t.legend.art.rest }}
-            </span>
-          </li>
-          <li
-            [class.active]="activePart() === 4"
-            (mouseenter)="activePart.set(4)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">4</span>
-            <span>
-              {{ t.legend.stats.before }}<b class="attack">{{ t.legend.stats.attack }}</b
-              >{{ t.legend.stats.middle }}<b class="hp">{{ t.legend.stats.hp }}</b
-              >{{ t.legend.stats.after }}
-            </span>
-          </li>
-          <li
-            [class.active]="activePart() === 5"
-            (mouseenter)="activePart.set(5)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">5</span>
-            <span>
-              <b>{{ t.legend.type.term }}</b>{{ t.legend.type.rest }}
-            </span>
-          </li>
-          <li
-            [class.active]="activePart() === 6"
-            (mouseenter)="activePart.set(6)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">6</span>
-            <span>
-              <b>{{ t.legend.ability.term }}</b>{{ t.legend.ability.rest }}
-            </span>
-          </li>
-          <li
-            [class.active]="activePart() === 7"
-            (mouseenter)="activePart.set(7)"
-            (mouseleave)="activePart.set(null)"
-          >
-            <span class="num" aria-hidden="true">7</span>
-            <span>
-              <b>{{ t.legend.flavor.term }}</b>{{ t.legend.flavor.rest }}
-            </span>
+<main class="content">
+  @if (rules(); as r) {
+    @let t = texts().rules;
+    @let goal = t.goal(r.maxHp);
+    @let end = t.turnEnd(r.turnSeconds);
+    <div class="panels">
+      <section class="panel">
+        <h2>{{ t.goalTitle }}</h2>
+        <p class="body">
+          {{ goal.before }}<b>{{ goal.strong }}</b
+          >{{ goal.after }}
+        </p>
+        <h2 class="follow">{{ t.turnTitle }}</h2>
+        <ol class="body steps">
+          <li>{{ t.turnBudget(r.budgetPerTurn, r.budgetCap) }}</li>
+          <li>{{ t.turnDraw(r.drawPerTurn, r.handLimit) }}</li>
+          <li>{{ t.turnPlay }}</li>
+          <li>{{ t.turnAttack }}</li>
+          <li>
+            {{ end.before }}<b>{{ end.strong }}</b
+            >{{ end.after }}
           </li>
         </ol>
-      </div>
-      <p class="note">{{ t.eventsNote(r.boardLimit) }}</p>
-    </section>
+        <p class="note">{{ t.firstTurn(r.startingHand, r.startingBudget, r.secondPlayerBonus) }}</p>
+      </section>
 
-    <section class="panel">
-      <h2>{{ t.keywordsTitle }}</h2>
-      <dl class="keywords">
-        @for (rule of keywords(); track rule.keyword) {
-          <div>
-            <dt>{{ rule.name }}</dt>
-            <dd>{{ rule.description }}</dd>
-          </div>
-        }
-      </dl>
-      <p class="note">{{ t.damageNote }}</p>
-    </section>
-  </div>
-} @else if (failed()) {
-  <app-notice kind="danger">{{ texts().rules.loadFailed }}</app-notice>
-} @else {
-  <p class="loading" role="status">{{ texts().rules.loading }}</p>
-}
+      <section class="panel">
+        <h2>{{ t.anatomyTitle }}</h2>
+        <div class="anatomy">
+          @if (r.exampleCard; as card) {
+            <div class="figure" #figure>
+              <app-card
+                variant="full"
+                [cardId]="card.cardId"
+                [faction]="card.faction"
+                [type]="card.type"
+                [name]="card.name"
+                [cost]="card.cost"
+                [attack]="card.attack"
+                [health]="card.health"
+                [keyword]="exampleKeyword()"
+                [ability]="card.ability?.text ?? null"
+                [text]="card.text"
+                [effects]="exampleEffects()"
+                [duration]="card.duration"
+              />
+              @for (marker of markers(); track $index) {
+                <span
+                  class="marker"
+                  aria-hidden="true"
+                  [class.active]="activePart() === marker.number"
+                  [style.left.px]="marker.x"
+                  [style.top.px]="marker.y"
+                  (mouseenter)="activePart.set(marker.number)"
+                  (mouseleave)="activePart.set(null)"
+                  >{{ marker.number }}</span
+                >
+              }
+            </div>
+          }
+          <ol class="legend">
+            <li
+              [class.active]="activePart() === 1"
+              (mouseenter)="activePart.set(1)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">1</span>
+              <span>
+                <b>{{ t.legend.cost.term }}</b>{{ t.legend.cost.rest }}
+              </span>
+            </li>
+            <li
+              [class.active]="activePart() === 2"
+              (mouseenter)="activePart.set(2)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">2</span>
+              <span>
+                <b>{{ t.legend.name.term }}</b>{{ t.legend.name.rest }}
+              </span>
+            </li>
+            <li
+              [class.active]="activePart() === 3"
+              (mouseenter)="activePart.set(3)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">3</span>
+              <span>
+                <b>{{ t.legend.art.term }}</b>{{ t.legend.art.rest }}
+              </span>
+            </li>
+            <li
+              [class.active]="activePart() === 4"
+              (mouseenter)="activePart.set(4)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">4</span>
+              <span>
+                {{ t.legend.stats.before }}<b class="attack">{{ t.legend.stats.attack }}</b
+                >{{ t.legend.stats.middle }}<b class="hp">{{ t.legend.stats.hp }}</b
+                >{{ t.legend.stats.after }}
+              </span>
+            </li>
+            <li
+              [class.active]="activePart() === 5"
+              (mouseenter)="activePart.set(5)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">5</span>
+              <span>
+                <b>{{ t.legend.type.term }}</b>{{ t.legend.type.rest }}
+              </span>
+            </li>
+            <li
+              [class.active]="activePart() === 6"
+              (mouseenter)="activePart.set(6)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">6</span>
+              <span>
+                <b>{{ t.legend.ability.term }}</b>{{ t.legend.ability.rest }}
+              </span>
+            </li>
+            <li
+              [class.active]="activePart() === 7"
+              (mouseenter)="activePart.set(7)"
+              (mouseleave)="activePart.set(null)"
+            >
+              <span class="num" aria-hidden="true">7</span>
+              <span>
+                <b>{{ t.legend.flavor.term }}</b>{{ t.legend.flavor.rest }}
+              </span>
+            </li>
+          </ol>
+        </div>
+        <p class="note">{{ t.eventsNote(r.boardLimit) }}</p>
+      </section>
+
+      <section class="panel">
+        <h2>{{ t.keywordsTitle }}</h2>
+        <dl class="keywords">
+          @for (rule of r.keywords; track rule.keyword) {
+            <div>
+              <dt>{{ rule.name }}</dt>
+              <dd>{{ rule.description }}</dd>
+            </div>
+          }
+        </dl>
+        <p class="note">{{ t.damageNote }}</p>
+      </section>
+    </div>
+  } @else if (failed()) {
+    <app-notice kind="danger">{{ texts().rules.loadFailed }}</app-notice>
+  } @else {
+    <p class="loading" role="status">{{ texts().rules.loading }}</p>
+  }
+</main>

@@ -41,7 +41,8 @@ export type KeywordRule = {
 };
 
 /**
- * The game rules (GET /api/rules): numbers from `MatchRules`, keyword definitions in enum order.
+ * The game rules (GET /api/rules): numbers from `MatchRules`, keyword definitions in the order the
+ * rules screen lists them (the backend's `RulesController.KEYWORD_ORDER`).
  * `secondPlayerBonus` is the localized card name; `exampleCard` the card the rules screen explains.
  */
 export type RulesView = {
@@ -55,6 +56,11 @@ export type RulesView = {
   secondPlayerBonus: string | null;
   keywords: KeywordRule[];
   exampleCard: CardFaceView | null;
+  /** The starting side's budget (current and max) in its first turn. */
+  startingBudget: number;
+  /** How much the max budget grows at the start of each own turn. */
+  budgetPerTurn: number;
+  drawPerTurn: number;
 };
 
 export type FactionRef = {

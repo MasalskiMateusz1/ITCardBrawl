@@ -388,7 +388,9 @@
       <div class="aside-top">
         <app-language-switch />
         @if (m.result && m.mode === 'PVP') {
-          <button type="button" class="btn btn-link exit" (click)="rematchPanel()?.cancel(true)">{{ texts().matchTable.exit }}</button>
+          <button type="button" class="btn btn-link exit" (click)="rematchPanel()?.cancel(true)">
+            {{ texts().matchTable.exit }}
+          </button>
         } @else {
           <a class="btn btn-link exit" routerLink="/">{{ texts().matchTable.exit }}</a>
         }

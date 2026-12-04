@@ -246,8 +246,8 @@
 
 .stat {
   position: absolute;
-  bottom: -8px;
-  left: -8px;
+  bottom: calc(-1 * var(--stat-badge-overhang));
+  left: calc(-1 * var(--stat-badge-overhang));
   border: 2px solid var(--color-surface);
   background-color: var(--color-attack);
   color: var(--color-on-attack);
@@ -255,7 +255,7 @@
 
 .stat.hp {
   left: auto;
-  right: -8px;
+  right: calc(-1 * var(--stat-badge-overhang));
   background-color: var(--color-danger);
   color: var(--color-on-danger);
 }

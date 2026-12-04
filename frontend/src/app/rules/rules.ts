@@ -13,23 +13,11 @@ import {
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { GameService } from '../game/game.service';
-import { AbilityKeyword, KeywordRule, RulesView } from '../game/match';
+import { RulesView } from '../game/match';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
 import { Card } from '../ui/card/card';
 import { Notice } from '../ui/notice/notice';
-
-/**
- * The order the keywords are listed in (Rules.dc.html); the API sends them in enum order. A keyword
- * missing here keeps its API order after these.
- */
-const KEYWORD_ORDER: readonly AbilityKeyword[] = [
-  'GUARD',
-  'RUSH',
-  'OVERTIME',
-  'ON_PLAY_DAMAGE',
-  'HEAL',
-];
 
 /**
  * The example card's parts, in legend order (1 = cost … 7 = flavour text): the legend number, the
@@ -79,11 +67,6 @@ function sameMarkers(a: PartMarker[], b: PartMarker[]): boolean {
   );
 }
 
-function keywordRank(keyword: AbilityKeyword): number {
-  const index = KEYWORD_ORDER.indexOf(keyword);
-  return index === -1 ? KEYWORD_ORDER.length : index;
-}
-
 /**
  * The rules screen (Rules.dc.html). Every rule number, keyword definition and the example card come
  * from GET /api/rules, fetched again on each language change.
@@ -104,19 +87,11 @@ export class Rules {
   protected readonly rules = signal<RulesView | null>(null);
   protected readonly failed = signal(false);
 
-  /** The legend numbers, 1-7, in the card's top-to-bottom order. */
-  protected readonly legendNumbers = [1, 2, 3, 4, 5, 6, 7] as const;
   /** The numbered badges drawn on the example card, measured from its rendered parts. */
   protected readonly markers = signal<PartMarker[]>([]);
   /** The legend entry / badge pair under the pointer, highlighted together. */
   protected readonly activePart = signal<number | null>(null);
   private readonly figure = viewChild<ElementRef<HTMLElement>>('figure');
-
-  protected readonly keywords = computed<KeywordRule[]>(() =>
-    [...(this.rules()?.keywords ?? [])].sort(
-      (a, b) => keywordRank(a.keyword) - keywordRank(b.keyword),
-    ),
-  );
 
   /** The example card's keyword label, from the same response as the definitions. */
   protected readonly exampleKeyword = computed(() => {

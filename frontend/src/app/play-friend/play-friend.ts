@@ -102,6 +102,11 @@ export class PlayFriend {
     typeof this.document.defaultView?.navigator.clipboard?.writeText === 'function';
 
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Ends the invite requests with the screen: an answer arriving after the player left would start
+   * an expiry timer nothing clears, which later sends them to the lobby from any screen.
+   */
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     // The friend's join pushes the new match to the host: open the table with it.
@@ -113,7 +118,7 @@ export class PlayFriend {
       const request = untracked(() => this.loadFactions());
       onCleanup(() => request.unsubscribe());
     });
-    inject(DestroyRef).onDestroy(() => this.clearExpiry());
+    this.destroyRef.onDestroy(() => this.clearExpiry());
   }
 
   /** A tile click: creates the invite as that faction straight away. */
@@ -125,7 +130,10 @@ export class PlayFriend {
     this.creatingFactionId.set(factionId);
     this.inviteService
       .create(factionId)
-      .pipe(finalize(() => this.creatingFactionId.set(null)))
+      .pipe(
+        finalize(() => this.creatingFactionId.set(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (invite) => this.waitFor(invite),
         error: (error: unknown) => {
@@ -188,7 +196,10 @@ export class PlayFriend {
   private restore(): void {
     this.inviteService
       .current()
-      .pipe(finalize(() => this.restoring.set(false)))
+      .pipe(
+        finalize(() => this.restoring.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe({
         next: (invite) => this.waitFor(invite),
         // 404: no live invite. Anything else: the host may still create one.

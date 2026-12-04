@@ -16,6 +16,7 @@ the `-chromium-<viewport>-linux.png` suffix.
 
 - **Mobile viewport:** N/A. v1 is desktop only (`context/foundation/prd.md:139`, "Brak wersji
   mobilnej").
-- **`/play-friend`, `/join/:code`:** outside this matrix. Phase 4 only gave them their own header,
-  and their states are covered by `pvp.spec.ts` and their unit specs.
+- **`/play-friend`, `/join/:code`:** outside this matrix. They were reworked into faction-tile
+  screens on the shared `.faction-screen` layout (beyond Phase 4's header-only contract, accepted
+  during implementation). Their states are covered by `pvp.spec.ts` and their unit specs.
 - **Board (`/match`):** pinned by `match-board.spec.ts` (re-pinned in Phase 3).

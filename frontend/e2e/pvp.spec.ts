@@ -246,8 +246,8 @@ test("the other player's move is pushed, played out, and hands the turn back", a
 
 test('accepts a pushed rematch offer on the result screen', async ({ page }) => {
   const socket = await mockMatch(page, resigned);
-  await page.route('**/api/factions', route => route.fulfill({ json: FACTIONS }));
-  await page.route('**/api/matches/e2e-pvp/rematch/accept', route => {
+  await page.route('**/api/factions', (route) => route.fulfill({ json: FACTIONS }));
+  await page.route('**/api/matches/e2e-pvp/rematch/accept', (route) => {
     expect(route.request().postDataJSON()).toEqual({ factionId: 'testers' });
     return route.fulfill({ status: 201, json: { ...pvp, matchId: 'rematch' } });
   });
