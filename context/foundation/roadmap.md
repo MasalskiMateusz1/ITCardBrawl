@@ -3,7 +3,7 @@ project: ItCardBrawl
 version: 1
 status: draft                    # draft | active | locked
 created: 2026-11-16
-updated: 2026-12-03
+updated: 2026-12-04
 prd_version: 1
 main_goal: learn
 top_blocker: skills
@@ -49,7 +49,7 @@ ItCardBrawl to przeglądarkowa gra karciana dla ludzi z IT na wieczór po pracy:
 | S-04 | event-cards                | gracz i komputer zagrywają karty wydarzeń o przewidywalnych efektach       | S-03          | FR-005, US-01                             | done     |
 | S-05 | sensible-computer-opponent | gracz mierzy się z komputerem, który gra sensownie i pokazuje powód ruchu  | S-03          | FR-003, FR-006, US-01, Guardrails         | done     |
 | S-06 | full-faction-decks-balance | gracz gra jedną z 2 pełnych, zbalansowanych talii po 30 kart z humorem IT  | S-04, S-05    | FR-002, US-01, NFR (≤ 15 min), Guardrails | done        |
-| S-07 | pvp                        | gracz zaprasza znajomego kodem i rozgrywa z nim partię, każdy ze swojej strony | S-06     | FR-009                                    | in-progress |
+| S-07 | pvp                        | gracz zaprasza znajomego kodem i rozgrywa z nim partię, każdy ze swojej strony | S-06     | FR-009                                    | done        |
 
 ## Streams
 
@@ -197,7 +197,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Unknowns:**
   - Slice dodany po zamknięciu M-1 (odparkowany z „Parked”); należy do kolejnego kamienia milowego, którego jeszcze nie otwarto. — Owner: user. Block: no.
 - **Risk:** Przejście wszystkich partii (także z komputerem) na STOMP przez WebSocket; restart lub wdrożenie nadal kończy trwające partie.
-- **Status:** in-progress
+- **Status:** done
 
 ## Backlog Handoff
 
@@ -246,3 +246,4 @@ This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Includ
 - **S-04: gracz i komputer mogą zagrywać karty wydarzeń (np. „Nagła zmiana założeń projektowych”), których efekt jest opisany na karcie i przewidywalny przed zagraniem.** — Archived 2026-11-21 → `context/archive/2026-11-20-event-cards/`. Lesson: —.
 - **S-05: gracz mierzy się z komputerem, który wybiera zagrania na podstawie oceny sytuacji na stole (nie losowo), a przy każdym ruchu widzi krótki powód zagrania.** — Archived 2026-11-21 → `context/archive/2026-11-21-sensible-computer-opponent/`. Lesson: —.
 - **S-06: gracz wybiera jedną z 2 frakcji z pełną talią 30 kart z żartami rozpoznawalnymi dla ludzi z IT; obie frakcje mają realną szansę na zwycięstwo, a partia mieści się w ≤ 15 minutach.** — Archived 2026-11-22 → `context/archive/2026-11-21-full-faction-decks-balance/`. Lesson: —.
+- **S-07: zalogowany gracz zaprasza znajomego kodem lub linkiem; znajomy wybiera własną frakcję i dołącza, a obaj rozgrywają jedną partię przeciwko sobie — każdy widzi stół ze swojej strony, ruchy przeciwnika na bieżąco i odliczanie tury obu stron; partię kończy też poddanie się albo porzucenie.** — Archived 2026-12-04 → `context/archive/2026-12-03-pvp/`. Lesson: —.
