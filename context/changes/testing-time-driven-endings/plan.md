@@ -348,18 +348,18 @@ None (in-memory store; text change only).
 
 #### Automated
 
-- [x] 1.1 No "bez ruchu" left in `src/` or `frontend/src/`
-- [x] 1.2 Backend tests pass: `./mvnw -B verify`
-- [x] 1.3 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 1.1 No "bez ruchu" left in `src/` or `frontend/src/` — 9b7878e
+- [x] 1.2 Backend tests pass: `./mvnw -B verify` — 9b7878e
+- [x] 1.3 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 9b7878e
 
 ### Phase 2: Counter and deadline rules at service level
 
 #### Automated
 
-- [ ] 2.1 New service tests pass
-- [ ] 2.2 Deliberate break caught: a play resetting the count
-- [ ] 2.3 Deliberate break caught: boundary `isAfter` → `!isBefore`
-- [ ] 2.4 Backend tests pass: `./mvnw -B verify`
+- [x] 2.1 New service tests pass
+- [x] 2.2 Deliberate break caught: a play resetting the count
+- [x] 2.3 Deliberate break caught: boundary `isAfter` → `!isBefore`
+- [x] 2.4 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 3: Endings reach both players over STOMP
 

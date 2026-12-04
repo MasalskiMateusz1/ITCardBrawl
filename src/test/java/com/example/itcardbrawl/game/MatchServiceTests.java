@@ -428,6 +428,64 @@ class MatchServiceTests {
 		assertThat(current.turnNumber()).isEqualTo(1);
 	}
 
+	@Test
+	void currentExactlyAtTheDeadlineChangesNothingAndOneMillisecondLaterEndsTheTurn() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+		MatchStore.Entry started = store.find(match.id()).orElseThrow();
+		clock.advance(Duration.between(clock.instant(), started.turnDeadline()));
+
+		MatchOutcome atDeadline = service.current(KEY).orElseThrow();
+
+		assertThat(atDeadline.match()).as("w chwili terminu tura jeszcze trwa").isSameAs(match);
+		assertThat(atDeadline.version()).isEqualTo(started.version());
+		assertThat(store.find(match.id()).orElseThrow().version()).isEqualTo(started.version());
+
+		clock.advance(Duration.ofMillis(1));
+		MatchOutcome after = service.current(KEY).orElseThrow();
+
+		assertThat(after.match().turnNumber()).as("milisekundę po terminie tura się kończy")
+			.isGreaterThan(match.turnNumber());
+		assertThat(after.match().log()).contains(new TurnEnded(Side.PLAYER));
+		assertThat(after.version()).isGreaterThan(started.version());
+	}
+
+	@Test
+	void threeTimeoutsInARowAbandonAComputerMatch() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+
+		for (int timeout = 1; timeout <= 2; timeout++) {
+			Match before = store.find(match.id()).orElseThrow().match();
+			advancePastTheStoredDeadline(match.id());
+			MatchOutcome ended = service.expire(match.id()).orElseThrow();
+			assertThat(ended.match().status()).as("przekroczenie %d", timeout).isEqualTo(Status.IN_PROGRESS);
+			assertThat(ended.match().activeSide()).as("po turze komputera znów gracz").isEqualTo(Side.PLAYER);
+			assertThat(ended.match().turnNumber()).isEqualTo(before.turnNumber() + 2);
+			assertThat(ended.replay()).as("tura komputera do odtworzenia").isNotEmpty();
+		}
+		Match before = store.find(match.id()).orElseThrow().match();
+		advancePastTheStoredDeadline(match.id());
+
+		MatchOutcome abandoned = service.expire(match.id()).orElseThrow();
+
+		assertThat(abandoned.match().status()).isEqualTo(Status.FINISHED);
+		assertThat(abandoned.match().result())
+			.isEqualTo(new MatchResult(Side.OPPONENT, MatchResult.EndReason.ABANDONED));
+		assertThat(abandoned.match().turnNumber()).as("komputer już nie gra").isEqualTo(before.turnNumber());
+		assertThat(abandoned.replay()).as("bez tury komputera po porzuceniu").isEmpty();
+		assertThat(abandoned.turnDeadline()).isNull();
+		assertThat(store.find(match.id()).orElseThrow().turnDeadline()).isNull();
+		assertThat(abandoned.match().log().getLast()).isEqualTo(new MatchEvent.MatchEnded(Side.PLAYER,
+				new MatchResult(Side.OPPONENT, MatchResult.EndReason.ABANDONED)));
+	}
+
+	// Just past the stored deadline of the match's current turn.
+	private void advancePastTheStoredDeadline(UUID matchId) {
+		Instant deadline = store.find(matchId).orElseThrow().turnDeadline();
+		clock.advance(Duration.between(clock.instant(), deadline).plusMillis(1));
+	}
+
 	// The player's turn 1 with an OVERTIME character on the board and the opponent at 1 HP.
 	private Match seedOvertimeKill(MatchService service) {
 		Match started = service.start(KEY, "developers").match();

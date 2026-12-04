@@ -1,6 +1,7 @@
 package com.example.itcardbrawl.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -114,6 +115,8 @@ class TurnDeadlineSweeperTests {
 		guestEndsTurn();
 		assertThat(current().status()).as("dwa przekroczenia z rzędu to jeszcze nie porzucenie")
 			.isEqualTo(Status.IN_PROGRESS);
+		assertThat(entry().timeouts(Side.PLAYER)).as("licznik gospodarza").isEqualTo(2);
+		assertThat(entry().timeouts(Side.OPPONENT)).as("ruchy gościa nie liczą się do licznika gospodarza").isZero();
 		hostTimesOut();
 
 		Match after = current();
@@ -145,6 +148,80 @@ class TurnDeadlineSweeperTests {
 		assertThat(current().status()).as("ręczny koniec tury zeruje licznik").isEqualTo(Status.IN_PROGRESS);
 		assertThat(store.findByPlayer(HOST.playerKey()).orElseThrow().timeouts(Side.PLAYER)).isEqualTo(2);
 		assertThat(store.findByPlayer(HOST.playerKey()).orElseThrow().timeouts(Side.OPPONENT)).isZero();
+
+		// After the reset the count starts again from zero: the third timeout since then abandons the match.
+		guestEndsTurn();
+		hostTimesOut();
+
+		assertThat(current().status()).as("trzecie przekroczenie od wyzerowania").isEqualTo(Status.FINISHED);
+		assertThat(current().result()).isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
+	}
+
+	@Test
+	void playingCardsDoesNotResetTheCount() {
+		service.startPvp(HOST, "developers", GUEST, "testers");
+
+		hostPlaysACardAndAttacks();
+		hostTimesOutPastTheStoredDeadline();
+		guestEndsTurn();
+		hostPlaysACardAndAttacks();
+		hostTimesOutPastTheStoredDeadline();
+		guestEndsTurn();
+		hostPlaysACardAndAttacks();
+		assertThat(current().status()).as("dwa przekroczenia to jeszcze nie porzucenie").isEqualTo(Status.IN_PROGRESS);
+		assertThat(entry().timeouts(Side.PLAYER)).as("zagrania nie zerują licznika").isEqualTo(2);
+		hostTimesOutPastTheStoredDeadline();
+
+		Match after = current();
+		assertThat(after.status()).as("trzy tury z zagraniami, ale bez końca tury, to porzucenie")
+			.isEqualTo(Status.FINISHED);
+		assertThat(after.result()).isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
+	}
+
+	@Test
+	void readAfterTheDeadlineNoticesTheThirdTimeout() {
+		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		hostTimesOut();
+		guestEndsTurn();
+		hostTimesOut();
+		guestEndsTurn();
+		advancePastTheStoredDeadline();
+
+		MatchOutcome outcome = service.current(GUEST.playerKey()).orElseThrow();
+
+		assertThat(outcome.viewer()).isEqualTo(Side.OPPONENT);
+		assertThat(outcome.match().status()).as("odczyt czekającego gracza kończy partię").isEqualTo(Status.FINISHED);
+		assertThat(outcome.match().result()).as("gospodarz przegrywa")
+			.isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
+		assertThat(store.find(match.id()).orElseThrow().match()).isSameAs(outcome.match());
+		assertThat(events).filteredOn(event -> GUEST.playerKey().equals(event.causedBy()))
+			.as("jedno zdarzenie wywołane odczytem gościa")
+			.singleElement()
+			.satisfies(event -> assertThat(event.outcome().match().result().reason()).isEqualTo(EndReason.ABANDONED));
+	}
+
+	@Test
+	void moveAfterTheDeadlineNoticesTheThirdTimeout() {
+		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		hostTimesOut();
+		guestEndsTurn();
+		hostTimesOut();
+		guestEndsTurn();
+		advancePastTheStoredDeadline();
+		Match late = current();
+
+		assertThatThrownBy(() -> service.move(HOST.playerKey(), late.id(), late.turnNumber(), new Move.EndTurn()))
+			.isInstanceOf(StaleMoveException.class);
+
+		Match stored = store.find(match.id()).orElseThrow().match();
+		assertThat(stored.status()).as("spóźniony ruch zapisuje porzucenie").isEqualTo(Status.FINISHED);
+		assertThat(stored.result()).isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
+		TurnTimedOut last = events.getLast();
+		assertThat(last.causedBy()).as("zmianę wykrył ruch gospodarza").isEqualTo(HOST.playerKey());
+		assertThat(last.outcome().match().result().reason()).isEqualTo(EndReason.ABANDONED);
+		MatchOutcome next = service.current(HOST.playerKey()).orElseThrow();
+		assertThat(next.match().status()).as("kolejny odczyt gospodarza widzi koniec partii").isEqualTo(Status.FINISHED);
+		assertThat(next.match().result()).isEqualTo(new MatchResult(Side.OPPONENT, EndReason.ABANDONED));
 	}
 
 	@Test
@@ -183,6 +260,43 @@ class TurnDeadlineSweeperTests {
 		assertThat(current().activeSide()).isEqualTo(Side.PLAYER);
 		clock.advance(PAST_DEADLINE);
 		sweeper.sweep();
+	}
+
+	private MatchStore.Entry entry() {
+		return store.findByPlayer(HOST.playerKey()).orElseThrow();
+	}
+
+	// Just past the stored deadline of the current turn, whatever extended it (card-play bonus, playback).
+	private void advancePastTheStoredDeadline() {
+		clock.advance(Duration.between(clock.instant(), entry().turnDeadline()).plusMillis(1));
+	}
+
+	private void hostTimesOutPastTheStoredDeadline() {
+		assertThat(current().activeSide()).isEqualTo(Side.PLAYER);
+		advancePastTheStoredDeadline();
+		sweeper.sweep();
+	}
+
+	// The host plays a card and, when one of their characters can attack, attacks; the turn is not ended.
+	private void hostPlaysACardAndAttacks() {
+		Match match = current();
+		assertThat(match.activeSide()).isEqualTo(Side.PLAYER);
+		Move.PlayCard play = legalMove(match, Move.PlayCard.class);
+		assertThat(play).as("gospodarz ma kartę do zagrania w turze %d", match.turnNumber()).isNotNull();
+		match = service.move(HOST.playerKey(), match.id(), match.turnNumber(), play).orElseThrow().match();
+		Move.Attack attack = legalMove(match, Move.Attack.class);
+		if (attack != null) {
+			service.move(HOST.playerKey(), match.id(), match.turnNumber(), attack).orElseThrow();
+		}
+	}
+
+	private static <M extends Move> M legalMove(Match match, Class<M> type) {
+		return new MatchEngine().legalMoves(match, Side.PLAYER)
+			.stream()
+			.filter(type::isInstance)
+			.map(type::cast)
+			.findFirst()
+			.orElse(null);
 	}
 
 	private void hostEndsTurn() {
