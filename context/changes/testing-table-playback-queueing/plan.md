@@ -494,16 +494,16 @@ None. The version field is additive, the state is in memory, and old SPA bundles
 
 #### Automated
 
-- [x] 5.1 The new e2e passes
-- [x] 5.2 The scenario is stable over 10 repeats
-- [x] 5.3 The full e2e and visual suites pass on Linux
+- [x] 5.1 The new e2e passes — 84671c7
+- [x] 5.2 The scenario is stable over 10 repeats — 84671c7
+- [x] 5.3 The full e2e and visual suites pass on Linux — 84671c7
 
 ### Phase 6: Document the pattern
 
 #### Automated
 
-- [ ] 6.1 §6.2 and §6.3 no longer read "TBD"
+- [x] 6.1 §6.2 and §6.3 no longer read "TBD"
 
 #### Manual
 
-- [ ] 6.2 A reader can follow §6.2 and §6.3 alone to add a new queued-view or reconnect test
+- [x] 6.2 A reader can follow §6.2 and §6.3 alone to add a new queued-view or reconnect test

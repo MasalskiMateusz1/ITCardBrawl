@@ -15,7 +15,8 @@
 - storageState: none
 - seed: frontend/e2e/seed.spec.ts — protects match-board-renders: a signed-in player opening /match mid-game sees both zones, the hand and both side columns built from the match view
 - fixtures: frontend/e2e/fixtures/*.ts, typed as MatchView (frontend/src/app/game/match.ts)
+- STOMP socket mock: `mockMatch` answers `/api/ws` through `page.routeWebSocket` with a minimal STOMP 1.2 broker (CONNECTED with `heart-beat:0,0`, an answer per SEND); the handle has `push(view)`, `drop()` (closes the latest socket, code 1001; stompjs reconnects as a new session), `sessions()` (match-queue subscriptions so far) and `frames` / `sends()`; the `current` option answers each `/api/matches/**` GET per call (see e2e/match-socket.spec.ts)
 - projects: chromium-1440x900, chromium-1280x720 (Desktop Chrome, locale pl-PL)
 - CI: `e2e` job in .github/workflows/ci.yml (npm ci → playwright install --with-deps chromium → npm run build → npm run e2e with E2E_SKIP_BUILD=1; HTML report uploaded on failure)
 - browser CLI: --help only (playwright-cli not wired into the agent)
-- updated: 2026-11-23
+- updated: 2026-12-04

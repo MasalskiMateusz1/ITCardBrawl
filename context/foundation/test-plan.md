@@ -136,11 +136,53 @@ Every `.as(...)` names the step and the seed (Polish), so a failure reproduces f
 
 ### 6.2 Adding a match-table playback or queueing test
 
-- TBD — see §3 Phase 2 for the view-during-playback (shown after, in order, once) and never-stuck patterns.
+Reference tests: `frontend/src/app/match-table/match-table.spec.ts`, `describe('queued and stale views')` (queue order, races A/B, the cut-replay leak) and `describe('move correlation')` (race C and its inverse, the same-view guard). Assert what the player sees (turn label, HP, `.opponent-moving`, `[data-fx]`, `.end-turn` enabled), never private fields or call counts.
+
+**Recipe: a new queued-view test** (add it inside `describe('queued and stale views')`, which already has every helper below):
+
+1. **Setup is shared.** The outer `beforeEach` stores `pl` under `LANGUAGE_STORAGE_KEY`, provides `{ provide: MatchTransport, useValue: transport }` (a `FakeMatchTransport` from `game/fake-match-transport.ts`), and `afterEach` calls `vi.useRealTimers()`, then `transport.verify()` and `httpTesting.verify()`. Every move and resync the table makes must be taken with `expectSend` / `expectResync`, or `verify()` fails.
+2. **Versioned views.** Build views with `at(version, turn)` (`boardView()` at that server entry `version` and turn number). Give every view an explicit `version`: the table ignores a view of the same `matchId` strictly older than the newest it has shown, so ordering is decided by `version`, not by arrival. A different `matchId` starts afresh.
+3. **Render, then freeze time.** `const fixture = await renderAt10()` renders `at(10, 5)` with real timers (the first resync is answered inside), then calls `vi.useFakeTimers()`. Do not install fake timers before the first render.
+4. **Make the table busy.** `endTurnIntoReplay(fixture)` ends the turn and answers with `{ ...endTurnResponse(), version: 11 }`, which plays back the computer's turn (`.opponent-moving` present). Other busy states: the player's own FX (`expectSend('attack').reply({ ...view, actions, fxMs })`) or a move in flight (click, do not answer yet).
+5. **Deliver during the busy state.** `transport.emit(view)` is a push (no `requestId`); `sent.reply(view)` answers a move; `transport.expectResync().reply(view)` answers a resync; `sent.fail('STALE')` fails a move (the table then resyncs). Call `fixture.detectChanges()` after each.
+6. **Step the clock and assert the screen.** `advance(fixture, ms)` (`vi.advanceTimersByTime` + `detectChanges`) through `PLAYBACK_MS`, `IMPACT_MS`, `ATTACK_MS`; after each step assert `turnLabel(element)`, `playerHp(element)` and `button(element, '.end-turn').disabled`. End with one extra `advance` to prove nothing plays twice and the controls are enabled (never stuck busy).
+7. **Red first.** Write the case against the current code and confirm it fails for the reason you expect, then fix `match-table.ts`. Record the failing assertion in the commit body (see `dc605a2`).
+
+**Red-first list (cases that were red before this phase's fixes, keep them):**
+
+- **Race A:** an older view after a newer one, idle (newer board stays) and queued (dropped when the queue drains).
+- **Race B:** a push while a resync is awaited, then the older resync answer: the push's board stays.
+- **Race C:** a view queued while a move is pending, then a newer answer: the board ends on the answer (and the inverse: a queued view newer than the answer is still shown).
+- **Older answer still settles:** an answer older than the board is not shown, but the move settles and the next move can be sent.
+- **Cut-replay leak:** a replay started while a resync was awaited, cut by a resign answer; a later replay owes no resync (`transport.expectNoResync()`) and keeps its queued view.
+- **Guard:** the same view with only a bumped `version` is ignored, so the hand keeps its fly-in.
+
+**Other patterns:**
+
+- **Where the rule lives:** `MatchTable.onView` checks `isStale` on entry, `whenIdle` checks it again when draining `queuedViews`, and `show` records the version (`accept`). `showIfChanged` compares views without `version`. A new queue case belongs here; do not add an ordering layer in the transport.
+- **jsdom has no Web Animations API:** a queued view with an attack FX needs the `HTMLElement.prototype.animate` stand-in from the describe's `beforeEach` (removed in `afterEach`).
+- **English assertions:** `TestBed.inject(LanguageService).setLanguage('en')` mid-test also asks for a resync (at once, or once a running playback ends); take it with `expectResync()`.
+- **Connection state with the fake:** `transport.setConnection('down' | 'up')` drives the table's reconnect reactions without a socket (e.g. "keeps an error other than moveFailed through a reconnect").
 
 ### 6.3 Adding a reconnect / resync test
 
-- TBD — see §3 Phase 2 for the dropped-socket resync and stale-answer patterns.
+Reference tests: `frontend/src/app/match-table/match-table-reconnect.spec.ts` (table + real transport: resync after a drop, push and GET in both orders, `moveFailed` cleared, connection notice), `frontend/src/app/game/stomp-match-transport.spec.ts` (transport alone) and `frontend/e2e/match-socket.spec.ts` (one browser socket drop). Do not mock the resync: only the network edges are fake.
+
+**Recipe: a new reconnect case** (add it to `match-table-reconnect.spec.ts`, which already has every helper below):
+
+1. **Wiring is shared.** `beforeEach` stores `pl` under `LANGUAGE_STORAGE_KEY` and provides the real transport and `HttpClient`, faking only the edges: `provideHttpClient()`, `provideHttpClientTesting()`, `{ provide: MatchTransport, useClass: StompMatchTransport }` and `{ provide: STOMP_CLIENT_FACTORY, useValue: fakeStompClientFactory(clients) }`. `afterEach` clears `localStorage` and calls `httpTesting.verify()`, so every GET must be flushed.
+2. **Connect.** `const { fixture, client } = await connected(matchView(1, 1))` answers the first load, accepts the CONNECT (`client.acceptConnect()`) and flushes the resync GET that follows it. Use `loaded(match)` instead to stay before the first CONNECT. `matchView(version, turn, active?)` builds a PvP view at a server `version`.
+3. **Drop and reconnect.** `await dropAndReconnect(client)` (`client.dropSocket()` then `await client.acceptConnect()`); the transport's resync GET is now in flight. To assert the state while down, call `client.dropSocket()` alone and `await fixture.whenStable()`.
+4. **Answer in the order under test.** `httpTesting.expectOne({ method: 'GET', url: CURRENT })` takes the resync GET; `.flush(view)` answers it. `client.deliver(MATCH_QUEUE, { requestId: null, view })` is a push. Flush and deliver in the order the race needs, with `await fixture.whenStable()` after each.
+5. **Assert the screen.** `turnText(element)`, `.message` (e.g. `moveFailed` gone), `connectionNotice(element)` (the `app-notice`, `role="alert"`, Polish text). `expect(clients).toHaveLength(1)` proves the same client reconnected (no reload, no new transport). A moved-on board needs a newer `version` than the one shown.
+
+**Other patterns:**
+
+- **`FakeStompClient`** (`game/fake-stomp-client.ts`, shared by the transport spec and the table spec): `acceptConnect()` (runs `beforeConnect`, then `onConnect`), `refuseConnect()` (closes before CONNECTED; the transport then probes `GET /api/me`, which the spec must flush), `dropSocket()`, `stompError()`, `deliver(destination, body)`, plus `published` (frames the transport sent) and `subscriptions`. Everything is synchronous except the `beforeConnect` await.
+- **Connection state:** `MatchTransport.connection` is `'connecting' | 'up' | 'down'`; it goes `down` only after a successful CONNECT is lost, so a refused first attempt never shows the notice. The table clears only a `moveFailed` error on `down` → `up`.
+- **Moves in flight at a drop** fail with `moveFailed` and are not retried; the reconnect resync shows whether the server applied them.
+- **E2E socket drop** (`frontend/e2e/mock-match.ts`): `mockMatch(page, view, { current: () => served })` answers each `/api/matches/**` GET with `current()` read per request, so change `served` after the drop to make the newer view reachable only through the reconnect resync. `socket.drop()` closes the latest mocked socket (code 1001); stompjs reconnects as a new session; `await expect.poll(() => socket.sessions()).toBe(2)` waits for it to subscribe. `push()` and `drop()` target the latest session. Install no page clock (the 1 s backoff runs in real time), and prove "no reload" with a `window` marker set by `page.evaluate` plus a `framenavigated` counter on the main frame. Assert behaviour and text, no screenshot.
+- **Heartbeats (server side):** a backend test, not e2e. `ChannelStompClient.connectWithHeartbeat(...)` returns the CONNECT_ACK; assert `SimpMessageHeaderAccessor.getHeartbeat` (see `MatchMessagingTests`). The e2e mock answers `heart-beat:0,0`, so a frozen page clock elsewhere keeps working.
 
 ### 6.4 Adding a time-driven ending test (deadline, abandonment, resign)
 
@@ -156,6 +198,8 @@ Every `.as(...)` names the step and the seed (Polish), so a failure reproduces f
 
 - **Phase 1 (PvP sync contract):** the move-vs-sweep publish race was real (red before the fix). Pushes now follow commit order through an entry version: per match and side, a strictly older push is dropped, and the mover gets the stored state with its `requestId` instead. Views are rendered outside the per-match lock, because rendering under it deadlocked against `RematchService`.
 - Phase 3 inherits: the sweep race is covered at publish level, but time-driven endings (abandonment, resign rules) are not. The SPA turn clock drifts in a background tab (follow-up in `context/changes/testing-pvp-sync-contract/change.md`).
+- **Phase 2 (Table playback and queueing):** archived PvP finding F2 (a delayed resync rolls back a newer move) was recorded as fixed but no code had changed; races A/B/C and a leaked `reloadAfterReplay` were all red. The fix is a version rule: every `MatchView` carries the server entry `version`, and the table ignores a strictly older view of the same match from any source (push, answer, resync, queue). The broker had no heartbeats, so a half-open socket was never detected; it now offers 10 s each way (its scheduler must not be a bean, or it takes over Boot's STOMP channel executors).
+- Phase 3 inherits: views are now ordered by `version` end to end, so a time-driven ending pushed to a player must carry a version no older than the board shown, or the table ignores it. The connection notice and `moveFailed` clearing rely on `MatchTransport.connection`; the background-tab clock drift is still open.
 
 ## 7. What We Deliberately Don't Test
 
