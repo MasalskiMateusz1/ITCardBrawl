@@ -642,6 +642,28 @@ class MatchMessagingTests {
 		assertThat((Object) after.read("$.result")).isNull();
 	}
 
+	// Every view carries the version of the stored entry it shows, so the SPA can order views from any source.
+	@Test
+	void viewVersionGrowsAfterAMoveAndEqualsTheStoredEntryVersion() throws Exception {
+		Player player = new Player();
+		DocumentContext started = start(player, "developers");
+		long startedVersion = version(started);
+		assertThat(startedVersion).as("wersja widoku startu to wersja zapisanego wpisu")
+			.isEqualTo(store.findByPlayer(player.key()).orElseThrow().version());
+
+		DocumentContext after = endTurnMove(player, started);
+
+		long storedVersion = store.findByPlayer(player.key()).orElseThrow().version();
+		assertThat(version(after)).as("wersja widoku rośnie po ruchu").isGreaterThan(startedVersion);
+		assertThat(version(after)).as("wersja widoku po ruchu to wersja zapisanego wpisu").isEqualTo(storedVersion);
+		assertThat(version(current(player, "pl"))).as("odczyt bieżącej partii niesie tę samą wersję")
+			.isEqualTo(storedVersion);
+	}
+
+	private static long version(DocumentContext view) {
+		return ((Number) view.read("$.version")).longValue();
+	}
+
 	// The opponent draws on their turn - the log only says that they drew, and the view has neither their hand
 	// nor deck.
 	@Test

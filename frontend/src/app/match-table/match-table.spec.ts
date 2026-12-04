@@ -178,6 +178,7 @@ function character(
 function matchView(active: Side = 'PLAYER'): MatchView {
   return {
     matchId: MATCH_ID,
+    version: 0,
     status: 'IN_PROGRESS',
     turn: { number: 1, active, timeLimitSeconds: null, bonusSeconds: 0 },
     player: {

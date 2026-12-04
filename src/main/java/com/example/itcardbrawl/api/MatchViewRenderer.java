@@ -32,8 +32,8 @@ public class MatchViewRenderer {
 	public MatchView render(MatchOutcome outcome, Language language) {
 		MatchView view = MatchView.of(outcome.match(), outcome.replay(), outcome.replayBaseLogSize(), outcome.moveBaseLogSize(),
 				outcome.bonusSeconds(), outcome.viewer(), outcome.humanSides(), outcome.mode(),
-				PlayerProfile.of(outcome.participants().get(outcome.viewer().opponent())), catalog, logFormatter,
-				language, engine.legalMoves(outcome.match(), outcome.viewer()));
+				PlayerProfile.of(outcome.participants().get(outcome.viewer().opponent())), outcome.version(), catalog,
+				logFormatter, language, engine.legalMoves(outcome.match(), outcome.viewer()));
 		if (outcome.match().status() != Match.Status.FINISHED) {
 			return view;
 		}

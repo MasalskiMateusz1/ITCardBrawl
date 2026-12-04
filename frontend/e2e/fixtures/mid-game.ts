@@ -7,6 +7,7 @@ import type { MatchView } from '../../src/app/game/match';
  */
 export const midGame: MatchView = {
   matchId: 'e2e-mid-game',
+  version: 0,
   status: 'IN_PROGRESS',
   turn: { number: 5, active: 'PLAYER', timeLimitSeconds: 45, bonusSeconds: 0 },
   player: {
