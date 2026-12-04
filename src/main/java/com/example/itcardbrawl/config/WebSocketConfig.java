@@ -38,6 +38,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 		registry.setApplicationDestinationPrefixes("/app");
 		registry.enableSimpleBroker("/queue");
 		registry.setUserDestinationPrefix("/user");
+		// Pushes to one session leave through the outbound thread pool in the order they were published.
+		registry.setPreservePublishOrder(true);
 	}
 
 	// The HTTP security already requires a signed-in user for /api/ws; the session's user becomes the player token.

@@ -25,10 +25,12 @@ import java.util.Set;
  * computer turn: it finished the match, or the other player of a PvP match is to move); the final log size when the
  * outcome carries no such move
  * @param bonusSeconds the card-play bonus granted so far in the current turn (0 when the active side is not a player)
+ * @param version the {@link MatchStore.Entry#version()} of the entry the outcome was built from, so publishers can
+ * order outcomes by commit
  */
 public record MatchOutcome(Match match, Match.Side viewer, MatchMode mode, Map<Match.Side, Participant> participants,
 		Set<Match.Side> humanSides, List<Match> replay, Instant turnDeadline, int replayBaseLogSize,
-		int moveBaseLogSize, int bonusSeconds) {
+		int moveBaseLogSize, int bonusSeconds, long version) {
 
 	public MatchOutcome {
 		participants = Map.copyOf(participants);
@@ -39,7 +41,7 @@ public record MatchOutcome(Match match, Match.Side viewer, MatchMode mode, Map<M
 	/** The same state change seen by another member of the match: only the viewer differs. */
 	public MatchOutcome seenBy(Match.Side other) {
 		return new MatchOutcome(match, other, mode, participants, humanSides, replay, turnDeadline, replayBaseLogSize,
-				moveBaseLogSize, bonusSeconds);
+				moveBaseLogSize, bonusSeconds, version);
 	}
 
 	/** The player keys of the match's players by the side they control. */

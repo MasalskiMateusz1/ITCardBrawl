@@ -107,6 +107,24 @@ class MatchStoreTests {
 	}
 
 	@Test
+	void versionGrowsWithEachStoredChangeAndStaysWhenNothingChanges() {
+		MatchStore store = new MatchStore();
+		Match match = match(1);
+		store.save(entry(match));
+		assertThat(store.find(match.id())).get().extracting(Entry::version).as("nowa partia ma wersję 0")
+			.isEqualTo(0L);
+
+		Entry changed = store.update(match.id(), MatchStoreTests::nextTurn).orElseThrow();
+		Entry unchanged = store.update(match.id(), current -> current).orElseThrow();
+		Entry changedAgain = store.update(match.id(), e -> e.withBonus(5)).orElseThrow();
+
+		assertThat(changed.version()).as("zmiana podbija wersję").isEqualTo(1L);
+		assertThat(unchanged).as("brak zmiany nie zapisuje nowej wersji").isSameAs(changed);
+		assertThat(changedAgain.version()).as("kolejna zmiana podbija wersję").isEqualTo(2L);
+		assertThat(store.find(match.id())).containsSame(changedAgain);
+	}
+
+	@Test
 	void updateWithoutMatchIsEmptyAndDoesNotCallChange() {
 		MatchStore store = new MatchStore();
 

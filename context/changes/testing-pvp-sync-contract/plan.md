@@ -414,20 +414,20 @@ None. State is in memory, and the version starts at 0 for new entries. Coordinat
 
 #### Automated
 
-- [x] 3.1 Backend tests pass: `./mvnw -B verify`
-- [x] 3.2 A deliberate break is caught (foreign-match check removed)
+- [x] 3.1 Backend tests pass: `./mvnw -B verify` — 4bd3ab6
+- [x] 3.2 A deliberate break is caught (foreign-match check removed) — 4bd3ab6
 
 ### Phase 4: Ordered publishing (race test + fix)
 
 #### Automated
 
-- [ ] 4.1 The race test was red before the fix
-- [ ] 4.2 Backend tests pass: `./mvnw -B verify`
-- [ ] 4.3 The race test is stable over 10 runs in a row
+- [x] 4.1 The race test was red before the fix
+- [x] 4.2 Backend tests pass: `./mvnw -B verify`
+- [x] 4.3 The race test is stable over 10 runs in a row
 
 #### Manual
 
-- [ ] 4.4 Two browsers: a card played just before the deadline, then a timeout, leaves both tables in agreement without a reload
+- [x] 4.4 Two browsers: a card played just before the deadline, then a timeout, leaves both tables in agreement without a reload
 
 ### Phase 5: Document the pattern
 

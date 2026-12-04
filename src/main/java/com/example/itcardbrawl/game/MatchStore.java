@@ -38,9 +38,12 @@ public class MatchStore {
 	 * @param bonusSeconds the card-play bonus ({@link MatchRules#CARD_PLAY_BONUS}) already added to the deadline of the
 	 * current turn; 0 at the start of a turn
 	 * @param consecutiveTimeouts per side: how many of that side's turns in a row ended by the deadline
+	 * @param version how many changes {@link MatchStore#update} has stored for this match (0 when saved); publishers
+	 * order outcomes by it, since it follows the commit order
 	 */
 	public record Entry(Match match, MatchMode mode, Map<Side, Participant> sides, Instant turnDeadline,
-			Map<Side, PendingReplay> pendingReplays, int bonusSeconds, Map<Side, Integer> consecutiveTimeouts) {
+			Map<Side, PendingReplay> pendingReplays, int bonusSeconds, Map<Side, Integer> consecutiveTimeouts,
+			long version) {
 
 		public Entry {
 			Objects.requireNonNull(match, "match");
@@ -59,7 +62,7 @@ public class MatchStore {
 			for (Side side : Side.values()) {
 				timeouts.put(side, 0);
 			}
-			return new Entry(match, mode, sides, turnDeadline, Map.of(), 0, timeouts);
+			return new Entry(match, mode, sides, turnDeadline, Map.of(), 0, timeouts, 0);
 		}
 
 		/** A computer match: the player controls {@link Side#PLAYER}, the computer {@link Side#OPPONENT}. */
@@ -126,12 +129,12 @@ public class MatchStore {
 		 * pending.
 		 */
 		public Entry withMatch(Match next) {
-			return new Entry(next, mode, sides, turnDeadline, Map.of(), bonusSeconds, consecutiveTimeouts);
+			return new Entry(next, mode, sides, turnDeadline, Map.of(), bonusSeconds, consecutiveTimeouts, version);
 		}
 
 		/** A new turn (or the end of the match): the given state and deadline, nothing pending, no bonus yet. */
 		public Entry nextTurn(Match next, Instant deadline) {
-			return new Entry(next, mode, sides, deadline, Map.of(), 0, consecutiveTimeouts);
+			return new Entry(next, mode, sides, deadline, Map.of(), 0, consecutiveTimeouts, version);
 		}
 
 		/** The same state with {@code pending} kept for {@code viewer}'s next read (cleared when it is empty). */
@@ -144,7 +147,7 @@ public class MatchStore {
 			else {
 				next.put(viewer, pending);
 			}
-			return new Entry(match, mode, sides, turnDeadline, next, bonusSeconds, consecutiveTimeouts);
+			return new Entry(match, mode, sides, turnDeadline, next, bonusSeconds, consecutiveTimeouts, version);
 		}
 
 		/** The same state with {@code side}'s count of turns in a row ended by the deadline set to {@code count}. */
@@ -152,7 +155,12 @@ public class MatchStore {
 			Map<Side, Integer> next = new EnumMap<>(Side.class);
 			next.putAll(consecutiveTimeouts);
 			next.put(side, count);
-			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, next);
+			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, next, version);
+		}
+
+		// The same entry as the next stored version.
+		private Entry withVersion(long next) {
+			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, consecutiveTimeouts, next);
 		}
 
 		/** How many of {@code side}'s turns in a row ended by the deadline. */
@@ -163,7 +171,7 @@ public class MatchStore {
 		/** The deadline extended by {@code seconds}, which are added to the bonus as well. */
 		public Entry withBonus(int seconds) {
 			return new Entry(match, mode, sides, turnDeadline == null ? null : turnDeadline.plusSeconds(seconds),
-					pendingReplays, bonusSeconds + seconds, consecutiveTimeouts);
+					pendingReplays, bonusSeconds + seconds, consecutiveTimeouts, version);
 		}
 
 	}
@@ -238,7 +246,8 @@ public class MatchStore {
 	 * map lock (a computer turn does not block other players); the write succeeds only if the entry has not changed in
 	 * the meantime — otherwise {@code change} is invoked again on the new state. {@code change} must therefore have no
 	 * lasting side effects beyond its result, and must keep the match id. An exception from {@code change} leaves the
-	 * previous entry unchanged and propagates to the caller.
+	 * previous entry unchanged and propagates to the caller. A changed entry is stored with the next
+	 * {@link Entry#version()}; when {@code change} returns {@code current} itself, the version stays the same.
 	 *
 	 * @return the new entry, or {@link Optional#empty()} when there is no such match
 	 */
@@ -248,10 +257,12 @@ public class MatchStore {
 			if (current == null) {
 				return Optional.empty();
 			}
-			Entry next = Objects.requireNonNull(change.apply(current), "Zmiana partii zwróciła null");
-			if (!next.match().id().equals(matchId)) {
+			Entry changed = Objects.requireNonNull(change.apply(current), "Zmiana partii zwróciła null");
+			if (!changed.match().id().equals(matchId)) {
 				throw new IllegalStateException("Zmiana partii zmieniła jej identyfikator");
 			}
+			// An unchanged entry keeps its version: nothing new is committed.
+			Entry next = changed == current ? current : changed.withVersion(current.version() + 1);
 			if (matches.replace(matchId, current, next)) {
 				return Optional.of(next);
 			}
