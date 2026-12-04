@@ -12,6 +12,12 @@ import { Notice } from '../ui/notice/notice';
 type NewMatchError = 'loadFactions' | 'startMatch';
 
 /**
+ * Where the factions request stands. Explicit, because an empty list alone can't tell a request
+ * still on the way from a server that answered `[]`.
+ */
+type FactionsState = 'loading' | 'loaded' | 'failed';
+
+/**
  * The faction select screen (FactionSelect.dc.html): each faction is a tile that starts a match
  * against the computer as that faction on one click.
  */
@@ -28,6 +34,11 @@ export class NewMatch {
 
   protected readonly texts = this.languageService.texts;
   protected readonly factions = signal<FactionSummary[]>([]);
+  /**
+   * `loading` only until the first answer: a refetch after a language change keeps the current
+   * tiles (or error) on screen until its answer replaces them.
+   */
+  protected readonly factionsState = signal<FactionsState>('loading');
   /** The faction whose match is starting; `null` when no start is in flight. */
   protected readonly startingFactionId = signal<string | null>(null);
   protected readonly starting = computed(() => this.startingFactionId() !== null);
@@ -58,6 +69,7 @@ export class NewMatch {
     return this.gameService.factions().subscribe({
       next: (factions) => {
         this.factions.set(factions);
+        this.factionsState.set('loaded');
         if (this.error() === 'loadFactions') {
           this.error.set(null);
         }
@@ -67,6 +79,7 @@ export class NewMatch {
         if (!(error instanceof HttpErrorResponse && error.status === 401)) {
           // Drop factions from an earlier load so they aren't shown in the old language next to the error.
           this.factions.set([]);
+          this.factionsState.set('failed');
           this.error.set('loadFactions');
         }
       },

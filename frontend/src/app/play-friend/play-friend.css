@@ -57,10 +57,9 @@ h1 {
   letter-spacing: var(--tracking-snug);
 }
 
+/* Type and pulse come from the shared .loading (styles.css). */
 .loading {
   flex: 1;
-  margin: 0;
-  color: var(--color-text-muted);
 }
 
 .tiles {

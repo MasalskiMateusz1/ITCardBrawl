@@ -68,6 +68,10 @@ export interface Messages {
     /** The deck size comes from game/rules.ts (a mirror of MatchRules). */
     deckLine: (deckSize: number) => string;
     footerHint: string;
+    /** The status line while the factions load. */
+    loading: string;
+    /** Shown in the grid's place when the server lists no factions. */
+    empty: string;
   };
   /** The host's screen: a faction tile creates the invite, then share it and wait. */
   playFriend: {

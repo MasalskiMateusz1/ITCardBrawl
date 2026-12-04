@@ -61,6 +61,8 @@ export const en: Messages = {
       `Ready-made ${deckSize}-card deck: faction cards + shared neutral cards`,
     footerHint:
       'Click a faction to start right away. The computer plays the other faction; the starting side is random, and the second side gets a Rubber duck.',
+    loading: 'Loading factions…',
+    empty: 'No factions to choose from — please try again later.',
   },
   playFriend: {
     menu: 'Menu',

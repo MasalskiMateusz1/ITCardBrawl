@@ -26,19 +26,31 @@
     <app-notice kind="danger">{{ text }}</app-notice>
   }
 
-  <nav class="tiles" [attr.aria-label]="texts().newMatch.factionsLabel">
-    @for (faction of factions(); track faction.id) {
-      <button
-        appFactionTile
-        [faction]="faction"
-        [pillLabel]="texts().newMatch.play"
-        [accessibleName]="texts().newMatch.playAs(faction.name)"
-        [disabled]="starting()"
-        [busyLabel]="startingFactionId() === faction.id ? texts().newMatch.starting : null"
-        (click)="start(faction.id)"
-      ></button>
+  <!-- A failed load shows only the danger notice above: no grid, no empty text. -->
+  @switch (factionsState()) {
+    @case ('loading') {
+      <p class="loading" role="status">{{ texts().newMatch.loading }}</p>
     }
-  </nav>
+    @case ('loaded') {
+      @if (factions().length === 0) {
+        <p class="empty">{{ texts().newMatch.empty }}</p>
+      } @else {
+        <nav class="tiles" [attr.aria-label]="texts().newMatch.factionsLabel">
+          @for (faction of factions(); track faction.id) {
+            <button
+              appFactionTile
+              [faction]="faction"
+              [pillLabel]="texts().newMatch.play"
+              [accessibleName]="texts().newMatch.playAs(faction.name)"
+              [disabled]="starting()"
+              [busyLabel]="startingFactionId() === faction.id ? texts().newMatch.starting : null"
+              (click)="start(faction.id)"
+            ></button>
+          }
+        </nav>
+      }
+    }
+  }
 
   <footer class="footer">
     <svg

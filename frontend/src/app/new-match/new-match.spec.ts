@@ -296,6 +296,53 @@ describe('NewMatch', () => {
     expect(notice?.textContent).toContain('Nie udało się wczytać frakcji — odśwież stronę.');
   });
 
+  it('shows a loading status, not an empty grid, until the factions arrive', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const loading = element.querySelector('p.loading');
+    expect(loading?.getAttribute('role')).toBe('status');
+    expect(loading?.textContent).toContain('Wczytywanie frakcji…');
+    expect(element.querySelector('nav')).toBeNull();
+    expect(element.querySelector('p.empty')).toBeNull();
+
+    httpTesting.expectOne({ method: 'GET', url: '/api/factions' }).flush(FACTIONS);
+    await fixture.whenStable();
+
+    expect(element.querySelector('p.loading')).toBeNull();
+    expect(tiles(fixture).length).toBe(2);
+  });
+
+  it('shows the empty-state text instead of the grid when the server lists no factions', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+
+    httpTesting.expectOne({ method: 'GET', url: '/api/factions' }).flush([]);
+    await fixture.whenStable();
+
+    expect(element.querySelector('p.empty')?.textContent).toContain(
+      'Brak frakcji do wyboru — spróbuj ponownie później.',
+    );
+    expect(element.querySelector('nav')).toBeNull();
+    expect(element.querySelector('p.loading')).toBeNull();
+    expect(element.querySelector('app-notice')).toBeNull();
+  });
+
+  it('shows only the alert, neither loading nor empty text, when the factions fail to load', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/factions' })
+      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    await fixture.whenStable();
+
+    expect(element.querySelector('app-notice')?.getAttribute('role')).toBe('alert');
+    expect(element.querySelector('p.loading')).toBeNull();
+    expect(element.querySelector('p.empty')).toBeNull();
+    expect(element.querySelector('nav')).toBeNull();
+  });
+
   it('links back to the lobby from the Menu link', async () => {
     const element = (await renderWithFactions()).nativeElement as HTMLElement;
 

@@ -341,3 +341,29 @@ body {
   color: var(--color-text-muted);
   cursor: not-allowed;
 }
+
+/*
+ * Screen states (ui-remaining-screens Phase 7). The loading line a screen shows while its data is
+ * on the way (`<p class="loading" role="status">`): the board skeleton's pulse, lifted here so
+ * new-match, rules, play-friend and the board share one look. The pulse stops for users who ask
+ * for reduced motion. A screen adds only its own placement (e.g. `flex: 1`) or frame.
+ */
+.loading {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-weight: 600;
+  animation: loading-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes loading-pulse {
+  to {
+    color: var(--color-text-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+}

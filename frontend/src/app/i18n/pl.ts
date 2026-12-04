@@ -69,6 +69,8 @@ export const pl: Messages = {
       `Gotowa talia ${deckSize} kart: karty frakcji + wspólne karty neutralne`,
     footerHint:
       'Kliknij frakcję, żeby od razu zacząć. Komputer zagra drugą frakcją; kto zaczyna — losowo, a druga strona dostaje Gumową kaczkę.',
+    loading: 'Wczytywanie frakcji…',
+    empty: 'Brak frakcji do wyboru — spróbuj ponownie później.',
   },
   playFriend: {
     menu: 'Menu',

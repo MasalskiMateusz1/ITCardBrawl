@@ -78,3 +78,20 @@ h1 {
 .footer p {
   margin: 0;
 }
+
+/* States (no artboard): loading and loaded-empty take the grid's place; with no grid (a failed
+   load) the footer still sits at the bottom. */
+.loading,
+.empty {
+  flex: 1;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+}
+
+.footer {
+  margin-top: auto;
+}
