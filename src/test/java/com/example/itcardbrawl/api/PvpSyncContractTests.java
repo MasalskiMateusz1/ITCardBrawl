@@ -17,6 +17,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.CardInstance;
 import com.example.itcardbrawl.game.CardType;
 import com.example.itcardbrawl.game.FxTimings;
@@ -57,7 +58,8 @@ import org.springframework.messaging.support.AbstractSubscribableChannel;
 /**
  * The PvP sync contract over STOMP at the channel level: after every push pair both players' views agree with each
  * other and with the stored {@link Match} side by side, and neither view holds a hand or deck instance id of the other
- * side. {@link MatchStore} is the only oracle; nothing here renders a view to compute an expected value. Decks come from
+ * side. A rejected move gets its error code, leaves the stored entry equal and pushes nothing to anyone (a valid
+ * sentinel move's push comes first). {@link MatchStore} is the only oracle; nothing here renders a view to compute an expected value. Decks come from
  * a {@link SeededRandom}, so every failure names the seed that reproduces its deal.
  */
 @SpringBootTest
@@ -78,6 +80,10 @@ class PvpSyncContractTests {
 	private static final long SWEEP_SEED = 7L;
 
 	private static final long TWO_TABS_SEED = 11L;
+
+	private static final long REJECTION_SEED = 5L;
+
+	private static final long FOREIGN_SEED = 13L;
 
 	/** The walk stops here when the match has not ended yet: a full walk would only add seconds to the build. */
 	private static final int WALK_MOVE_CAP = 300;
@@ -237,6 +243,81 @@ class PvpSyncContractTests {
 		duel.logSize = entry.match().log().size();
 	}
 
+	// The rejection cases keep the clock inside the turn deadline: a move into an expired turn stores the automatic end
+	// of the turn before the match and turn checks, so it would not leave the entry unchanged.
+
+	@Test
+	void endTurnByTheWaitingPlayerIsRejectedAndChangesNothing() throws Exception {
+		Duel duel = duel(REJECTION_SEED);
+		Entry snapshot = stored(duel);
+		Match match = snapshot.match();
+		Side waiting = match.activeSide().opponent();
+
+		sendFrame(duel.client(waiting), "end-turn", match.id(), "off-turn", match.turnNumber(), "");
+
+		String step = "koniec tury strony czekającej " + waiting;
+		assertRejected(duel, duel.client(waiting), "off-turn", MatchError.REJECTED, snapshot, step);
+		sentinel(duel, step);
+	}
+
+	@Test
+	void cardIdsOfTheOtherSideAreRejectedAndChangeNothing() throws Exception {
+		Duel duel = duel(REJECTION_SEED);
+		Side mover = stored(duel).match().activeSide();
+		Side other = mover.opponent();
+		placeCharacterFromDeck(duel, other);
+		Entry snapshot = stored(duel);
+		Match match = snapshot.match();
+		ChannelStompClient client = duel.client(mover);
+		int handCard = match.side(other).hand().getFirst().instanceId();
+		int boardCharacter = match.side(other).board().getFirst().instance().instanceId();
+
+		sendFrame(client, "play", match.id(), "foreign-card", match.turnNumber(), ",\"instanceId\":" + handCard);
+		String playStep = "zagranie karty " + handCard + " z ręki strony " + other + " przez stronę " + mover;
+		assertRejected(duel, client, "foreign-card", MatchError.REJECTED, snapshot, playStep);
+
+		sendFrame(client, "attack", match.id(), "foreign-attacker", match.turnNumber(),
+				",\"attackerId\":" + boardCharacter + ",\"targetId\":null");
+		String attackStep = "atak postacią " + boardCharacter + " ze stołu strony " + other + " przez stronę " + mover;
+		assertRejected(duel, client, "foreign-attacker", MatchError.REJECTED, snapshot, attackStep);
+
+		sentinel(duel, playStep + "; " + attackStep);
+	}
+
+	@Test
+	void moveWithTheIdOfAnotherPlayersMatchIsStaleAndChangesNeitherMatch() throws Exception {
+		Duel duel = duel(FOREIGN_SEED);
+		Duel foreign = duel(FOREIGN_SEED);
+		Entry snapshot = stored(duel);
+		Entry foreignSnapshot = stored(foreign);
+		Side mover = snapshot.match().activeSide();
+		Match target = foreignSnapshot.match();
+
+		sendFrame(duel.client(mover), "end-turn", target.id(), "foreign-match", target.turnNumber(), "");
+
+		String step = "koniec tury strony " + mover + " z identyfikatorem cudzej partii " + target.id();
+		assertRejected(duel, duel.client(mover), "foreign-match", MatchError.STALE, snapshot, step);
+		assertUnchanged(foreign, foreignSnapshot, step + " (cudza partia)");
+		sentinel(duel, step);
+		sentinel(foreign, step + " (cudza partia)");
+	}
+
+	@Test
+	void moveWithThePreviousTurnNumberIsStaleAndChangesNothing() throws Exception {
+		Duel duel = duel(REJECTION_SEED);
+		int previous = stored(duel).match().turnNumber();
+		play(duel, new Move.EndTurn());
+		Entry snapshot = stored(duel);
+		Match match = snapshot.match();
+		Side mover = match.activeSide();
+
+		sendFrame(duel.client(mover), "end-turn", match.id(), "stale-turn", previous, "");
+
+		String step = "koniec tury strony " + mover + " z numerem poprzedniej tury " + previous;
+		assertRejected(duel, duel.client(mover), "stale-turn", MatchError.STALE, snapshot, step);
+		sentinel(duel, step);
+	}
+
 	/** Two connected players in a new PvP match dealt from {@code seed}: the host controls {@link Side#PLAYER}. */
 	private Duel duel(long seed) throws Exception {
 		String hostName = "player-" + UUID.randomUUID();
@@ -313,6 +394,79 @@ class PvpSyncContractTests {
 			case Move.EndTurn endTurn -> client.send("/app/match.end-turn", head + "}", "pl");
 		}
 		return mover;
+	}
+
+	/** A move frame with the given match id, request id and turn, whatever is stored; {@code fields} follow them. */
+	private static void sendFrame(ChannelStompClient client, String action, UUID matchId, String requestId, int turn,
+			String fields) {
+		client.send("/app/match." + action, "{\"matchId\":\"" + matchId + "\",\"requestId\":\"" + requestId
+				+ "\",\"turn\":" + turn + fields + "}", "pl");
+	}
+
+	/** The sender gets the error {@code code} with its {@code requestId}, and the stored entry stays as it was. */
+	private void assertRejected(Duel duel, ChannelStompClient sender, String requestId, String code, Entry snapshot,
+			String step) throws Exception {
+		Message<?> message = sender.next(SimpMessageType.MESSAGE, ERRORS);
+		assertThat(message).as("błąd dla nadawcy po kroku '%s' (seed %d)", step, duel.seed).isNotNull();
+		DocumentContext error = json(message);
+		assertThat((String) error.read("$.code")).as("kod błędu po kroku '%s' (seed %d)", step, duel.seed)
+			.isEqualTo(code);
+		assertThat((String) error.read("$.requestId")).as("requestId w błędzie po kroku '%s' (seed %d)", step,
+				duel.seed).isEqualTo(requestId);
+		assertUnchanged(duel, snapshot, step);
+	}
+
+	private void assertUnchanged(Duel duel, Entry snapshot, String step) {
+		assertThat(stored(duel)).as("wpis w magazynie bez zmian po kroku '%s' (seed %d)", step, duel.seed)
+			.isEqualTo(snapshot);
+	}
+
+	/**
+	 * A valid end of turn by the active side after a rejection: each member's next push must be its push (the
+	 * mover's carries its requestId, both show the next turn), so no stray push came before it.
+	 */
+	private void sentinel(Duel duel, String step) throws Exception {
+		Match match = stored(duel).match();
+		Side mover = match.activeSide();
+		String requestId = "r" + duel.requests;
+		send(duel, new Move.EndTurn());
+		Pushes pushes = pushPair(duel, "wartownik po kroku '" + step + "'");
+
+		DocumentContext moverPush = mover == Side.PLAYER ? pushes.host() : pushes.guest();
+		DocumentContext otherPush = mover == Side.PLAYER ? pushes.guest() : pushes.host();
+		assertThat((String) moverPush.read("$.requestId"))
+			.as("pierwszy push strony %s to push wartownika po kroku '%s' (seed %d)", mover, step, duel.seed)
+			.isEqualTo(requestId);
+		assertThat((Object) otherPush.read("$.requestId"))
+			.as("pierwszy push strony %s to push wartownika po kroku '%s' (seed %d)", mover.opponent(), step,
+					duel.seed)
+			.isNull();
+		for (DocumentContext push : List.of(moverPush, otherPush)) {
+			assertThat((Integer) push.read("$.view.turn.number"))
+				.as("push wartownika pokazuje następną turę po kroku '%s' (seed %d)", step, duel.seed)
+				.isEqualTo(match.turnNumber() + 1);
+		}
+	}
+
+	/** Moves {@code side}'s first character from its deck onto its board, ready, without a push. */
+	private void placeCharacterFromDeck(Duel duel, Side side) {
+		store.update(duel.matchId, entry -> {
+			Match match = entry.match();
+			MatchSide owner = match.side(side);
+			CardInstance character = owner.deck().stream().filter(card -> card.card().type() == CardType.CHARACTER)
+				.findFirst()
+				.orElseThrow(() -> new AssertionError("brak postaci w talii strony " + side + " (seed " + duel.seed
+						+ ")"));
+			List<CardInstance> deck = new ArrayList<>(owner.deck());
+			deck.remove(character);
+			List<BoardCharacter> board = new ArrayList<>(owner.board());
+			board.add(new BoardCharacter(character, 0, false, false));
+			MatchSide placed = new MatchSide(owner.faction(), deck, owner.hand(), owner.hp(), owner.budgetCurrent(),
+					owner.budgetMax(), board, owner.graveyard(), owner.activeEvents());
+			return entry.withMatch(new Match(match.id(), match.turnNumber(), match.activeSide(),
+					side == Side.PLAYER ? placed : match.player(), side == Side.OPPONENT ? placed : match.opponent(),
+					match.status(), match.result(), match.log()));
+		});
 	}
 
 	// The target as the mover's SPA sends it: a player side relative to the mover.

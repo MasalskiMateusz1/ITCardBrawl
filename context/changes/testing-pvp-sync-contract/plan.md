@@ -405,17 +405,17 @@ None. State is in memory, and the version starts at 0 for new entries. Coordinat
 
 #### Automated
 
-- [x] 2.1 Backend tests pass: `./mvnw -B verify`
-- [x] 2.2 The new class runs alone: `./mvnw -B test -Dtest=PvpSyncContractTests`
-- [x] 2.3 A deliberate break is caught by the agreement check
-- [x] 2.4 A deliberate break is caught by the leak check
+- [x] 2.1 Backend tests pass: `./mvnw -B verify` — cdcd4c5
+- [x] 2.2 The new class runs alone: `./mvnw -B test -Dtest=PvpSyncContractTests` — cdcd4c5
+- [x] 2.3 A deliberate break is caught by the agreement check — cdcd4c5
+- [x] 2.4 A deliberate break is caught by the leak check — cdcd4c5
 
 ### Phase 3: Rejected moves change nothing
 
 #### Automated
 
-- [ ] 3.1 Backend tests pass: `./mvnw -B verify`
-- [ ] 3.2 A deliberate break is caught (foreign-match check removed)
+- [x] 3.1 Backend tests pass: `./mvnw -B verify`
+- [x] 3.2 A deliberate break is caught (foreign-match check removed)
 
 ### Phase 4: Ordered publishing (race test + fix)
 
