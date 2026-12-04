@@ -8,18 +8,20 @@ import { InviteDetails, InviteService } from '../game/invite.service';
 import { FactionSummary } from '../game/match';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
-import { BrandMark } from '../ui/brand-mark/brand-mark';
-import { FactionPicker } from '../ui/faction-picker/faction-picker';
+import { FactionTile } from '../ui/faction-tile/faction-tile';
+import { Notice } from '../ui/notice/notice';
 
 type JoinMatchError = 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join';
 
 /**
- * The joining player's side of a match against a friend (`/join/:code`): who invites and with which
- * faction, the player's own faction choice, and Join, which starts the match and opens the table.
- * An unknown or expired code shows a message instead of the choice.
+ * The joining player's side of a match against a friend (`/join/:code`), on the faction screen
+ * layout: who invites and with which faction, then a tile per faction. Clicking a tile joins as that
+ * faction, which starts the match and opens the table. The host's faction stays allowed (the
+ * backend lets both players play the same faction). An unknown or expired code shows a message
+ * instead of the tiles.
  */
 @Component({
-  imports: [BrandMark, FactionPicker, LanguageSwitch, RouterLink],
+  imports: [FactionTile, LanguageSwitch, Notice, RouterLink],
   selector: 'app-join-match',
   styleUrl: './join-match.css',
   templateUrl: './join-match.html',
@@ -36,9 +38,14 @@ export class JoinMatch {
 
   protected readonly texts = this.languageService.texts;
   protected readonly factions = signal<FactionSummary[]>([]);
-  protected readonly selectedFactionId = signal<string | null>(null);
+  /** No answer to the first factions request yet (loading differs from a loaded empty list). */
+  protected readonly loadingFactions = signal(true);
   protected readonly invite = signal<InviteDetails | null>(null);
-  protected readonly joining = signal(false);
+  /** The invite lookup has not answered yet. */
+  protected readonly loadingInvite = signal(true);
+  /** The faction being joined with; `null` when no join is in flight. */
+  protected readonly joiningFactionId = signal<string | null>(null);
+  protected readonly joining = computed(() => this.joiningFactionId() !== null);
   /** A key, not text — the message is taken from the dictionary at render time. */
   protected readonly error = signal<JoinMatchError | null>(null);
   protected readonly errorText = computed(() => {
@@ -58,14 +65,17 @@ export class JoinMatch {
         return null;
     }
   });
-  /** The host's faction name, from the faction list in the UI language (its id until it loads). */
+  /**
+   * The host's faction: its id (for the accent) and its name from the faction list in the UI
+   * language (the id until it loads).
+   */
   protected readonly hostFaction = computed(() => {
     const invite = this.invite();
     if (invite === null) {
       return null;
     }
     const faction = this.factions().find((candidate) => candidate.id === invite.hostFactionId);
-    return faction?.name ?? invite.hostFactionId;
+    return { id: invite.hostFactionId, name: faction?.name ?? invite.hostFactionId };
   });
   /** The code is gone: nothing to join, only the way back. */
   protected readonly gone = computed(() => this.error() === 'notFound');
@@ -84,20 +94,16 @@ export class JoinMatch {
     });
   }
 
-  protected select(factionId: string): void {
-    this.selectedFactionId.set(factionId);
-  }
-
-  protected join(): void {
-    const factionId = this.selectedFactionId();
-    if (factionId === null) {
+  /** A tile click: joins the invite as that faction straight away. */
+  protected join(factionId: string): void {
+    if (this.joining()) {
       return;
     }
     this.error.set(null);
-    this.joining.set(true);
+    this.joiningFactionId.set(factionId);
     this.inviteService
       .join(this.code(), factionId)
-      .pipe(finalize(() => this.joining.set(false)))
+      .pipe(finalize(() => this.joiningFactionId.set(null)))
       .subscribe({
         next: (match) => {
           // The table takes this response instead of its first GET /current.
@@ -109,26 +115,32 @@ export class JoinMatch {
   }
 
   private loadInvite(code: string): Subscription {
-    return this.inviteService.details(code).subscribe({
-      next: (invite) => this.invite.set(invite),
-      error: (error: unknown) => {
-        if (!isStatus(error, 401)) {
-          this.invite.set(null);
-          this.error.set('notFound');
-        }
-      },
-    });
+    this.loadingInvite.set(true);
+    return this.inviteService
+      .details(code)
+      .pipe(finalize(() => this.loadingInvite.set(false)))
+      .subscribe({
+        next: (invite) => this.invite.set(invite),
+        error: (error: unknown) => {
+          if (!isStatus(error, 401)) {
+            this.invite.set(null);
+            this.error.set('notFound');
+          }
+        },
+      });
   }
 
   private loadFactions(): Subscription {
     return this.gameService.factions().subscribe({
       next: (factions) => {
         this.factions.set(factions);
+        this.loadingFactions.set(false);
         if (this.error() === 'loadFactions') {
           this.error.set(null);
         }
       },
       error: (error: unknown) => {
+        this.loadingFactions.set(false);
         if (!isStatus(error, 401) && this.error() !== 'notFound') {
           this.factions.set([]);
           this.error.set('loadFactions');

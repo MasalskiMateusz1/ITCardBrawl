@@ -1,8 +1,8 @@
-<main class="screen" data-faction="neutral">
-  <header class="header">
+<main class="faction-screen" data-faction="neutral">
+  <header class="faction-screen-header">
     <a class="btn" routerLink="/">
       <svg
-        class="icon"
+        class="faction-screen-icon"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -15,11 +15,11 @@
       </svg>
       {{ texts().newMatch.menu }}
     </a>
-    <div class="titles">
-      <p class="eyebrow">{{ texts().newMatch.eyebrow }}</p>
-      <h1>{{ texts().newMatch.heading }}</h1>
+    <div class="faction-screen-titles">
+      <p class="faction-screen-eyebrow">{{ texts().newMatch.eyebrow }}</p>
+      <h1 class="faction-screen-title">{{ texts().newMatch.heading }}</h1>
     </div>
-    <app-language-switch class="language" />
+    <app-language-switch class="faction-screen-language" />
   </header>
 
   @if (errorText(); as text) {
@@ -35,7 +35,7 @@
       @if (factions().length === 0) {
         <p class="empty">{{ texts().newMatch.empty }}</p>
       } @else {
-        <nav class="tiles" [attr.aria-label]="texts().newMatch.factionsLabel">
+        <nav class="tile-grid" [attr.aria-label]="texts().newMatch.factionsLabel">
           @for (faction of factions(); track faction.id) {
             <button
               appFactionTile
@@ -52,9 +52,9 @@
     }
   }
 
-  <footer class="footer">
+  <footer class="faction-screen-footer">
     <svg
-      class="icon"
+      class="faction-screen-icon"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

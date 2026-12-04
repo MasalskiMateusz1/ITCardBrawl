@@ -285,13 +285,15 @@ class InviteControllerTests {
 		String created = mockMvc.perform(createInvite(host, "developers").header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.expiresAt").value(clock.instant().plus(Duration.ofMinutes(15)).toString()))
+			.andExpect(jsonPath("$.factionId").value("developers"))
 			.andReturn().getResponse().getContentAsString();
 		String code = JsonPath.parse(created).read("$.code");
 		assertThat(code).as("kod z jednoznacznego alfabetu").hasSize(InviteService.CODE_LENGTH)
 			.matches("[A-HJ-NP-Z2-9]+");
 		mockMvc.perform(get("/api/invites/current").with(login(host)))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.code").value(code));
+			.andExpect(jsonPath("$.code").value(code))
+			.andExpect(jsonPath("$.factionId").value("developers"));
 		mockMvc.perform(get("/api/invites/" + code.toLowerCase()).with(login(guest)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.hostName").value("Ala"))
@@ -388,7 +390,10 @@ class InviteControllerTests {
 
 		mockMvc.perform(createInvite(host, "testers"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.code").value(code));
+			.andExpect(jsonPath("$.code").value(code))
+			.andExpect(jsonPath("$.factionId").value("developers"));
+		mockMvc.perform(get("/api/invites/current").with(login(host)))
+			.andExpect(jsonPath("$.factionId").value("developers"));
 		mockMvc.perform(get("/api/invites/" + code).with(login(host)))
 			.andExpect(jsonPath("$.hostFactionId").value("developers"));
 	}
@@ -407,6 +412,20 @@ class InviteControllerTests {
 			.andExpect(status().isConflict());
 		// The third player's invite still works for someone free.
 		mockMvc.perform(get("/api/invites/current").with(login(third))).andExpect(status().isOk());
+	}
+
+	@Test
+	void guestMayJoinWithTheHostsFaction() throws Exception {
+		Player host = Player.fresh("Ala");
+		Player guest = Player.fresh("Bartek");
+
+		mockMvc.perform(join(guest, invite(host, "developers"), "developers"))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.player.faction.id").value("developers"))
+			.andExpect(jsonPath("$.opponent.faction.id").value("developers"));
+
+		assertThat((String) current(host).read("$.player.faction.id")).as("gospodarz gra swoja frakcja")
+			.isEqualTo("developers");
 	}
 
 	@Test

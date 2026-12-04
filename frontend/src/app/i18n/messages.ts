@@ -113,12 +113,26 @@ export interface Messages {
   };
   /** The joining player's screen: who invites, pick a faction, join. */
   joinMatch: {
-    title: string;
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    heading: string;
     invitedBy: (name: string) => string;
-    hostFaction: (factionName: string) => string;
-    chooseFaction: string;
+    /** Label before the host's faction name (shown in the faction's accent). */
+    hostFaction: string;
+    /** Accessible name of the tiles' nav. */
+    factionsLabel: string;
+    /** The pill on a tile. */
     join: string;
-    backToLobby: string;
+    /** A tile's accessible name. */
+    joinAs: (factionName: string) => string;
+    /** The clicked tile's pill while joining. */
+    joining: string;
+    /** Status shown while the invite and the factions load. */
+    loading: string;
+    footerHint: string;
+    /** The footer once the code is known to be gone. */
+    footerGone: string;
     loadFactionsFailed: string;
     /** 404: the code is unknown, used, cancelled or expired. */
     notFound: string;

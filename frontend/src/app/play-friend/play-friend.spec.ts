@@ -105,7 +105,7 @@ describe('PlayFriend', () => {
     expect(back?.getAttribute('href')).toBe('/');
     expect(back?.classList).toContain('btn');
     expect(text(back)).toBe('Menu');
-    expect(text(header.querySelector('.eyebrow'))).toBe('Gra ze znajomym');
+    expect(text(header.querySelector('.faction-screen-eyebrow'))).toBe('Gra ze znajomym');
     expect(text(header.querySelector('h1'))).toBe('Wybierz frakcję');
     expect(element.querySelectorAll('a')).toHaveLength(1);
     expect(text(element.querySelector('footer'))).toContain('Kliknij frakcję');
@@ -157,7 +157,7 @@ describe('PlayFriend', () => {
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
     expect(request.request.body).toEqual({ factionId: 'testers' });
     request.flush(
-      { code: 'ABC234', expiresAt: inMinutes(15) },
+      { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'testers' },
       { status: 201, statusText: 'Created' },
     );
     await fixture.whenStable();
@@ -184,7 +184,11 @@ describe('PlayFriend', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
-      const fixture = await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+      const fixture = await render({
+        code: 'XYZ789',
+        expiresAt: inMinutes(10),
+        factionId: 'developers',
+      });
       const element = fixture.nativeElement as HTMLElement;
 
       const copy = element.querySelector<HTMLButtonElement>('.invite button.copy')!;
@@ -219,18 +223,40 @@ describe('PlayFriend', () => {
 
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
-      .flush({ code: 'ABC234', expiresAt: inMinutes(15) }, { status: 201, statusText: 'Created' });
+      .flush(
+        { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'developers' },
+        { status: 201, statusText: 'Created' },
+      );
   });
 
   it('restores the live invite on reload, without the faction tiles', async () => {
-    const element = (await render({ code: 'XYZ789', expiresAt: inMinutes(10) }))
-      .nativeElement as HTMLElement;
+    const element = (
+      await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' })
+    ).nativeElement as HTMLElement;
 
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
     expect(element.querySelector('nav')).toBeNull();
     expect(tiles(element)).toHaveLength(0);
-    // The restored invite does not say which faction it was created with.
-    expect(element.querySelector('.invite .faction')).toBeNull();
+    // The restored invite carries its faction: the panel names it in the faction's accent.
+    const faction = element.querySelector('.invite .faction');
+    expect(text(faction)).toBe('Twoja frakcja: Developerzy');
+    expect(faction?.getAttribute('data-faction')).toBe('developers');
+  });
+
+  it("names the restored invite's faction in the current language", async () => {
+    const fixture = await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'testers',
+    });
+    const element = fixture.nativeElement as HTMLElement;
+
+    TestBed.inject(LanguageService).setLanguage('en');
+    await fixture.whenStable();
+    httpTesting.expectOne('/api/factions').flush(FACTIONS_EN);
+    await fixture.whenStable();
+
+    expect(text(element.querySelector('.invite .faction'))).toBe('Your faction: Testers');
   });
 
   it('shows a loading status, not the tiles, while the live invite is looked up', async () => {
@@ -245,14 +271,18 @@ describe('PlayFriend', () => {
 
     httpTesting
       .expectOne({ method: 'GET', url: '/api/invites/current' })
-      .flush({ code: 'XYZ789', expiresAt: inMinutes(10) });
+      .flush({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
     await fixture.whenStable();
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
     expect(tiles(element)).toHaveLength(0);
   });
 
   it('cancels the invite and returns to the lobby with a message', async () => {
-    const fixture = await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+    const fixture = await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'developers',
+    });
     const element = fixture.nativeElement as HTMLElement;
 
     element.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -264,7 +294,11 @@ describe('PlayFriend', () => {
   });
 
   it('shows an alert and keeps waiting when cancelling fails', async () => {
-    const fixture = await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+    const fixture = await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'developers',
+    });
     const element = fixture.nativeElement as HTMLElement;
 
     element.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -281,7 +315,7 @@ describe('PlayFriend', () => {
 
   it('returns to the lobby when the invite expires', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    await render({ code: 'XYZ789', expiresAt: inMinutes(2) });
+    await render({ code: 'XYZ789', expiresAt: inMinutes(2), factionId: 'developers' });
 
     vi.advanceTimersByTime(2 * 60_000 - 1);
     expect(navigate).not.toHaveBeenCalled();
@@ -291,7 +325,7 @@ describe('PlayFriend', () => {
   });
 
   it('opens the table with the pushed match once the friend joins', async () => {
-    await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+    await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
 
     // A computer match or a finished one (e.g. the resync after the socket connects) is no join.
     transport.emit(view('COMPUTER', 'IN_PROGRESS'));
@@ -383,10 +417,11 @@ describe('PlayFriend', () => {
   it('renders in English when English is chosen', async () => {
     TestBed.inject(LanguageService).setLanguage('en');
 
-    const element = (await render({ code: 'XYZ789', expiresAt: inMinutes(10) }))
-      .nativeElement as HTMLElement;
+    const element = (
+      await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' })
+    ).nativeElement as HTMLElement;
 
-    expect(text(element.querySelector('.eyebrow'))).toBe('Play a friend');
+    expect(text(element.querySelector('.faction-screen-eyebrow'))).toBe('Play a friend');
     expect(text(element.querySelector('h1'))).toBe('Invite your friend');
     expect(text(element.querySelector('.waiting'))).toBe('Waiting for your friend to join…');
     expect(text(element.querySelector('button.cancel'))).toBe('Cancel invite');
