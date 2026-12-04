@@ -176,6 +176,7 @@ export const pl: Messages = {
     },
     moveRejected: 'Ten ruch jest niedozwolony.',
     moveFailed: 'Nie udało się wykonać ruchu — spróbuj ponownie.',
+    reconnecting: 'Utracono połączenie z grą — przywracamy je…',
     resultWin: 'Wygrana',
     resultLose: 'Przegrana',
     reason: {

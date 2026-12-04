@@ -167,6 +167,7 @@ export const en: Messages = {
     },
     moveRejected: 'That move is not allowed.',
     moveFailed: 'Could not make the move — please try again.',
+    reconnecting: 'Lost the connection to the game — reconnecting…',
     resultWin: 'Victory',
     resultLose: 'Defeat',
     reason: {

@@ -115,6 +115,22 @@ describe('MatchTable reconnect (real transport)', () => {
     return { fixture, client };
   }
 
+  /** The table's first load, with the socket not connected yet. */
+  async function loaded(match: MatchView): Promise<{
+    fixture: ComponentFixture<MatchTable>;
+    client: FakeStompClient;
+  }> {
+    const fixture = TestBed.createComponent(MatchTable);
+    await fixture.whenStable();
+    httpTesting.expectOne({ method: 'GET', url: CURRENT }).flush(match);
+    await fixture.whenStable();
+    return { fixture, client: clients[clients.length - 1] };
+  }
+
+  function connectionNotice(element: HTMLElement): Element | null {
+    return element.querySelector('app-notice');
+  }
+
   /** The socket drops and stompjs reconnects; the transport's resync GET is left in flight. */
   async function dropAndReconnect(client: FakeStompClient): Promise<void> {
     client.dropSocket();
@@ -186,5 +202,59 @@ describe('MatchTable reconnect (real transport)', () => {
 
     expect(turnText(element)).toBe('Tura 2 — tura przeciwnika');
     expect(element.querySelector('.message')).toBeNull();
+  });
+
+  describe('connection notice', () => {
+    const RECONNECTING = 'Utracono połączenie z grą — przywracamy je…';
+
+    it('is hidden before the first connect', async () => {
+      const { fixture } = await loaded(matchView(1, 1));
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(turnText(element)).toBe('Tura 1 — Twoja tura');
+      expect(connectionNotice(element)).toBeNull();
+    });
+
+    it('is hidden when the first connect is refused', async () => {
+      const { fixture, client } = await loaded(matchView(1, 1));
+      const element = fixture.nativeElement as HTMLElement;
+
+      await client.refuseConnect();
+      // The transport probes the session after a refused attempt; it is still signed in.
+      httpTesting
+        .expectOne({ method: 'GET', url: '/api/me' })
+        .flush({ provider: 'github', displayName: 'Ada' });
+      await fixture.whenStable();
+
+      expect(connectionNotice(element)).toBeNull();
+    });
+
+    it('is shown while an established socket is down', async () => {
+      const { fixture, client } = await connected(matchView(1, 1));
+      const element = fixture.nativeElement as HTMLElement;
+      expect(connectionNotice(element)).toBeNull();
+
+      client.dropSocket();
+      await fixture.whenStable();
+
+      const notice = connectionNotice(element);
+      expect(text(notice)).toBe(RECONNECTING);
+      expect(notice?.getAttribute('role')).toBe('alert');
+    });
+
+    it('is hidden again after the reconnect', async () => {
+      const { fixture, client } = await connected(matchView(1, 1));
+      const element = fixture.nativeElement as HTMLElement;
+      client.dropSocket();
+      await fixture.whenStable();
+      expect(text(connectionNotice(element))).toBe(RECONNECTING);
+
+      await client.acceptConnect();
+      httpTesting.expectOne({ method: 'GET', url: CURRENT }).flush(matchView(2, 2, 'OPPONENT'));
+      await fixture.whenStable();
+
+      expect(connectionNotice(element)).toBeNull();
+      expect(turnText(element)).toBe('Tura 2 — tura przeciwnika');
+    });
   });
 });

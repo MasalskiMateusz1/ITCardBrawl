@@ -192,6 +192,22 @@ ul {
   color: var(--color-danger);
 }
 
+/*
+ * The lost-connection notice floats over the top of the board, above its overlays, so it never
+ * takes space in the grid. The panel behind it keeps the notice's translucent tint readable.
+ */
+.connection {
+  position: absolute;
+  top: var(--space-3);
+  inset-inline: 0;
+  z-index: 7;
+  width: fit-content;
+  margin-inline: auto;
+  border-radius: var(--radius-notice);
+  background-color: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+}
+
 /* End turn: .btn-primary .btn-md (styles.css), at the turn bar's 48px. */
 .end-turn {
   height: 48px;

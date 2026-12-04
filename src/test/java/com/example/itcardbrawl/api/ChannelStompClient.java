@@ -116,10 +116,30 @@ final class ChannelStompClient implements AutoCloseable {
 	 * the acknowledgement. A rejected frame throws from here: the channel interceptors run on the sending thread.
 	 */
 	void connect(String registrationId, String principalName, String displayName, String xsrfHeader) {
+		connect(registrationId, principalName, displayName, xsrfHeader, null);
+	}
+
+	/**
+	 * CONNECT with the session's CSRF token and a {@code heart-beat:<cx>,<cy>} header, then returns the server's
+	 * acknowledgement (or {@code null} when none arrives).
+	 */
+	Message<?> connectWithHeartbeat(String registrationId, String principalName, String displayName,
+			long[] heartbeat) throws InterruptedException {
+		connect(registrationId, principalName, displayName, csrfToken, heartbeat);
+		return next(SimpMessageType.CONNECT_ACK, null);
+	}
+
+	private void connect(String registrationId, String principalName, String displayName, String xsrfHeader,
+			long[] heartbeat) {
 		identify(registrationId, principalName, displayName);
 		StompHeaderAccessor accessor = accessor(StompCommand.CONNECT);
 		if (xsrfHeader != null) {
 			accessor.setNativeHeader("X-XSRF-TOKEN", xsrfHeader);
+		}
+		if (heartbeat != null) {
+			accessor.setHeartbeat(heartbeat[0], heartbeat[1]);
+			// StompSubProtocolHandler copies a CONNECT's heart-beat header into this header for the broker.
+			accessor.setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER, accessor.getHeartbeat());
 		}
 		Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 		inbound.send(message);

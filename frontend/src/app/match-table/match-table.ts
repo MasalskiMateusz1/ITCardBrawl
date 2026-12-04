@@ -37,6 +37,7 @@ import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
 import { Messages } from '../i18n/messages';
 import { Card } from '../ui/card/card';
+import { Notice } from '../ui/notice/notice';
 import { ActiveEventsList } from './active-events-list/active-events-list';
 import { AimArrow } from './aim-arrow/aim-arrow';
 import { BoardOverlay } from './board-overlay/board-overlay';
@@ -211,6 +212,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     TurnTimer,
     ZoneSide,
     LanguageSwitch,
+    Notice,
   ],
   selector: 'app-match-table',
   styleUrl: './match-table.css',
@@ -271,6 +273,11 @@ export class MatchTable {
   });
 
   protected readonly finished = computed(() => this.match()?.status === 'FINISHED');
+  /**
+   * An established match connection is lost and being restored: never before the first CONNECT
+   * succeeded, nor while a first attempt is refused (see `MatchConnection`).
+   */
+  protected readonly connectionLost = computed(() => this.transport.connection() === 'down');
   /**
    * The graveyard overlay opened from a status panel, or the active events overlay opened from a
    * zone's event stack; `null` when none is. It stacks above the game-over overlay, which renders

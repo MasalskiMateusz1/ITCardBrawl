@@ -153,6 +153,18 @@ class MatchMessagingTests {
 		assertThat(ack).as("serwer potwierdza CONNECT").isNotNull();
 	}
 
+	// --- Heartbeats ---
+
+	@Test
+	void connectAskingForHeartbeatsIsAnsweredWithHeartbeatsBothWays() throws Exception {
+		Message<?> ack = stomp().connectWithHeartbeat("github", freshName(), "Gracz", new long[] {10_000, 10_000});
+
+		assertThat(ack).as("serwer potwierdza CONNECT").isNotNull();
+		assertThat(SimpMessageHeaderAccessor.getHeartbeat(ack.getHeaders()))
+			.as("broker uzgadnia heartbeaty co 10 s w obie strony")
+			.containsExactly(10_000L, 10_000L);
+	}
+
 	// --- Subscriptions ---
 
 	@Test

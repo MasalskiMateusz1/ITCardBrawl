@@ -471,24 +471,24 @@ None. The version field is additive, the state is in memory, and old SPA bundles
 
 #### Automated
 
-- [x] 3.1 The leftover-`moveFailed` case was red before the fix
-- [x] 3.2 The new reconnect spec passes
-- [x] 3.3 The transport spec keeps its test count
-- [x] 3.4 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 3.5 A deliberate break is caught (unversioned resync answer)
+- [x] 3.1 The leftover-`moveFailed` case was red before the fix — 9a1fcb4
+- [x] 3.2 The new reconnect spec passes — 9a1fcb4
+- [x] 3.3 The transport spec keeps its test count — 9a1fcb4
+- [x] 3.4 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 9a1fcb4
+- [x] 3.5 A deliberate break is caught (unversioned resync answer) — 9a1fcb4
 
 ### Phase 4: Connection notice and heartbeats
 
 #### Automated
 
-- [ ] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 4.2 Backend tests pass: `./mvnw -B verify`
-- [ ] 4.3 Production build passes: `cd frontend && npm run build`
-- [ ] 4.4 The visual suites are unchanged
+- [x] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 4.2 Backend tests pass: `./mvnw -B verify`
+- [x] 4.3 Production build passes: `cd frontend && npm run build`
+- [x] 4.4 The visual suites are unchanged
 
 #### Manual
 
-- [ ] 4.5 Two browsers: interrupting the socket shows the notice, clears it on reconnect, and both boards agree without a reload
+- [x] 4.5 Two browsers: interrupting the socket shows the notice, clears it on reconnect, and both boards agree without a reload
 
 ### Phase 5: Socket-drop e2e
 
