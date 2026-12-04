@@ -481,22 +481,22 @@ None. The version field is additive, the state is in memory, and old SPA bundles
 
 #### Automated
 
-- [x] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 4.2 Backend tests pass: `./mvnw -B verify`
-- [x] 4.3 Production build passes: `cd frontend && npm run build`
-- [x] 4.4 The visual suites are unchanged
+- [x] 4.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 6bc28b3
+- [x] 4.2 Backend tests pass: `./mvnw -B verify` — 6bc28b3
+- [x] 4.3 Production build passes: `cd frontend && npm run build` — 6bc28b3
+- [x] 4.4 The visual suites are unchanged — 6bc28b3
 
 #### Manual
 
-- [x] 4.5 Two browsers: interrupting the socket shows the notice, clears it on reconnect, and both boards agree without a reload
+- [x] 4.5 Two browsers: interrupting the socket shows the notice, clears it on reconnect, and both boards agree without a reload — 6bc28b3
 
 ### Phase 5: Socket-drop e2e
 
 #### Automated
 
-- [ ] 5.1 The new e2e passes
-- [ ] 5.2 The scenario is stable over 10 repeats
-- [ ] 5.3 The full e2e and visual suites pass on Linux
+- [x] 5.1 The new e2e passes
+- [x] 5.2 The scenario is stable over 10 repeats
+- [x] 5.3 The full e2e and visual suites pass on Linux
 
 ### Phase 6: Document the pattern
 
