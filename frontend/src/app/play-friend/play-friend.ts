@@ -45,14 +45,17 @@ export class PlayFriend {
   protected readonly loadingFactions = signal(true);
   protected readonly invite = signal<Invite | null>(null);
   /**
-   * The faction the invite was created with. Unknown after a reload: the restored invite
-   * (GET /api/invites/current) does not carry it.
+   * The faction the invite is played with (also after a reload: the restored invite carries it).
+   * Its name is looked up in the current factions, so it follows the language; until they load (or
+   * if they fail) the id stands in.
    */
-  private readonly inviteFactionId = signal<string | null>(null);
-  /** Looked up in the current factions, so its name follows the language. */
   protected readonly inviteFaction = computed(() => {
-    const id = this.inviteFactionId();
-    return this.factions().find((faction) => faction.id === id) ?? null;
+    const invite = this.invite();
+    if (invite === null) {
+      return null;
+    }
+    const faction = this.factions().find((candidate) => candidate.id === invite.factionId);
+    return { id: invite.factionId, name: faction?.name ?? invite.factionId };
   });
   /** The host's live invite is being looked up (on entry): nothing to choose yet. */
   protected readonly restoring = signal(true);
@@ -124,10 +127,7 @@ export class PlayFriend {
       .create(factionId)
       .pipe(finalize(() => this.creatingFactionId.set(null)))
       .subscribe({
-        next: (invite) => {
-          this.inviteFactionId.set(factionId);
-          this.waitFor(invite);
-        },
+        next: (invite) => this.waitFor(invite),
         error: (error: unknown) => {
           if (isStatus(error, 409)) {
             this.error.set('busy');

@@ -1,42 +1,86 @@
-<header class="screen-header">
-  <app-brand-mark size="md" />
-  <div class="tools">
-    <app-language-switch />
-    <a class="btn back" routerLink="/">{{ texts().joinMatch.backToLobby }}</a>
-  </div>
-</header>
+<main class="faction-screen" data-faction="neutral">
+  <header class="faction-screen-header">
+    <a class="btn" routerLink="/">
+      <svg
+        class="faction-screen-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M15 6l-6 6 6 6"></path>
+      </svg>
+      {{ texts().joinMatch.menu }}
+    </a>
+    <div class="faction-screen-titles">
+      <p class="faction-screen-eyebrow">{{ texts().joinMatch.eyebrow }}</p>
+      <h1 class="faction-screen-title">{{ texts().joinMatch.heading }}</h1>
+    </div>
+    <app-language-switch class="faction-screen-language" />
+  </header>
 
-<h1>{{ texts().joinMatch.title }}</h1>
-
-@if (invite(); as host) {
-  <section class="host">
-    @if (host.hostAvatarUrl !== null) {
-      <img [src]="host.hostAvatarUrl" alt="" referrerpolicy="no-referrer" width="48" height="48" />
-    }
-    <p class="invited-by">{{ texts().joinMatch.invitedBy(host.hostName) }}</p>
-    @if (hostFaction(); as faction) {
-      <p class="host-faction">{{ texts().joinMatch.hostFaction(faction) }}</p>
-    }
-  </section>
-
-  @if (!gone()) {
-    <app-faction-picker
-      [legend]="texts().joinMatch.chooseFaction"
-      [factions]="factions()"
-      [selected]="selectedFactionId()"
-      (selectedChange)="select($event)"
-    />
-    <button
-      type="button"
-      class="join"
-      [disabled]="selectedFactionId() === null || factions().length === 0 || joining()"
-      (click)="join()"
-    >
-      {{ texts().joinMatch.join }}
-    </button>
+  @if (invite(); as host) {
+    <section class="host">
+      @if (host.hostAvatarUrl !== null) {
+        <img
+          [src]="host.hostAvatarUrl"
+          alt=""
+          referrerpolicy="no-referrer"
+          width="32"
+          height="32"
+        />
+      }
+      <p class="invited-by">{{ texts().joinMatch.invitedBy(host.hostName) }}</p>
+      @if (hostFaction(); as faction) {
+        <p class="host-faction" [attr.data-faction]="faction.id">
+          {{ texts().joinMatch.hostFaction }}:
+          <span class="faction-name">{{ faction.name }}</span>
+        </p>
+      }
+    </section>
   }
-}
 
-@if (errorText(); as text) {
-  <p class="message">{{ text }}</p>
-}
+  @if (errorText(); as text) {
+    <app-notice kind="danger">{{ text }}</app-notice>
+  }
+
+  @if (gone()) {
+    <!-- The code is gone: nothing to join, only the way back. -->
+  } @else if (loadingInvite() || loadingFactions()) {
+    <p class="loading" role="status">{{ texts().joinMatch.loading }}</p>
+  } @else if (invite() !== null && factions().length > 0) {
+    <nav class="tile-grid" [attr.aria-label]="texts().joinMatch.factionsLabel">
+      @for (faction of factions(); track faction.id) {
+        <button
+          appFactionTile
+          [faction]="faction"
+          [pillLabel]="texts().joinMatch.join"
+          [accessibleName]="texts().joinMatch.joinAs(faction.name)"
+          [disabled]="joining()"
+          [busyLabel]="joiningFactionId() === faction.id ? texts().joinMatch.joining : null"
+          (click)="join(faction.id)"
+        ></button>
+      }
+    </nav>
+  }
+
+  <footer class="faction-screen-footer">
+    <svg
+      class="faction-screen-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path>
+      <path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path>
+    </svg>
+    <p>{{ gone() ? texts().joinMatch.footerGone : texts().joinMatch.footerHint }}</p>
+  </footer>
+</main>
