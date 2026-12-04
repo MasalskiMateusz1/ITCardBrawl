@@ -154,8 +154,8 @@ Every `.as(...)` names the step and the seed (Polish), so a failure reproduces f
 
 (Appended by each rollout phase's final sub-phase: 2–3 lines on anything surprising it taught.)
 
-- **Phase 1 (PvP sync contract):** the move-vs-sweep publish race was real: the race test was red before the fix (the waiting player's last view showed turn 1 while the store held turn 2). `MatchUpdates` now publishes per match under a lock and drops a push older than the last version sent to that side (the mover gets the current stored state with its `requestId` instead); `MatchStore.update` must not bump the version when the change returns `current` (expiry is a no-op read), and equal versions still publish because a rematch re-publishes the same finished entry.
-- Phase 3 inherits: the sweep race is covered at publish level; time-driven endings (abandonment after consecutive timeouts, resign rules) are not. Also seen: the SPA turn clock drifts in a background tab (follow-up in `context/changes/testing-pvp-sync-contract/change.md` Notes).
+- **Phase 1 (PvP sync contract):** the move-vs-sweep publish race was real (red before the fix). Pushes now follow commit order through an entry version: per match and side, a strictly older push is dropped, and the mover gets the stored state with its `requestId` instead. Views are rendered outside the per-match lock, because rendering under it deadlocked against `RematchService`.
+- Phase 3 inherits: the sweep race is covered at publish level, but time-driven endings (abandonment, resign rules) are not. The SPA turn clock drifts in a background tab (follow-up in `context/changes/testing-pvp-sync-contract/change.md`).
 
 ## 7. What We Deliberately Don't Test
 

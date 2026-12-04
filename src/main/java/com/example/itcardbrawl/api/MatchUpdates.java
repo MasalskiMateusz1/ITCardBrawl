@@ -28,6 +28,11 @@ import org.springframework.stereotype.Component;
  * current stored state with their {@code requestId} instead, so their request is still answered, and everyone else
  * gets nothing. An outcome of the same version is published (e.g. a change of the rematch offer on a finished match).
  * The bookkeeping of a match is dropped once the match is gone from the store.
+ *
+ * <p>Views are rendered before the per-match lock is taken, and the lock covers only the version check, the publish
+ * and recording the version. Rendering a finished match reads the rematch state under the {@link MatchService}
+ * monitor, while {@link RematchService} fires its changes (which take this lock) holding that monitor: rendering under
+ * the lock would take the two in opposite orders and could deadlock.
  */
 @Component
 public class MatchUpdates {
@@ -59,22 +64,24 @@ public class MatchUpdates {
 	 */
 	public void moved(MatchOutcome outcome, String moverKey, String requestId, Language moverLanguage) {
 		UUID matchId = outcome.match().id();
+		Map<Match.Side, String> players = matchService.players(matchId);
+		Map<Match.Side, MatchPush> pushes = new EnumMap<>(Match.Side.class);
+		players.forEach((side, playerKey) -> pushes.put(side, playerKey.equals(moverKey)
+				? new MatchPush(requestId, renderer.render(outcome, moverLanguage))
+				: new MatchPush(null, renderer.render(outcome.seenBy(side), languages.of(playerKey)))));
 		Map<Match.Side, Long> versions = versions(matchId);
+		Match.Side outdatedMover = null;
 		synchronized (versions) {
-			Map<Match.Side, String> players = matchService.players(matchId);
-			players.forEach((side, playerKey) -> {
-				if (!playerKey.equals(moverKey)) {
-					publish(versions, outcome, side, playerKey);
-					return;
+			for (Map.Entry<Match.Side, String> player : players.entrySet()) {
+				Match.Side side = player.getKey();
+				if (!send(versions, outcome.version(), side, player.getValue(), pushes.get(side))
+						&& player.getValue().equals(moverKey)) {
+					outdatedMover = side;
 				}
-				// An outdated answer is replaced by the stored state, so the mover still gets their requestId.
-				Optional<MatchOutcome> answer = outdated(versions, outcome, side)
-						? matchService.stored(matchId, side) : Optional.of(outcome);
-				answer.ifPresent(current -> {
-					publisher.publish(playerKey, new MatchPush(requestId, renderer.render(current, moverLanguage)));
-					versions.put(side, current.version());
-				});
-			});
+			}
+		}
+		if (outdatedMover != null) {
+			answerWithStored(matchId, outdatedMover, moverKey, requestId, moverLanguage, versions);
 		}
 	}
 
@@ -83,13 +90,19 @@ public class MatchUpdates {
 	 * {@code exceptKey}, who already got it as the answer to their request ({@code null}: everyone).
 	 */
 	public void changed(MatchOutcome outcome, String exceptKey) {
+		Map<Match.Side, String> recipients = new EnumMap<>(Match.Side.class);
+		outcome.playerKeys().forEach((side, playerKey) -> {
+			if (!playerKey.equals(exceptKey)) {
+				recipients.put(side, playerKey);
+			}
+		});
+		Map<Match.Side, MatchPush> pushes = new EnumMap<>(Match.Side.class);
+		recipients.forEach((side, playerKey) -> pushes.put(side,
+				new MatchPush(null, renderer.render(outcome.seenBy(side), languages.of(playerKey)))));
 		Map<Match.Side, Long> versions = versions(outcome.match().id());
 		synchronized (versions) {
-			outcome.playerKeys().forEach((side, playerKey) -> {
-				if (!playerKey.equals(exceptKey)) {
-					publish(versions, outcome, side, playerKey);
-				}
-			});
+			recipients.forEach((side, playerKey) -> send(versions, outcome.version(), side, playerKey,
+					pushes.get(side)));
 		}
 	}
 
@@ -114,20 +127,33 @@ public class MatchUpdates {
 		return published.computeIfAbsent(matchId, id -> new EnumMap<>(Match.Side.class));
 	}
 
-	// The side has already been sent a state committed after this one.
-	private static boolean outdated(Map<Match.Side, Long> versions, MatchOutcome outcome, Match.Side side) {
-		Long last = versions.get(side);
-		return last != null && outcome.version() < last;
+	// An outdated answer is replaced by the stored state, so the mover still gets their requestId. Rendered outside
+	// the lock like every view; read again if a newer state was published to the mover meanwhile.
+	private void answerWithStored(UUID matchId, Match.Side side, String moverKey, String requestId, Language language,
+			Map<Match.Side, Long> versions) {
+		Optional<MatchOutcome> current = matchService.stored(matchId, side);
+		while (current.isPresent()) {
+			MatchPush push = new MatchPush(requestId, renderer.render(current.get(), language));
+			synchronized (versions) {
+				if (send(versions, current.get().version(), side, moverKey, push)) {
+					return;
+				}
+			}
+			current = matchService.stored(matchId, side);
+		}
 	}
 
-	// The same state change rendered for another member: only the viewer differs. Dropped when outdated for them.
-	private void publish(Map<Match.Side, Long> versions, MatchOutcome outcome, Match.Side side, String playerKey) {
-		if (outdated(versions, outcome, side)) {
-			return;
+	// Publishes the push unless the side has already been sent a state committed after this one; records the version.
+	// Called under the match's lock.
+	private boolean send(Map<Match.Side, Long> versions, long version, Match.Side side, String playerKey,
+			MatchPush push) {
+		Long last = versions.get(side);
+		if (last != null && version < last) {
+			return false;
 		}
-		MatchView view = renderer.render(outcome.seenBy(side), languages.of(playerKey));
-		publisher.publish(playerKey, new MatchPush(null, view));
-		versions.put(side, outcome.version());
+		publisher.publish(playerKey, push);
+		versions.put(side, version);
+		return true;
 	}
 
 }

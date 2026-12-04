@@ -192,6 +192,16 @@ class PvpPublishOrderTests {
 		release.countDown();
 		assertThat(published.await(GATE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
 			.as("publikacja ruchu kończy się (seed %d)", SEED).isTrue();
+		// The mover's answer is awaited with the full receive timeout (a slow runner may need longer than the silence
+		// window); whatever follows it is drained as for the waiting player.
+		DocumentContext answer;
+		do {
+			Message<?> next = members.get(mover).next(SimpMessageType.MESSAGE, MATCH);
+			assertThat(next).as("ruszający dostaje odpowiedź z requestId %s (seed %d)", requestId, SEED).isNotNull();
+			answer = json(next);
+			pushes.get(mover).add(answer);
+		}
+		while (!requestId.equals(answer.read("$.requestId")));
 		for (Side side : Side.values()) {
 			pushes.get(side).addAll(rest(members.get(side)));
 		}
