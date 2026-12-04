@@ -433,8 +433,8 @@ None. State is in memory, and the version starts at 0 for new entries. Coordinat
 
 #### Automated
 
-- [x] 5.1 §6.1 no longer reads "TBD"
+- [x] 5.1 §6.1 no longer reads "TBD" — 4afa0ed
 
 #### Manual
 
-- [x] 5.2 A reader can follow §6.1 alone to add a new two-player rejection test
+- [x] 5.2 A reader can follow §6.1 alone to add a new two-player rejection test — 4afa0ed
