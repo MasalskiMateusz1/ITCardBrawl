@@ -210,10 +210,10 @@ public class MatchLogFormatter {
 		};
 	}
 
-	// "3 tury z rzędu bez ruchu" / "3 turns in a row timed out".
+	// "czas tury minął 3 razy z rzędu" / "3 turns in a row timed out".
 	private static String timeoutsPl() {
 		int count = MatchRules.ABANDON_AFTER_TIMEOUTS;
-		return "%d %s z rzędu bez ruchu".formatted(count, PolishNumberForms.form(count, "tura", "tury", "tur"));
+		return "czas tury minął %d %s z rzędu".formatted(count, PolishNumberForms.form(count, "raz", "razy", "razy"));
 	}
 
 	private static String timeoutsEn() {

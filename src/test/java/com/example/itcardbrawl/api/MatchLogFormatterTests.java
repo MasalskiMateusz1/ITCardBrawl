@@ -291,11 +291,11 @@ class MatchLogFormatterTests {
 		assertThat(formatter.format(resigned, Side.OPPONENT, Language.PL)).isEqualTo("Przegrywasz: poddajesz partię");
 		assertThat(formatter.format(resigned, Side.OPPONENT, Language.EN)).isEqualTo("You lose: you resigned");
 		assertThat(formatter.format(abandoned, Side.PLAYER, Language.PL))
-			.isEqualTo("Wygrywasz: przeciwnik opuścił partię — 3 tury z rzędu bez ruchu");
+			.isEqualTo("Wygrywasz: przeciwnik opuścił partię — czas tury minął 3 razy z rzędu");
 		assertThat(formatter.format(abandoned, Side.PLAYER, Language.EN))
 			.isEqualTo("You win: your opponent abandoned the match — 3 turns in a row timed out");
 		assertThat(formatter.format(abandoned, Side.OPPONENT, Language.PL))
-			.isEqualTo("Przegrywasz: opuszczasz partię — 3 tury z rzędu bez ruchu");
+			.isEqualTo("Przegrywasz: opuszczasz partię — czas tury minął 3 razy z rzędu");
 		assertThat(formatter.format(abandoned, Side.OPPONENT, Language.EN))
 			.isEqualTo("You lose: you abandoned the match — 3 turns in a row timed out");
 	}

@@ -4080,8 +4080,16 @@ describe('MatchTable', () => {
       const cases: [Side, EndReason, string][] = [
         ['PLAYER', 'RESIGNED', 'Wygrywasz: przeciwnik się poddał'],
         ['OPPONENT', 'RESIGNED', 'Przegrywasz: poddajesz partię'],
-        ['PLAYER', 'ABANDONED', 'Wygrywasz: przeciwnik opuścił partię — 3 tury z rzędu bez ruchu'],
-        ['OPPONENT', 'ABANDONED', 'Przegrywasz: opuszczasz partię — 3 tury z rzędu bez ruchu'],
+        [
+          'PLAYER',
+          'ABANDONED',
+          'Wygrywasz: przeciwnik opuścił partię — czas tury minął 3 razy z rzędu',
+        ],
+        [
+          'OPPONENT',
+          'ABANDONED',
+          'Przegrywasz: opuszczasz partię — czas tury minął 3 razy z rzędu',
+        ],
       ];
       const fixture = await renderFixture(finished('PLAYER', 'RESIGNED', 'PVP'));
       const element = fixture.nativeElement as HTMLElement;

@@ -13,6 +13,11 @@ function turns(n: number): string {
   return `${n} tur`;
 }
 
+/** Polish form of "raz" after a count: 1 raz, otherwise razy. */
+function times(n: number): string {
+  return n === 1 ? `${n} raz` : `${n} razy`;
+}
+
 export const pl: Messages = {
   shell: {
     languageGroup: 'Język',
@@ -186,8 +191,8 @@ export const pl: Messages = {
     resigned: (won) => (won ? 'Wygrywasz: przeciwnik się poddał' : 'Przegrywasz: poddajesz partię'),
     abandoned: (won, n) =>
       won
-        ? `Wygrywasz: przeciwnik opuścił partię — ${turns(n)} z rzędu bez ruchu`
-        : `Przegrywasz: opuszczasz partię — ${turns(n)} z rzędu bez ruchu`,
+        ? `Wygrywasz: przeciwnik opuścił partię — czas tury minął ${times(n)} z rzędu`
+        : `Przegrywasz: opuszczasz partię — czas tury minął ${times(n)} z rzędu`,
     rematch: 'Rewanż',
     waitingRematch: 'Czekamy na przeciwnika…',
     cancelRematch: 'Anuluj',
