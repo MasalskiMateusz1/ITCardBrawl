@@ -1479,6 +1479,22 @@ describe('MatchTable', () => {
     expect(handCards(element).length).toBe(5);
   });
 
+  it('keeps an error other than "moveFailed" through a reconnect', async () => {
+    const fixture = await renderFixture(matchView());
+    const element = fixture.nativeElement as HTMLElement;
+
+    playButtons(element)[0].click();
+    await fixture.whenStable();
+    transport.expectSend('play').fail('REJECTED');
+    await fixture.whenStable();
+    transport.setConnection('down');
+    await fixture.whenStable();
+    transport.setConnection('up');
+    await fixture.whenStable();
+
+    expect(text(element.querySelector('.message'))).toBe('Ten ruch jest niedozwolony.');
+  });
+
   it('shows "moveFailed" on a server error', async () => {
     const fixture = await renderFixture(matchView());
     const element = fixture.nativeElement as HTMLElement;

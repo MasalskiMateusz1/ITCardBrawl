@@ -604,6 +604,17 @@ export class MatchTable {
         }
       });
     });
+    // A reconnect (down → up): a move failed by the drop may have been applied, and the resync
+    // that follows the reconnect shows the board as it is, so its "moveFailed" no longer holds.
+    // Other errors are not about the connection and stay.
+    let connection = this.transport.connection();
+    effect(() => {
+      const previous = connection;
+      connection = this.transport.connection();
+      if (previous === 'down' && connection === 'up' && untracked(this.error) === 'moveFailed') {
+        untracked(() => this.error.set(null));
+      }
+    });
     // A target button removed while hovered never fires mouseleave: reset once aiming ends.
     effect(() => {
       if (!this.targeting()) {

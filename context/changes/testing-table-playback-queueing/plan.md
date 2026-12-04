@@ -462,20 +462,20 @@ None. The version field is additive, the state is in memory, and old SPA bundles
 
 #### Automated
 
-- [x] 2.1 Races A, B, C and the leak test were red before the fix
-- [x] 2.2 The table spec passes
-- [x] 2.3 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 2.4 A deliberate break is caught (version check removed from the drain)
+- [x] 2.1 Races A, B, C and the leak test were red before the fix — dc605a2
+- [x] 2.2 The table spec passes — dc605a2
+- [x] 2.3 Frontend tests pass: `cd frontend && npx ng test --watch=false` — dc605a2
+- [x] 2.4 A deliberate break is caught (version check removed from the drain) — dc605a2
 
 ### Phase 3: Reconnect through the real transport
 
 #### Automated
 
-- [ ] 3.1 The leftover-`moveFailed` case was red before the fix
-- [ ] 3.2 The new reconnect spec passes
-- [ ] 3.3 The transport spec keeps its test count
-- [ ] 3.4 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 3.5 A deliberate break is caught (unversioned resync answer)
+- [x] 3.1 The leftover-`moveFailed` case was red before the fix
+- [x] 3.2 The new reconnect spec passes
+- [x] 3.3 The transport spec keeps its test count
+- [x] 3.4 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 3.5 A deliberate break is caught (unversioned resync answer)
 
 ### Phase 4: Connection notice and heartbeats
 

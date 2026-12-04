@@ -1,6 +1,7 @@
+import { signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { MatchErrorCode, MatchError, MatchMoveRequest, MatchPush, MatchView } from './match';
-import { MatchTransport } from './match-transport';
+import { MatchConnection, MatchTransport } from './match-transport';
 
 type MoveKind = MatchMoveRequest['kind'];
 
@@ -51,6 +52,9 @@ export class FakeMatchTransport extends MatchTransport {
   private readonly errorSubject = new Subject<MatchError>();
   readonly views = this.viewSubject.asObservable();
   readonly errors = this.errorSubject.asObservable();
+  /** Starts `up` (the fake has no socket); a spec moves it with `setConnection`. */
+  private readonly connectionState = signal<MatchConnection>('up');
+  readonly connection = this.connectionState.asReadonly();
   private nextRequest = 0;
   private sends: FakeSend[] = [];
   private resyncs: FakeResync[] = [];
@@ -126,6 +130,11 @@ export class FakeMatchTransport extends MatchTransport {
       throw new Error('No move was sent');
     }
     this.lastSend.reply(view);
+  }
+
+  /** Sets the connection state, as the socket opening, dropping or coming back would. */
+  setConnection(state: MatchConnection): void {
+    this.connectionState.set(state);
   }
 
   /** Emits a view; without `requestId` it is one no move asked for (a resync or a push). */
