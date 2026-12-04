@@ -748,14 +748,14 @@ The `fullscreen` route data is removed together with its only reader.
 
 #### Automated
 
-- [x] 7.1 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 7.2 Production build passes without a component style budget warning
-- [x] 7.3 Screenshot suites pass against committed baselines: `cd frontend && npm run e2e`
-- [x] 7.4 Hard-coded-value scan on all four views is clean
-- [ ] 7.5 CI e2e job is green on the PR
+- [x] 7.1 Frontend tests pass: `cd frontend && npx ng test --watch=false` — a7b1720
+- [x] 7.2 Production build passes without a component style budget warning — a7b1720
+- [x] 7.3 Screenshot suites pass against committed baselines: `cd frontend && npm run e2e` — a7b1720
+- [x] 7.4 Hard-coded-value scan on all four views is clean — a7b1720
+- [x] 7.5 CI e2e job is green on the PR — a7b1720 (PR #6)
 
 #### Manual
 
-- [x] 7.6 `state-matrix.md` has every cell shown or N/A with a reason, and each screenshot matches its cell
-- [x] 7.7 Muted text on `--color-panel-glass` and `--color-ground` has at least 4.5:1 contrast
-- [x] 7.8 Baselines at 1440×900 compared side by side with the four artboards
+- [x] 7.6 `state-matrix.md` has every cell shown or N/A with a reason, and each screenshot matches its cell — a7b1720
+- [x] 7.7 Muted text on `--color-panel-glass` and `--color-ground` has at least 4.5:1 contrast — a7b1720
+- [x] 7.8 Baselines at 1440×900 compared side by side with the four artboards — a7b1720
