@@ -38,23 +38,7 @@
   background-color: var(--color-slot-fill);
 }
 
+/* Type and pulse come from the shared .loading (styles.css); the board frames it as a zone. */
 .loading {
-  margin: 0;
   padding: var(--space-4) var(--space-5);
-  color: var(--color-text-secondary);
-  font-family: var(--font-display);
-  font-weight: 600;
-  animation: loading-pulse 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes loading-pulse {
-  to {
-    color: var(--color-text-muted);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .loading {
-    animation: none;
-  }
 }

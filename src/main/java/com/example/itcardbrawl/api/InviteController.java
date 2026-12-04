@@ -105,11 +105,11 @@ public class InviteController {
 	public record InviteRequest(String factionId) {
 	}
 
-	/** The host's invite: the code to share and when it stops working. */
-	public record InviteView(String code, Instant expiresAt) {
+	/** The host's invite: the code to share, when it stops working and the faction the host plays it with. */
+	public record InviteView(String code, Instant expiresAt, String factionId) {
 
 		static InviteView of(Invite invite) {
-			return new InviteView(invite.code(), invite.expiresAt());
+			return new InviteView(invite.code(), invite.expiresAt(), invite.hostFactionId());
 		}
 
 	}

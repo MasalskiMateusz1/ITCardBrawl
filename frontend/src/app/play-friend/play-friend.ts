@@ -8,8 +8,10 @@ import { GameService } from '../game/game.service';
 import { Invite, InviteService } from '../game/invite.service';
 import { FactionSummary, MatchView } from '../game/match';
 import { MatchTransport } from '../game/match-transport';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
-import { FactionPicker } from '../ui/faction-picker/faction-picker';
+import { FactionTile } from '../ui/faction-tile/faction-tile';
+import { Notice } from '../ui/notice/notice';
 
 type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy';
 
@@ -17,13 +19,14 @@ type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy';
 export type InviteEnd = 'expired' | 'cancelled';
 
 /**
- * The host's side of a match against a friend: pick a faction, create an invite (a code and a
- * `/join/<code>` link), and wait. A reload restores the live invite (GET /api/invites/current).
+ * The host's side of a match against a friend, laid out like the faction select screen: clicking a
+ * faction tile creates the invite as that faction (a code and a `/join/<code>` link), then the
+ * screen shows the invite and waits. A reload restores the live invite (GET /api/invites/current).
  * While waiting the screen listens on the match transport: the push of the new match, once the
  * friend joins, opens the table. The invite's expiry or a cancel returns to the lobby with a message.
  */
 @Component({
-  imports: [RouterLink, FactionPicker],
+  imports: [FactionTile, LanguageSwitch, Notice, RouterLink],
   selector: 'app-play-friend',
   styleUrl: './play-friend.css',
   templateUrl: './play-friend.html',
@@ -38,11 +41,28 @@ export class PlayFriend {
 
   protected readonly texts = this.languageService.texts;
   protected readonly factions = signal<FactionSummary[]>([]);
-  protected readonly selectedFactionId = signal<string | null>(null);
+  /** No answer to the first factions request yet (loading differs from a loaded empty list). */
+  protected readonly loadingFactions = signal(true);
   protected readonly invite = signal<Invite | null>(null);
+  /**
+   * The faction the invite is played with (also after a reload: the restored invite carries it).
+   * Its name is looked up in the current factions, so it follows the language; until they load (or
+   * if they fail) the id stands in.
+   */
+  protected readonly inviteFaction = computed(() => {
+    const invite = this.invite();
+    if (invite === null) {
+      return null;
+    }
+    const faction = this.factions().find((candidate) => candidate.id === invite.factionId);
+    return { id: invite.factionId, name: faction?.name ?? invite.factionId };
+  });
   /** The host's live invite is being looked up (on entry): nothing to choose yet. */
   protected readonly restoring = signal(true);
-  /** A create or cancel request is in flight. */
+  /** The faction whose invite is being created; `null` when no create is in flight. */
+  protected readonly creatingFactionId = signal<string | null>(null);
+  protected readonly creating = computed(() => this.creatingFactionId() !== null);
+  /** A cancel request is in flight. */
   protected readonly working = signal(false);
   protected readonly copied = signal(false);
   /** A key, not text — the message is taken from the dictionary at render time. */
@@ -96,20 +116,16 @@ export class PlayFriend {
     inject(DestroyRef).onDestroy(() => this.clearExpiry());
   }
 
-  protected select(factionId: string): void {
-    this.selectedFactionId.set(factionId);
-  }
-
-  protected create(): void {
-    const factionId = this.selectedFactionId();
-    if (factionId === null) {
+  /** A tile click: creates the invite as that faction straight away. */
+  protected create(factionId: string): void {
+    if (this.creating()) {
       return;
     }
     this.error.set(null);
-    this.working.set(true);
+    this.creatingFactionId.set(factionId);
     this.inviteService
       .create(factionId)
-      .pipe(finalize(() => this.working.set(false)))
+      .pipe(finalize(() => this.creatingFactionId.set(null)))
       .subscribe({
         next: (invite) => this.waitFor(invite),
         error: (error: unknown) => {
@@ -168,7 +184,7 @@ export class PlayFriend {
     }
   }
 
-  /** A reload while waiting restores the live invite; without one the faction choice shows. */
+  /** A reload while waiting restores the live invite; without one the faction tiles show. */
   private restore(): void {
     this.inviteService
       .current()
@@ -204,12 +220,15 @@ export class PlayFriend {
     return this.gameService.factions().subscribe({
       next: (factions) => {
         this.factions.set(factions);
+        this.loadingFactions.set(false);
         if (this.error() === 'loadFactions') {
           this.error.set(null);
         }
       },
       error: (error: unknown) => {
+        this.loadingFactions.set(false);
         if (!isStatus(error, 401)) {
+          // Drop factions from an earlier load so they aren't shown in the old language next to the error.
           this.factions.set([]);
           this.error.set('loadFactions');
         }

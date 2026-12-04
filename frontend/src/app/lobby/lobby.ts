@@ -5,10 +5,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, finalize, of } from 'rxjs';
 import { AuthService } from '../auth.service';
 import { GameService } from '../game/game.service';
+import { RULES } from '../game/rules';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
+import { BrandMark } from '../ui/brand-mark/brand-mark';
+import { Notice } from '../ui/notice/notice';
 
 @Component({
-  imports: [RouterLink],
+  imports: [BrandMark, LanguageSwitch, Notice, RouterLink],
   selector: 'app-lobby',
   styleUrl: './lobby.css',
   templateUrl: './lobby.html',
@@ -20,8 +24,17 @@ export class Lobby {
 
   protected readonly texts = inject(LanguageService).texts;
   protected readonly user = this.authService.user;
+  protected readonly rules = RULES;
+  /** The user chip's stand-in for a missing avatar: the name's first character. */
+  protected readonly initial = computed(() =>
+    ([...(this.user()?.displayName ?? '')][0] ?? '').toLocaleUpperCase(),
+  );
   // Keep the table reachable if the lobby's status request fails.
-  protected readonly canResume = toSignal(inject(GameService).hasActiveMatch().pipe(catchError(() => of(true))));
+  protected readonly canResume = toSignal(
+    inject(GameService)
+      .hasActiveMatch()
+      .pipe(catchError(() => of(true))),
+  );
   /** A flag, not text — the message is taken from the dictionary at render time. */
   protected readonly logoutFailed = signal(false);
   protected readonly loggingOut = signal(false);

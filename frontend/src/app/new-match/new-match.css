@@ -1,4 +1,21 @@
-a {
-  display: block;
-  margin-block: 0.5rem;
+/*
+ * Faction select (FactionSelect.dc.html F:18-73). The layout (header, tile grid, footer, ground) is
+ * the shared faction screen layout in styles.css; only screen-specific rules belong here.
+ */
+
+/* States (no artboard): loading and loaded-empty take the grid's place; with no grid (a failed
+   load) the footer still sits at the bottom. */
+.loading,
+.empty {
+  flex: 1;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+}
+
+.faction-screen-footer {
+  margin-top: auto;
 }

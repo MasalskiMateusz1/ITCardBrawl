@@ -3,14 +3,26 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { Router, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { GameService } from '../game/game.service';
+import { LanguageSwitch } from '../i18n/language-switch';
 import { FactionSummary } from '../game/match';
 import { LanguageService } from '../i18n/language.service';
-import { FactionPicker } from '../ui/faction-picker/faction-picker';
+import { FactionTile } from '../ui/faction-tile/faction-tile';
+import { Notice } from '../ui/notice/notice';
 
 type NewMatchError = 'loadFactions' | 'startMatch';
 
+/**
+ * Where the factions request stands. Explicit, because an empty list alone can't tell a request
+ * still on the way from a server that answered `[]`.
+ */
+type FactionsState = 'loading' | 'loaded' | 'failed';
+
+/**
+ * The faction select screen (FactionSelect.dc.html): each faction is a tile that starts a match
+ * against the computer as that faction on one click.
+ */
 @Component({
-  imports: [RouterLink, FactionPicker],
+  imports: [RouterLink, FactionTile, LanguageSwitch, Notice],
   selector: 'app-new-match',
   styleUrl: './new-match.css',
   templateUrl: './new-match.html',
@@ -22,8 +34,14 @@ export class NewMatch {
 
   protected readonly texts = this.languageService.texts;
   protected readonly factions = signal<FactionSummary[]>([]);
-  protected readonly selectedFactionId = signal<string | null>(null);
-  protected readonly starting = signal(false);
+  /**
+   * `loading` only until the first answer: a refetch after a language change keeps the current
+   * tiles (or error) on screen until its answer replaces them.
+   */
+  protected readonly factionsState = signal<FactionsState>('loading');
+  /** The faction whose match is starting; `null` when no start is in flight. */
+  protected readonly startingFactionId = signal<string | null>(null);
+  protected readonly starting = computed(() => this.startingFactionId() !== null);
   /** A key, not text — the message is taken from the dictionary at render time. */
   protected readonly error = signal<NewMatchError | null>(null);
   protected readonly errorText = computed(() => {
@@ -51,6 +69,7 @@ export class NewMatch {
     return this.gameService.factions().subscribe({
       next: (factions) => {
         this.factions.set(factions);
+        this.factionsState.set('loaded');
         if (this.error() === 'loadFactions') {
           this.error.set(null);
         }
@@ -60,26 +79,22 @@ export class NewMatch {
         if (!(error instanceof HttpErrorResponse && error.status === 401)) {
           // Drop factions from an earlier load so they aren't shown in the old language next to the error.
           this.factions.set([]);
+          this.factionsState.set('failed');
           this.error.set('loadFactions');
         }
       },
     });
   }
 
-  protected select(factionId: string): void {
-    this.selectedFactionId.set(factionId);
-  }
-
-  protected start(): void {
-    const factionId = this.selectedFactionId();
-    if (factionId === null) {
+  protected start(factionId: string): void {
+    if (this.starting()) {
       return;
     }
     this.error.set(null);
-    this.starting.set(true);
+    this.startingFactionId.set(factionId);
     this.gameService
       .startMatch(factionId)
-      .pipe(finalize(() => this.starting.set(false)))
+      .pipe(finalize(() => this.startingFactionId.set(null)))
       .subscribe({
         next: (match) => {
           // The table takes this response instead of its first GET /current.

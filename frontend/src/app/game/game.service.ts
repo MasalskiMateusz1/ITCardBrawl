@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { FactionSummary, MatchView } from './match';
+import { FactionSummary, MatchView, RulesView } from './match';
 
 /** Game API calls. A 401 on any of them is handled by authInterceptor. */
 @Injectable({ providedIn: 'root' })
@@ -24,6 +24,10 @@ export class GameService {
 
   factions(): Observable<FactionSummary[]> {
     return this.http.get<FactionSummary[]>('/api/factions');
+  }
+
+  rules(): Observable<RulesView> {
+    return this.http.get<RulesView>('/api/rules');
   }
 
   startMatch(factionId: string): Observable<MatchView> {

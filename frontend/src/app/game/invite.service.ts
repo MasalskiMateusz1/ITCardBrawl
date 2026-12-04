@@ -3,11 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { MatchView } from './match';
 
-/** The host's invite (InviteController.InviteView): the code to share and when it stops working. */
+/**
+ * The host's invite (InviteController.InviteView): the code to share, when it stops working and
+ * the faction the host plays it with.
+ */
 export type Invite = {
   code: string;
   /** ISO-8601 instant. */
   expiresAt: string;
+  factionId: string;
 };
 
 /** An invite as the joining player sees it (InviteController.InviteDetails). */

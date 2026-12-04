@@ -8,8 +8,20 @@ import { midGame } from './fixtures/mid-game';
 import { mockMatch } from './mock-match';
 
 const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Szybki kod, szybkie poprawki' },
-  { id: 'testers', name: 'Testerzy', description: 'Jakość ponad wszystko' },
+  {
+    id: 'developers',
+    name: 'Developerzy',
+    description: 'Szybki kod, szybkie poprawki',
+    keywords: [],
+    showcase: [],
+  },
+  {
+    id: 'testers',
+    name: 'Testerzy',
+    description: 'Jakość ponad wszystko',
+    keywords: [],
+    showcase: [],
+  },
 ];
 
 /** The mid-game board against Ada, a human: her name on her panel, a countdown on both turns. */
@@ -141,8 +153,8 @@ test('the host creates an invite, and the pushed match of the friend opens the t
 
   await page.goto('/');
   await page.getByRole('link', { name: 'Zagraj ze znajomym' }).click();
-  await page.getByRole('radio', { name: /Developerzy/ }).check();
-  await page.getByRole('button', { name: 'Utwórz zaproszenie' }).click();
+  // Clicking a faction tile creates the invite straight away.
+  await page.getByRole('button', { name: 'Utwórz zaproszenie jako Developerzy' }).click();
 
   await expect(page.getByText('ABC234')).toBeVisible();
   expect(created).toEqual({ factionId: 'developers' });
@@ -187,8 +199,7 @@ test('the join link shows who invites and starts the match with the chosen facti
 
   await expect(page.getByText('Zaprasza Cię: Ada Lovelace')).toBeVisible();
   await expect(page.getByText('Frakcja zapraszającego: Testerzy')).toBeVisible();
-  await page.getByRole('radio', { name: /Testerzy/ }).check();
-  await page.getByRole('button', { name: 'Dołącz' }).click();
+  await page.getByRole('button', { name: 'Dołącz jako Testerzy' }).click();
 
   await expect(page).toHaveURL(/\/match$/);
   expect(joined).toEqual({ factionId: 'testers' });
@@ -244,8 +255,17 @@ test('accepts a pushed rematch offer on the result screen', async ({ page }) => 
   const dialog = page.getByRole('dialog', { name: 'Przegrana' });
   await expect(dialog).toBeVisible();
   await subscribed(socket);
-  socket.push({ ...resigned, rematch: { state: 'OFFERED', byMe: false, factionId: 'developers', reason: null } });
-  await expect(dialog.getByText(/Ada Lovelace chce rewanżu/)).toBeVisible();
+  // The socket's connect resync (GET /api/matches/current) may still be in flight: its view, without
+  // the offer, would replace a push that came first. Push again until the offer stays shown (an
+  // identical view is ignored, so a repeat push changes nothing).
+  const offered: MatchView = {
+    ...resigned,
+    rematch: { state: 'OFFERED', byMe: false, factionId: 'developers', reason: null },
+  };
+  await expect(async () => {
+    socket.push(offered);
+    await expect(dialog.getByText(/Ada Lovelace chce rewanżu/)).toBeVisible({ timeout: 500 });
+  }).toPass();
   await dialog.getByRole('radio', { name: /Testerzy/ }).check();
   await dialog.getByRole('button', { name: 'Przyjmij' }).click();
   await expect(dialog).toHaveCount(0);

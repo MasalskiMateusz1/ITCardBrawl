@@ -11,8 +11,13 @@ import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service'
 import { PlayFriend } from './play-friend';
 
 const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Szybki kod' },
-  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość' },
+  { id: 'developers', name: 'Developerzy', description: 'Szybki kod', keywords: [], showcase: [] },
+  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość', keywords: [], showcase: [] },
+];
+
+const FACTIONS_EN: FactionSummary[] = [
+  { id: 'developers', name: 'Developers', description: 'Fast code', keywords: [], showcase: [] },
+  { id: 'testers', name: 'Testers', description: 'Sure quality', keywords: [], showcase: [] },
 ];
 
 /** Only what the screen reads of a pushed view. */
@@ -76,54 +81,208 @@ describe('PlayFriend', () => {
     return element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   }
 
-  async function chooseFaction(fixture: ComponentFixture<PlayFriend>, id: string): Promise<void> {
-    const radio = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
-      `input[value="${id}"]`,
-    )!;
-    radio.click();
+  function tiles(element: HTMLElement): HTMLButtonElement[] {
+    return Array.from(element.querySelectorAll<HTMLButtonElement>('nav button.faction-tile'));
+  }
+
+  /** A faction tile by its accessible name ("Utwórz zaproszenie jako …"). */
+  function tile(element: HTMLElement, name: string): HTMLButtonElement {
+    const found = tiles(element).find((candidate) => candidate.getAttribute('aria-label') === name);
+    expect(found, `tile "${name}"`).toBeDefined();
+    return found!;
+  }
+
+  function notice(element: HTMLElement): Element | null {
+    return element.querySelector('app-notice');
+  }
+
+  it('has its own header with the Menu link, the eyebrow, the heading and the language switch', async () => {
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const header = element.querySelector('header')!;
+    expect(header.querySelector('app-language-switch [role="group"]')).not.toBeNull();
+    const back = header.querySelector('a');
+    expect(back?.getAttribute('href')).toBe('/');
+    expect(back?.classList).toContain('btn');
+    expect(text(back)).toBe('Menu');
+    expect(text(header.querySelector('.faction-screen-eyebrow'))).toBe('Gra ze znajomym');
+    expect(text(header.querySelector('h1'))).toBe('Wybierz frakcję');
+    expect(element.querySelectorAll('a')).toHaveLength(1);
+    expect(text(element.querySelector('footer'))).toContain('Kliknij frakcję');
+  });
+
+  it('shows a tile per faction in a labelled nav, with no radio picker and no create button', async () => {
+    const element = (await render()).nativeElement as HTMLElement;
+
+    expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe(
+      'Wybierz frakcję, aby utworzyć zaproszenie',
+    );
+    expect(tiles(element).map((candidate) => candidate.getAttribute('aria-label'))).toEqual([
+      'Utwórz zaproszenie jako Developerzy',
+      'Utwórz zaproszenie jako Testerzy',
+    ]);
+    expect(text(tile(element, 'Utwórz zaproszenie jako Testerzy').querySelector('.play'))).toBe(
+      'Zaproś',
+    );
+    expect(element.querySelector('input[type="radio"], app-faction-picker')).toBeNull();
+    expect(element.querySelectorAll('button:not(.faction-tile):not([aria-pressed])')).toHaveLength(
+      0,
+    );
+  });
+
+  it('shows a loading status until the factions arrive', async () => {
+    const fixture = TestBed.createComponent(PlayFriend);
+    fixture.detectChanges();
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/invites/current' })
+      .flush(null, { status: 404, statusText: 'Not Found' });
     await fixture.whenStable();
-  }
+    const element = fixture.nativeElement as HTMLElement;
 
-  function createButton(element: HTMLElement): HTMLButtonElement {
-    return element.querySelector<HTMLButtonElement>('button.create')!;
-  }
+    expect(text(element.querySelector('.loading[role="status"]'))).toBe('Wczytywanie frakcji…');
+    expect(element.querySelector('nav')).toBeNull();
 
-  it('creates an invite with the chosen faction and shows its code and link', async () => {
+    httpTesting.expectOne('/api/factions').flush(FACTIONS);
+    await fixture.whenStable();
+
+    expect(element.querySelector('.loading')).toBeNull();
+    expect(tiles(element)).toHaveLength(2);
+  });
+
+  it('creates the invite with the clicked faction and shows its code, link, copy and cancel', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    expect(text(element.querySelector('legend'))).toBe('Wybierz frakcję');
-    expect(createButton(element).disabled).toBe(true);
 
-    await chooseFaction(fixture, 'testers');
-    createButton(element).click();
+    tile(element, 'Utwórz zaproszenie jako Testerzy').click();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
     expect(request.request.body).toEqual({ factionId: 'testers' });
     request.flush(
-      { code: 'ABC234', expiresAt: inMinutes(15) },
+      { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'testers' },
       { status: 201, statusText: 'Created' },
     );
     await fixture.whenStable();
 
-    expect(text(element.querySelector('.code'))).toBe('ABC234');
-    expect(element.querySelector<HTMLInputElement>('.link input')?.value).toBe(
-      `${location.origin}/join/ABC234`,
+    const panel = element.querySelector('.invite')!;
+    expect(text(panel.querySelector('.faction'))).toBe('Twoja frakcja: Testerzy');
+    expect(panel.querySelector('.faction')?.getAttribute('data-faction')).toBe('testers');
+    expect(text(panel.querySelector('.code'))).toBe('ABC234');
+    const link = panel.querySelector<HTMLInputElement>('.link input')!;
+    expect(link.value).toBe(`${location.origin}/join/ABC234`);
+    expect(link.readOnly).toBe(true);
+    const cancel = panel.querySelector<HTMLButtonElement>('button.cancel')!;
+    expect(cancel.classList).toContain('btn-secondary');
+    expect(text(cancel)).toBe('Anuluj zaproszenie');
+    expect(text(panel.querySelector('.waiting[role="status"]'))).toBe(
+      'Czekamy, aż znajomy dołączy…',
     );
-    expect(text(element.querySelector('.waiting'))).toBe('Czekamy, aż znajomy dołączy…');
-    expect(text(element.querySelector('.valid-until'))).toContain('Zaproszenie ważne do');
-    expect(element.querySelector('app-faction-picker')).toBeNull();
+    expect(text(panel.querySelector('.valid-until'))).toContain('Zaproszenie ważne do');
+    expect(text(element.querySelector('h1'))).toBe('Zaproś znajomego');
+    expect(element.querySelector('nav')).toBeNull();
   });
 
-  it('restores the live invite on reload, without the faction choice', async () => {
-    const element = (await render({ code: 'XYZ789', expiresAt: inMinutes(10) }))
-      .nativeElement as HTMLElement;
+  it('offers a primary copy button that copies the link and says so', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const fixture = await render({
+        code: 'XYZ789',
+        expiresAt: inMinutes(10),
+        factionId: 'developers',
+      });
+      const element = fixture.nativeElement as HTMLElement;
+
+      const copy = element.querySelector<HTMLButtonElement>('.invite button.copy')!;
+      expect(copy.classList).toContain('btn-primary');
+      expect(text(copy)).toBe('Kopiuj link');
+      copy.click();
+      await fixture.whenStable();
+
+      expect(writeText).toHaveBeenCalledWith(`${location.origin}/join/XYZ789`);
+      expect(text(element.querySelector('.copied[role="status"]'))).toBe('Skopiowano link.');
+    } finally {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
+  it('disables every tile and labels the clicked one while the invite is being created', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+
+    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
+    await fixture.whenStable();
+
+    expect(tiles(element).every((candidate) => candidate.disabled)).toBe(true);
+    expect(text(tile(element, 'Utwórz zaproszenie jako Developerzy').querySelector('.play'))).toBe(
+      'Tworzenie…',
+    );
+    expect(text(tile(element, 'Utwórz zaproszenie jako Testerzy').querySelector('.play'))).toBe(
+      'Zaproś',
+    );
+    // A second click on a disabled tile sends nothing (verify() fails on a second POST).
+    tile(element, 'Utwórz zaproszenie jako Testerzy').click();
+
+    httpTesting
+      .expectOne({ method: 'POST', url: '/api/invites' })
+      .flush(
+        { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'developers' },
+        { status: 201, statusText: 'Created' },
+      );
+  });
+
+  it('restores the live invite on reload, without the faction tiles', async () => {
+    const element = (
+      await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' })
+    ).nativeElement as HTMLElement;
 
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
-    expect(element.querySelector('app-faction-picker')).toBeNull();
-    expect(createButton(element)).toBeNull();
+    expect(element.querySelector('nav')).toBeNull();
+    expect(tiles(element)).toHaveLength(0);
+    // The restored invite carries its faction: the panel names it in the faction's accent.
+    const faction = element.querySelector('.invite .faction');
+    expect(text(faction)).toBe('Twoja frakcja: Developerzy');
+    expect(faction?.getAttribute('data-faction')).toBe('developers');
+  });
+
+  it("names the restored invite's faction in the current language", async () => {
+    const fixture = await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'testers',
+    });
+    const element = fixture.nativeElement as HTMLElement;
+
+    TestBed.inject(LanguageService).setLanguage('en');
+    await fixture.whenStable();
+    httpTesting.expectOne('/api/factions').flush(FACTIONS_EN);
+    await fixture.whenStable();
+
+    expect(text(element.querySelector('.invite .faction'))).toBe('Your faction: Testers');
+  });
+
+  it('shows a loading status, not the tiles, while the live invite is looked up', async () => {
+    const fixture = TestBed.createComponent(PlayFriend);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/factions').flush(FACTIONS);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(tiles(element)).toHaveLength(0);
+    expect(element.querySelector('.loading[role="status"]')).not.toBeNull();
+
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/invites/current' })
+      .flush({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
+    await fixture.whenStable();
+    expect(text(element.querySelector('.code'))).toBe('XYZ789');
+    expect(tiles(element)).toHaveLength(0);
   });
 
   it('cancels the invite and returns to the lobby with a message', async () => {
-    const fixture = await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+    const fixture = await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'developers',
+    });
     const element = fixture.nativeElement as HTMLElement;
 
     element.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -134,8 +293,12 @@ describe('PlayFriend', () => {
     expect(navigate).toHaveBeenCalledWith(['/'], { queryParams: { invite: 'cancelled' } });
   });
 
-  it('shows an error and keeps waiting when cancelling fails', async () => {
-    const fixture = await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+  it('shows an alert and keeps waiting when cancelling fails', async () => {
+    const fixture = await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'developers',
+    });
     const element = fixture.nativeElement as HTMLElement;
 
     element.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -144,16 +307,15 @@ describe('PlayFriend', () => {
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
 
-    expect(text(element.querySelector('.message'))).toBe(
-      'Nie udało się anulować zaproszenia — spróbuj ponownie.',
-    );
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(text(notice(element))).toBe('Nie udało się anulować zaproszenia — spróbuj ponownie.');
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
     expect(navigate).not.toHaveBeenCalled();
   });
 
   it('returns to the lobby when the invite expires', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    await render({ code: 'XYZ789', expiresAt: inMinutes(2) });
+    await render({ code: 'XYZ789', expiresAt: inMinutes(2), factionId: 'developers' });
 
     vi.advanceTimersByTime(2 * 60_000 - 1);
     expect(navigate).not.toHaveBeenCalled();
@@ -163,7 +325,7 @@ describe('PlayFriend', () => {
   });
 
   it('opens the table with the pushed match once the friend joins', async () => {
-    await render({ code: 'XYZ789', expiresAt: inMinutes(10) });
+    await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
 
     // A computer match or a finished one (e.g. the resync after the socket connects) is no join.
     transport.emit(view('COMPUTER', 'IN_PROGRESS'));
@@ -177,44 +339,90 @@ describe('PlayFriend', () => {
     expect(TestBed.inject(GameService).takeStartedMatch()).toBe(joined);
   });
 
-  it('says so when the host is already playing another player', async () => {
+  it('says so and re-enables the tiles when the host is already playing another player', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    await chooseFaction(fixture, 'developers');
 
-    createButton(element).click();
+    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush({ message: 'W trakcie partii' }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
 
-    expect(text(element.querySelector('.message'))).toBe('Grasz już partię z innym graczem.');
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(text(notice(element))).toBe('Grasz już partię z innym graczem.');
     expect(element.querySelector('.code')).toBeNull();
+    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
   });
 
-  it('shows a generic error when creating fails otherwise', async () => {
+  it('shows an alert and re-enables the tiles when creating fails otherwise', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    await chooseFaction(fixture, 'developers');
 
-    createButton(element).click();
+    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
 
-    expect(text(element.querySelector('.message'))).toBe(
-      'Nie udało się utworzyć zaproszenia — spróbuj ponownie.',
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(notice(element)?.classList).toContain('danger');
+    expect(text(notice(element))).toBe('Nie udało się utworzyć zaproszenia — spróbuj ponownie.');
+    expect(tiles(element)).toHaveLength(2);
+    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
+    expect(text(tile(element, 'Utwórz zaproszenie jako Developerzy').querySelector('.play'))).toBe(
+      'Zaproś',
     );
+  });
+
+  it('shows an alert when the factions fail to load', async () => {
+    const fixture = TestBed.createComponent(PlayFriend);
+    fixture.detectChanges();
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/invites/current' })
+      .flush(null, { status: 404, statusText: 'Not Found' });
+    httpTesting
+      .expectOne('/api/factions')
+      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(text(notice(element))).toBe('Nie udało się wczytać frakcji — odśwież stronę.');
+    expect(element.querySelector('.loading')).toBeNull();
+    expect(tiles(element)).toHaveLength(0);
+  });
+
+  it('refetches the factions on a language change, cancelling a request still in flight', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+    const language = TestBed.inject(LanguageService);
+
+    language.setLanguage('en');
+    await fixture.whenStable();
+    language.setLanguage('pl');
+    await fixture.whenStable();
+    language.setLanguage('en');
+    await fixture.whenStable();
+
+    const requests = httpTesting.match('/api/factions');
+    expect(requests.map((request) => request.cancelled)).toEqual([true, true, false]);
+    requests[2].flush(FACTIONS_EN);
+    await fixture.whenStable();
+
+    expect(tile(element, 'Invite a friend as Testers')).toBeDefined();
+    expect(element.textContent).not.toContain('Testerzy');
   });
 
   it('renders in English when English is chosen', async () => {
     TestBed.inject(LanguageService).setLanguage('en');
 
-    const element = (await render({ code: 'XYZ789', expiresAt: inMinutes(10) }))
-      .nativeElement as HTMLElement;
+    const element = (
+      await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' })
+    ).nativeElement as HTMLElement;
 
-    expect(text(element.querySelector('h1'))).toBe('Play a friend');
+    expect(text(element.querySelector('.faction-screen-eyebrow'))).toBe('Play a friend');
+    expect(text(element.querySelector('h1'))).toBe('Invite your friend');
     expect(text(element.querySelector('.waiting'))).toBe('Waiting for your friend to join…');
     expect(text(element.querySelector('button.cancel'))).toBe('Cancel invite');
     expect(text(element.querySelector('.valid-until'))).toContain('The invite is valid until');

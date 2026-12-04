@@ -1,24 +1,89 @@
-@if (user(); as player) {
-  @if (player.avatarUrl !== null) {
-    <img [src]="player.avatarUrl" alt="" referrerpolicy="no-referrer" width="48" height="48" />
-  }
-  <p>{{ texts().lobby.welcome(player.displayName) }}</p>
-}
+<div class="backdrop" aria-hidden="true">
+  <div class="half" data-faction="developers"></div>
+  <div class="half" data-faction="testers"></div>
+</div>
 
-@if (inviteMessage(); as text) {
-  <p class="notice" role="status">{{ text }}</p>
-}
+<div class="screen">
+  <header>
+    <app-brand-mark size="md" />
+    <div class="tools">
+      <app-language-switch />
+      @if (user(); as player) {
+        <div class="user" role="group" [attr.aria-label]="texts().lobby.userChip">
+          @if (player.avatarUrl !== null) {
+            <img
+              class="avatar"
+              [src]="player.avatarUrl"
+              alt=""
+              referrerpolicy="no-referrer"
+              width="32"
+              height="32"
+            />
+          } @else {
+            <span class="avatar initial" aria-hidden="true">{{ initial() }}</span>
+          }
+          <span class="name">{{ player.displayName }}</span>
+          <span class="provider"
+            ><span aria-hidden="true">· </span>{{ texts().lobby.provider[player.provider] }}</span
+          >
+        </div>
+      }
+      <button
+        type="button"
+        class="btn btn-ghost logout"
+        [disabled]="loggingOut()"
+        (click)="logout()"
+      >
+        {{ texts().lobby.logout }}
+      </button>
+    </div>
+  </header>
 
-@if (canResume()) {
-  <a routerLink="/match">{{ texts().lobby.resumeMatch }}</a>
-}
-<a routerLink="/new-match">{{ texts().lobby.newMatch }}</a>
-<a routerLink="/play-friend">{{ texts().lobby.playFriend }}</a>
+  <main>
+    <section class="menu">
+      <div class="intro">
+        @if (user(); as player) {
+          <p class="welcome">{{ texts().lobby.welcome(player.displayName) }}</p>
+        }
+        <h1>{{ texts().lobby.title }}</h1>
+        <p class="subtitle">{{ texts().lobby.subtitle(rules.maxHp, rules.deckSize) }}</p>
+      </div>
 
-<button type="button" [disabled]="loggingOut()" (click)="logout()">
-  {{ texts().lobby.logout }}
-</button>
+      @if (inviteMessage(); as text) {
+        <app-notice class="notice" kind="info">{{ text }}</app-notice>
+      }
 
-@if (logoutFailed()) {
-  <p class="message">{{ texts().lobby.logoutFailed }}</p>
-}
+      <nav [attr.aria-label]="texts().lobby.menuLabel">
+        @if (canResume()) {
+          <a class="btn btn-secondary btn-md" routerLink="/match">{{
+            texts().lobby.resumeMatch
+          }}</a>
+        }
+        <a class="btn btn-primary btn-lg" data-faction="testers" routerLink="/new-match">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M7 4l12 8-12 8z"></path>
+          </svg>
+          {{ texts().lobby.newMatch }}
+        </a>
+        <a class="btn btn-secondary btn-md" routerLink="/play-friend">{{
+          texts().lobby.playFriend
+        }}</a>
+        <a class="btn btn-secondary btn-md" routerLink="/rules">{{ texts().lobby.rules }}</a>
+      </nav>
+
+      @if (logoutFailed()) {
+        <app-notice kind="danger">{{ texts().lobby.logoutFailed }}</app-notice>
+      }
+    </section>
+  </main>
+</div>

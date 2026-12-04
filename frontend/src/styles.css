@@ -1,11 +1,24 @@
 /*
  * Design tokens: the single source of colour, type, radius, spacing and shadow values,
- * named by role. Values come from context/changes/prod-ui/design-reference.md.
- * Body stays unstyled on purpose; screens opt in by reading these properties.
+ * named by role. Board values come from the prod-ui design reference
+ * (context/archive/2026-11-22-prod-ui/design-reference.md); the screen values (sign-in, lobby,
+ * new match, rules) from context/changes/ui-remaining-screens/design-reference.md.
+ * Every screen is dark now, so the body takes the ground, text colour and font below.
  */
 :root {
   /* Surfaces */
   --color-bg: #0b0d11;
+  /* The screens' own ground (sign-in, lobby, new match, rules), between --color-bg and --color-panel. */
+  --color-ground: #12151b;
+  /* Darkens the faction backgrounds behind the lobby. */
+  --color-scrim: rgba(11, 13, 17, 0.45);
+  /* Floating panels over a background (lobby menu, rules panels). */
+  --color-panel-glass: rgba(18, 22, 28, 0.92);
+  /* Faction tiles (new match): the ground under the art, the shade over it and the chips on it. */
+  --color-tile-ground: #0e1116;
+  --color-tile-shade-top: rgba(14, 17, 22, 0.55);
+  --color-tile-shade-bottom: rgba(14, 17, 22, 0.9);
+  --color-chip: rgba(14, 17, 22, 0.8);
   --color-overlay: rgba(11, 13, 17, 0.97);
   --color-panel: #12161c;
   --color-surface: #161b22;
@@ -20,11 +33,21 @@
   --color-text-muted: #9ba7b4;
   --color-on-accent: #0e1116;
 
+  /* Faction accents outside a [data-faction] set (notices, pills); the sets below read them too. */
+  --color-accent-developers: #4c9aff;
+  --color-accent-testers: #ff9f43;
+
+  /* The GitHub sign-in button: the only light surface in the system. */
+  --color-provider-github: #f0f3f6;
+  --color-on-provider-github: #1f2328;
+
   /* Stats and states */
   --color-attack: #ffd166;
   --color-on-attack: #1a1300;
   --color-danger: #e5484d;
   --color-on-danger: #ffffff;
+  /* HP as text on a dark panel (the rules' card legend). */
+  --color-hp-text: #ff8a8e;
   /* Heals (green) and traps (violet): both well above 7:1 against --color-bg. */
   --color-heal: #3ddc84;
   --color-on-heal: #04170b;
@@ -33,6 +56,14 @@
   /* Budget gains (amber): the glow on the budget and its +N, well above 7:1 against --color-bg. */
   --color-budget: #f5b83d;
   --color-focus: var(--color-text);
+
+  /* Notices (ui/notice): the kind's colour as the line, and at 0.12 alpha as the tint. */
+  --color-notice-danger: rgba(229, 72, 77, 0.12);
+  --color-notice-danger-line: var(--color-danger);
+  --color-notice-warning: rgba(255, 159, 67, 0.12);
+  --color-notice-warning-line: var(--color-accent-testers);
+  --color-notice-info: rgba(76, 154, 255, 0.12);
+  --color-notice-info-line: var(--color-accent-developers);
 
   /* Board slots and dividers */
   --color-slot-border: rgba(230, 237, 243, 0.14);
@@ -48,6 +79,28 @@
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
+  /* Type sizes of the screens (the board keeps its own). */
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-md-plus: 16px;
+  --text-lg: 17px;
+  --text-lg-plus: 18px;
+  --text-xl: 20px;
+  --text-xl-plus: 22px;
+  --text-2xl: 24px;
+  --text-2xl-plus: 28px;
+  --text-display-sm: 34px;
+  --text-display: 40px;
+  --text-display-plus: 44px;
+  --text-display-lg: 48px;
+
+  /* Letter spacing: display headings, the wordmark, uppercase pills and eyebrows. */
+  --tracking-tight: -0.02em;
+  --tracking-snug: -0.01em;
+  --tracking-wide: 0.06em;
+  --tracking-wider: 0.1em;
+
   /* Radii */
   --radius-zone: 16px;
   --radius-card: 14px;
@@ -55,6 +108,39 @@
   --radius-row: 10px;
   --radius-art: 8px;
   --radius-pill: 20px;
+  --radius-control: 10px;
+  --radius-control-md: 12px;
+  --radius-control-lg: 14px;
+  --radius-notice: 12px;
+  --radius-chip: 15px;
+  --radius-panel: 20px;
+  --radius-user-chip: 22px;
+  --radius-menu: 24px;
+
+  /* Borders */
+  --border-thin: 1px;
+  --border-divider: 2px;
+  --border-accent: 3px;
+
+  /* Control and mark sizes */
+  --control-sm: 44px;
+  --control-md: 56px;
+  --control-lg: 68px;
+  /* The narrowest control: a language-switch segment. */
+  --control-min-width: 48px;
+  --chip-height: 30px;
+  --avatar-sm: 32px;
+  /* The numbered badges that tie the Rules card-anatomy legend to the parts of the example card. */
+  --legend-marker: 22px;
+  --brand-mark-md: 48px;
+  --brand-mark-lg: 56px;
+
+  /* Screen layout widths: the sign-in content column (L:48) and the lobby menu panel (M:45). */
+  --layout-sign-in-content: 460px;
+  --layout-menu-panel: 560px;
+  /* The play-a-friend invite panel (sized like the lobby panel) and its spaced-out invite code. */
+  --layout-invite-panel: 560px;
+  --tracking-code: 0.2em;
 
   /* Spacing */
   --space-1: 6px;
@@ -63,10 +149,19 @@
   --space-4: 14px;
   --space-5: 16px;
   --space-6: 20px;
+  --space-7: 24px;
+  --space-8: 28px;
+  --space-9: 32px;
+  --space-10: 36px;
+  --space-11: 48px;
+  --space-12: 56px;
+  --space-13: 64px;
 
   /* Shadows */
   --shadow-card: 0 8px 20px rgba(0, 0, 0, 0.45);
   --shadow-card-selected: 0 0 0 3px var(--color-focus), 0 12px 28px rgba(0, 0, 0, 0.55);
+  --shadow-panel: 0 30px 80px rgba(0, 0, 0, 0.5);
+  --shadow-tile: 0 16px 40px rgba(0, 0, 0, 0.4);
 
   /* Cursors: the viewfinder while aiming (hotspot in the centre, crosshair as fallback). */
   --cursor-target: url('./assets-media/cursor-target.svg') 32 32, crosshair;
@@ -87,14 +182,14 @@
 }
 
 [data-faction='developers'] {
-  --faction-accent: #4c9aff;
+  --faction-accent: var(--color-accent-developers);
   --faction-accent-soft: rgba(76, 154, 255, 0.45);
   --faction-tint: #0f1e33;
   --faction-bg: url('./assets-media/bg-developers.svg');
 }
 
 [data-faction='testers'] {
-  --faction-accent: #ff9f43;
+  --faction-accent: var(--color-accent-testers);
   --faction-accent-soft: rgba(255, 159, 67, 0.45);
   --faction-tint: #2a1a0b;
   --faction-bg: url('./assets-media/bg-testers.svg');
@@ -109,12 +204,255 @@
   clip-path: inset(50%);
 }
 
+/* Every screen is dark: the ground, text colour and font of the design system. */
+body {
+  margin: 0;
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+}
+
+/* Zero specificity, so any class (e.g. .btn on a link) sets its own colour. */
+:where(a) {
+  color: var(--color-link);
+}
+
+:where(a):hover {
+  color: var(--color-link-hover);
+}
+
 /*
- * Keyboard focus on the board: one ring for every button, link and focusable element (headings
- * focused by script, tabindex -1, get none). Scoped to the board, whose dark ground the
- * --color-focus ring is drawn for; the light screens keep the browser's ring.
+ * Keyboard focus: one ring for every button, link and focusable element (headings focused by
+ * script, tabindex -1, get none). Global, because every screen now has the dark ground the
+ * --color-focus ring is drawn for.
  */
-app-match-table :is(button, a, [tabindex]:not([tabindex='-1'])):focus-visible {
+:is(button, a, [tabindex]:not([tabindex='-1'])):focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
+
+/*
+ * Buttons, on <button> and on button-like <a>. .btn is the base (the board's secondary look);
+ * add one variant and optionally a size. .btn-primary takes its colour from --btn-accent: the
+ * text colour by default (End turn), the faction accent when the button carries data-faction.
+ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  height: var(--control-sm);
+  padding: 0 var(--space-5);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background-color: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-raised-2);
+  color: var(--color-text);
+}
+
+.btn-primary {
+  border-color: transparent;
+  background-color: var(--btn-accent, var(--color-text));
+  color: var(--color-on-accent);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.btn-primary[data-faction] {
+  --btn-accent: var(--faction-accent);
+}
+
+.btn-primary:hover {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--btn-accent, var(--color-text)) 85%, var(--color-bg));
+  color: var(--color-on-accent);
+}
+
+/* A destructive action (the resign confirm): filled with the danger accent. */
+.btn-danger {
+  --btn-accent: var(--color-danger);
+  border-color: transparent;
+  background-color: var(--btn-accent);
+  color: var(--color-on-danger);
+}
+
+.btn-danger:hover {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--btn-accent) 85%, var(--color-bg));
+  color: var(--color-on-danger);
+}
+
+.btn-secondary {
+  border-color: var(--color-border-strong);
+}
+
+.btn-secondary:hover {
+  border-color: var(--color-text-muted);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+
+.btn-ghost:hover {
+  background-color: var(--color-raised);
+  color: var(--color-text);
+}
+
+.btn-link {
+  background-color: var(--color-panel);
+  color: var(--color-link);
+}
+
+.btn-link:hover {
+  background-color: var(--color-panel);
+  color: var(--color-link-hover);
+}
+
+.btn-md {
+  height: var(--control-md);
+  border-radius: var(--radius-control-md);
+  font-size: var(--text-lg);
+}
+
+.btn-lg {
+  height: var(--control-lg);
+  gap: var(--space-3);
+  border-radius: var(--radius-control-lg);
+  font-size: var(--text-2xl);
+}
+
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  border-color: var(--color-border);
+  background-color: var(--color-raised);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+/*
+ * Screen states (ui-remaining-screens Phase 7). The loading line a screen shows while its data is
+ * on the way (`<p class="loading" role="status">`): the board skeleton's pulse, lifted here so
+ * new-match, rules, play-friend and the board share one look. The pulse stops for users who ask
+ * for reduced motion. A screen adds only its own placement (e.g. `flex: 1`) or frame.
+ */
+.loading {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-family: var(--font-display);
+  font-weight: 600;
+  animation: loading-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes loading-pulse {
+  to {
+    color: var(--color-text-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading {
+    animation: none;
+  }
+}
+
+/* ==== Faction screen layout: /new-match, /play-friend, /join/:code ===========================
+ * FactionSelect.dc.html F:18-73. The neutral ground, a header (the Menu back .btn, eyebrow + h1,
+ * the language switch at the end), the faction-tile grid and a footer hint. The screen's root
+ * carries data-faction="neutral" for --faction-bg. Prefixed so it never meets a screen's own
+ * .screen / .header classes (lobby, rules). Only tokens.
+ */
+.faction-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: var(--space-9) var(--space-12);
+  background:
+    var(--faction-bg) center / cover no-repeat,
+    var(--color-ground);
+}
+
+/* The header's back chevron and the footer's icon. */
+.faction-screen-icon {
+  flex: none;
+  width: var(--text-md-plus);
+  height: var(--text-md-plus);
+}
+
+.faction-screen-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  min-height: var(--control-md);
+}
+
+.faction-screen-header .faction-screen-language {
+  margin-inline-start: auto;
+}
+
+.faction-screen-header .btn {
+  font-size: var(--text-md);
+}
+
+.faction-screen-titles {
+  display: flex;
+  flex-direction: column;
+}
+
+.faction-screen-eyebrow {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+}
+
+.faction-screen-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-display-sm);
+  font-weight: 700;
+  letter-spacing: var(--tracking-snug);
+}
+
+/* The nav of button[appFactionTile]s. */
+.tile-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-9);
+}
+
+.faction-screen-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--space-13);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md-plus);
+}
+
+.faction-screen-footer .faction-screen-icon {
+  width: var(--text-xl-plus);
+  height: var(--text-xl-plus);
+}
+
+.faction-screen-footer p {
+  margin: 0;
+}
+/* ==== End of faction screen layout ========================================================== */

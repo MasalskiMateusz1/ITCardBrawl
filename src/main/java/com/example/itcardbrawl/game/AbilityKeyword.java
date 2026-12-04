@@ -41,6 +41,35 @@ public enum AbilityKeyword {
 		return takesAmount ? amount >= MIN_AMOUNT && amount <= MAX_AMOUNT : amount == 0;
 	}
 
+	/** The keyword's short name, e.g. for faction keyword chips and the rules screen. */
+	public LocalizedText label() {
+		return switch (this) {
+			case ON_PLAY_DAMAGE -> new LocalizedText("Obrażenia po zagraniu", "Damage on play");
+			case HEAL -> new LocalizedText("Leczenie po zagraniu", "Heal on play");
+			case GUARD -> new LocalizedText("Ochrona", "Guard");
+			case RUSH -> new LocalizedText("Szarża", "Rush");
+			case OVERTIME -> new LocalizedText("Nadgodziny", "Overtime");
+		};
+	}
+
+	/**
+	 * The keyword's general rule for the rules screen; unlike {@link #describe(int)} it does not depend on a card's
+	 * amount.
+	 */
+	public LocalizedText rule() {
+		return switch (this) {
+			case ON_PLAY_DAMAGE -> new LocalizedText("Po zagraniu zadaje przeciwnikowi podane obrażenia.",
+					"When played, deals the given damage to the opponent.");
+			case HEAL -> new LocalizedText(
+					"Po zagraniu przywraca Ci podaną liczbę HP (najwyżej do %d).".formatted(MatchRules.MAX_HP),
+					"When played, restores the given HP to you (up to %d).".formatted(MatchRules.MAX_HP));
+			case GUARD -> new LocalizedText("Musi zostać zaatakowana jako pierwsza.", "Must be attacked first.");
+			case RUSH -> new LocalizedText("Atakuje już w turze zagrania.", "Attacks the turn it is played.");
+			case OVERTIME -> new LocalizedText("Na koniec Twojej tury zadaje przeciwnikowi 1 obrażenie.",
+					"At the end of your turn, deals 1 damage to the opponent.");
+		};
+	}
+
 	public LocalizedText describe(int amount) {
 		return switch (this) {
 			case ON_PLAY_DAMAGE -> new LocalizedText("Po zagraniu: zadaj przeciwnikowi %d %s".formatted(amount,

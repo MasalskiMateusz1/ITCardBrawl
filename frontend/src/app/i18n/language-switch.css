@@ -1,9 +1,44 @@
+/*
+ * Segmented PL/EN control (Login.dc.html:42-45, Main.dc.html:31-34). Only tokens; the pressed
+ * segment takes the border colour as its ground.
+ */
+:host {
+  display: inline-flex;
+}
+
 div {
   display: inline-flex;
-  gap: 0.25rem;
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+button {
+  min-width: var(--control-min-width);
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  background-color: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  color: var(--color-text);
 }
 
 button[aria-pressed='true'] {
-  font-weight: bold;
-  text-decoration: underline;
+  background-color: var(--color-border);
+  color: var(--color-text);
+}
+
+/*
+ * The ring sits inside, so the group's clipped corners don't cut it off ([aria-pressed] outranks
+ * the global ring rule in styles.css).
+ */
+button[aria-pressed]:focus-visible {
+  outline-offset: calc(-1 * var(--border-accent));
 }

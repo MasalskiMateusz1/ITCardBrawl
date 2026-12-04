@@ -1,17 +1,20 @@
 {
 	"secondPlayerBonus": "neu-rubber-duck",
+	"rulesExample": "tst-manual",
 	"factions": [
 		{
 			"id": "developers",
 			"name": { "pl": "Developerzy", "en": "Developers" },
 			"description": { "pl": "Piszą kod szybciej, niż ktokolwiek zdąży go przetestować.", "en": "They write code faster than anyone can test it." },
-			"playable": true
+			"playable": true,
+			"showcase": ["dev-tech-lead", "dev-junior", "dev-force-push"]
 		},
 		{
 			"id": "testers",
 			"name": { "pl": "Testerzy", "en": "Testers" },
 			"description": { "pl": "Znajdą błąd w każdym kodzie — zwłaszcza tuż przed releasem.", "en": "They'll find a bug in any code — especially right before a release." },
-			"playable": true
+			"playable": true,
+			"showcase": ["tst-qa-lead", "tst-intern", "tst-edge-case"]
 		},
 		{
 			"id": "neutral",

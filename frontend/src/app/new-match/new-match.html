@@ -1,22 +1,70 @@
-<h1>{{ texts().newMatch.title }}</h1>
+<main class="faction-screen" data-faction="neutral">
+  <header class="faction-screen-header">
+    <a class="btn" routerLink="/">
+      <svg
+        class="faction-screen-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M15 6l-6 6 6 6"></path>
+      </svg>
+      {{ texts().newMatch.menu }}
+    </a>
+    <div class="faction-screen-titles">
+      <p class="faction-screen-eyebrow">{{ texts().newMatch.eyebrow }}</p>
+      <h1 class="faction-screen-title">{{ texts().newMatch.heading }}</h1>
+    </div>
+    <app-language-switch class="faction-screen-language" />
+  </header>
 
-<app-faction-picker
-  [legend]="texts().newMatch.chooseFaction"
-  [factions]="factions()"
-  [selected]="selectedFactionId()"
-  (selectedChange)="select($event)"
-/>
+  @if (errorText(); as text) {
+    <app-notice kind="danger">{{ text }}</app-notice>
+  }
 
-<button
-  type="button"
-  [disabled]="selectedFactionId() === null || factions().length === 0 || starting()"
-  (click)="start()"
->
-  {{ texts().newMatch.start }}
-</button>
+  <!-- A failed load shows only the danger notice above: no grid, no empty text. -->
+  @switch (factionsState()) {
+    @case ('loading') {
+      <p class="loading" role="status">{{ texts().newMatch.loading }}</p>
+    }
+    @case ('loaded') {
+      @if (factions().length === 0) {
+        <p class="empty">{{ texts().newMatch.empty }}</p>
+      } @else {
+        <nav class="tile-grid" [attr.aria-label]="texts().newMatch.factionsLabel">
+          @for (faction of factions(); track faction.id) {
+            <button
+              appFactionTile
+              [faction]="faction"
+              [accessibleName]="texts().newMatch.playAs(faction.name)"
+              [disabled]="starting()"
+              [busyLabel]="startingFactionId() === faction.id ? texts().newMatch.starting : null"
+              (click)="start(faction.id)"
+            ></button>
+          }
+        </nav>
+      }
+    }
+  }
 
-@if (errorText(); as text) {
-  <p class="message">{{ text }}</p>
-}
-
-<a routerLink="/">{{ texts().newMatch.backToLobby }}</a>
+  <footer class="faction-screen-footer">
+    <svg
+      class="faction-screen-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+      <path d="M8 20h8M12 16v4"></path>
+    </svg>
+    <p>{{ texts().newMatch.footerHint }}</p>
+  </footer>
+</main>

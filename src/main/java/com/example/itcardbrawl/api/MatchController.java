@@ -1,10 +1,17 @@
 package com.example.itcardbrawl.api;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
+import com.example.itcardbrawl.api.MatchView.CardFaceView;
 import com.example.itcardbrawl.config.PlayerAuthenticationToken;
+import com.example.itcardbrawl.game.Ability;
+import com.example.itcardbrawl.game.AbilityKeyword;
+import com.example.itcardbrawl.game.Card;
 import com.example.itcardbrawl.game.CardCatalog;
+import com.example.itcardbrawl.game.Faction;
 import com.example.itcardbrawl.game.IllegalMoveException;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.MatchOutcome;
@@ -45,8 +52,18 @@ public class MatchController {
 	public List<FactionSummary> factions(Locale locale) {
 		Language language = Language.from(locale);
 		return catalog.playableFactions().stream()
-			.map(f -> new FactionSummary(f.id(), f.name().in(language), f.description().in(language)))
+			.map(f -> new FactionSummary(f.id(), f.name().in(language), f.description().in(language),
+					keywords(f, language),
+					catalog.showcase(f.id()).stream().map(card -> CardFaceView.of(card, language)).toList()))
 			.toList();
+	}
+
+	// The distinct ability keywords of the faction's own cards, in enum order, as localized labels.
+	private List<String> keywords(Faction faction, Language language) {
+		EnumSet<AbilityKeyword> keywords = EnumSet.noneOf(AbilityKeyword.class);
+		catalog.cardsOf(faction.id()).stream().map(Card::ability).filter(Objects::nonNull)
+			.map(Ability::keyword).forEach(keywords::add);
+		return keywords.stream().map(keyword -> keyword.label().in(language)).toList();
 	}
 
 	@PostMapping(path = "/matches", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -94,7 +111,12 @@ public class MatchController {
 		return PlayerAuthenticationToken.playerKey(authentication);
 	}
 
-	public record FactionSummary(String id, String name, String description) {
+	/**
+	 * {@code keywords} are the localized labels of the faction's ability keywords; {@code showcase} the cards the
+	 * faction select screen shows (the first in full, the rest compact).
+	 */
+	public record FactionSummary(String id, String name, String description, List<String> keywords,
+			List<CardFaceView> showcase) {
 	}
 
 	public record StartMatchRequest(String factionId) {

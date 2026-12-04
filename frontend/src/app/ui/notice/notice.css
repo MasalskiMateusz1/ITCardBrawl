@@ -1,0 +1,31 @@
+/* Notice (Login.dc.html:59-64). Only tokens; the kind picks the tint and the line colour. */
+:host {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-thin) solid var(--notice-line);
+  border-radius: var(--radius-notice);
+  background-color: var(--notice-bg);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  --notice-bg: var(--color-notice-info);
+  --notice-line: var(--color-notice-info-line);
+}
+
+:host(.danger) {
+  --notice-bg: var(--color-notice-danger);
+  --notice-line: var(--color-notice-danger-line);
+}
+
+:host(.warning) {
+  --notice-bg: var(--color-notice-warning);
+  --notice-line: var(--color-notice-warning-line);
+}
+
+.icon {
+  flex: none;
+  width: var(--text-xl);
+  height: var(--text-xl);
+  color: var(--notice-line);
+}

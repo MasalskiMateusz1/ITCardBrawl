@@ -1,4 +1,4 @@
-<button #opener type="button" class="resign" [disabled]="disabled()" (click)="ask()">
+<button #opener type="button" class="resign btn" [disabled]="disabled()" (click)="ask()">
   {{ texts().matchTable.resign }}
 </button>
 
@@ -7,14 +7,15 @@
     class="resign-overlay"
     [title]="texts().matchTable.resignTitle"
     [dim]="true"
+    [closeButton]="false"
     (closed)="keepPlaying()"
   >
     <p class="resign-text">{{ texts().matchTable.resignText }}</p>
     <div class="resign-actions">
-      <button type="button" class="resign-confirm" [disabled]="disabled()" (click)="confirm()">
+      <button type="button" class="resign-confirm btn btn-danger" [disabled]="disabled()" (click)="confirm()">
         {{ texts().matchTable.resignConfirm }}
       </button>
-      <button type="button" class="resign-cancel" (click)="keepPlaying()">
+      <button type="button" class="resign-cancel btn" (click)="keepPlaying()">
         {{ texts().matchTable.resignCancel }}
       </button>
     </div>

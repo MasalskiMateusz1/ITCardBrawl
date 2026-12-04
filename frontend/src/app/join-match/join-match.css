@@ -1,25 +1,40 @@
+/*
+ * Join a friend's match, on the shared faction screen layout (styles.css: header, tile grid,
+ * footer). Only the host line and the loading status are the screen's own. Only tokens.
+ */
 .host {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2) var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md-plus);
 }
 
 .host p {
   margin: 0;
 }
 
-.host-faction {
-  flex-basis: 100%;
+.invited-by {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.faction-name {
+  color: var(--faction-accent);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: var(--tracking-snug);
 }
 
 img {
-  width: 48px;
-  height: 48px;
+  width: var(--avatar-sm);
+  height: var(--avatar-sm);
   border-radius: 50%;
 }
 
-a {
-  display: block;
-  margin-block: var(--space-2);
+.loading {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text-muted);
 }

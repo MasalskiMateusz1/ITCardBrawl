@@ -2,34 +2,8 @@
   align-self: flex-end;
 }
 
+/* The buttons are the global .btn classes (styles.css); the confirm is .btn-danger. */
 .resign-actions {
   display: flex;
   gap: var(--space-3);
-}
-
-button {
-  height: 44px;
-  padding: 0 var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card-compact);
-  background-color: var(--color-raised);
-  color: var(--color-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.resign-confirm {
-  border-color: var(--color-danger);
-  background-color: var(--color-danger);
-  color: var(--color-on-danger);
-}
-
-button:disabled {
-  cursor: not-allowed;
-  color: var(--color-text-muted);
-}
-
-.resign-confirm:disabled {
-  color: var(--color-on-danger);
-  opacity: 0.6;
 }

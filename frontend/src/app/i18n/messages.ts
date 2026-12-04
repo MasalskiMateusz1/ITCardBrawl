@@ -6,8 +6,19 @@ export interface Messages {
     languageGroup: string;
     pl: string;
     en: string;
+    /** The brand mark (ui/brand-mark): the tile glyph and the wordmark, its accented end last. */
+    brandMark: string;
+    brandName: string;
+    brandAccent: string;
   };
   signIn: {
+    // Sign-in screen (Login.dc.html): headline, lead, footnote and the decorative pills.
+    title: string;
+    lead: string;
+    footnote: string;
+    pillDevelopers: string;
+    versus: string;
+    pillTesters: string;
     withGithub: string;
     withGoogle: string;
     loginFailed: string;
@@ -15,10 +26,21 @@ export interface Messages {
     loggedOut: string;
   };
   lobby: {
+    // Lobby menu (Main.dc.html): headline, rule-number subtitle, nav label and the user chip.
+    title: string;
+    /** The rule numbers come from game/rules.ts (a mirror of MatchRules). */
+    subtitle: (maxHp: number, deckSize: number) => string;
+    menuLabel: string;
+    /** Accessible name of the user chip (avatar, name, provider). */
+    userChip: string;
+    /** The sign-in provider's name, after the player's name in the user chip. */
+    provider: Record<'github' | 'google', string>;
     welcome: (name: string) => string;
     newMatch: string;
     /** The link to the invite screen (a match against a friend). */
     playFriend: string;
+    /** The link to the rules screen. */
+    rules: string;
     resumeMatch: string;
     logout: string;
     logoutFailed: string;
@@ -27,18 +49,53 @@ export interface Messages {
     inviteCancelled: string;
   };
   newMatch: {
-    title: string;
+    /** Also the legend of the rematch faction picker. */
     chooseFaction: string;
-    start: string;
-    backToLobby: string;
     loadFactionsFailed: string;
     startFailed: string;
+    // Faction select screen (FactionSelect.dc.html): header, tiles and footer.
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    heading: string;
+    /** Accessible name of the tiles' nav. */
+    factionsLabel: string;
+    /** The tile's accessible name (the tile has no idle pill: a click starts the match). */
+    playAs: (factionName: string) => string;
+    /** The clicked tile's pill while the match is starting. */
+    starting: string;
+    /** The deck size comes from game/rules.ts (a mirror of MatchRules). */
+    deckLine: (deckSize: number) => string;
+    footerHint: string;
+    /** The status line while the factions load. */
+    loading: string;
+    /** Shown in the grid's place when the server lists no factions. */
+    empty: string;
   };
-  /** The host's screen: pick a faction, create an invite, share it and wait. */
+  /** The host's screen: a faction tile creates the invite, then share it and wait. */
   playFriend: {
-    title: string;
-    chooseFaction: string;
-    create: string;
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    /** The h1 while the host picks a faction. */
+    heading: string;
+    /** The h1 once the invite exists. */
+    inviteHeading: string;
+    /** Accessible name of the tiles' nav. */
+    factionsLabel: string;
+    /** The pill on a tile. */
+    invite: string;
+    /** A tile's accessible name. */
+    inviteAs: (factionName: string) => string;
+    /** The clicked tile's pill while the invite is being created. */
+    creating: string;
+    /** Status shown while the factions load. */
+    loadingFactions: string;
+    footerHint: string;
+    /** The footer once the invite exists. */
+    footerWaiting: string;
+    /** Label of the chosen faction in the invite panel. */
+    yourFaction: string;
     code: string;
     link: string;
     copyLink: string;
@@ -47,7 +104,6 @@ export interface Messages {
     /** When the invite stops working (a local time, e.g. 14:05). */
     validUntil: (time: string) => string;
     cancel: string;
-    backToLobby: string;
     loadFactionsFailed: string;
     createFailed: string;
     cancelFailed: string;
@@ -56,12 +112,26 @@ export interface Messages {
   };
   /** The joining player's screen: who invites, pick a faction, join. */
   joinMatch: {
-    title: string;
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    heading: string;
     invitedBy: (name: string) => string;
-    hostFaction: (factionName: string) => string;
-    chooseFaction: string;
+    /** Label before the host's faction name (shown in the faction's accent). */
+    hostFaction: string;
+    /** Accessible name of the tiles' nav. */
+    factionsLabel: string;
+    /** The pill on a tile. */
     join: string;
-    backToLobby: string;
+    /** A tile's accessible name. */
+    joinAs: (factionName: string) => string;
+    /** The clicked tile's pill while joining. */
+    joining: string;
+    /** Status shown while the invite and the factions load. */
+    loading: string;
+    footerHint: string;
+    /** The footer once the code is known to be gone. */
+    footerGone: string;
     loadFactionsFailed: string;
     /** 404: the code is unknown, used, cancelled or expired. */
     notFound: string;
@@ -181,4 +251,53 @@ export interface Messages {
     /** Faction names on the type line, by faction id; unknown ids show the type only. */
     faction: Record<string, string>;
   };
+  /**
+   * The rules screen (Rules.dc.html). Every rule number is a parameter taken from `RulesView`;
+   * keyword names and definitions come from the response too.
+   */
+  rules: {
+    title: string;
+    backToMenu: string;
+    loading: string;
+    loadFailed: string;
+    goalTitle: string;
+    goal: (maxHp: number) => Emphasis;
+    turnTitle: string;
+    turnBudget: (budgetCap: number) => string;
+    turnDraw: (handLimit: number) => string;
+    turnPlay: string;
+    turnAttack: string;
+    turnEnd: (turnSeconds: number) => Emphasis;
+    /** The footnote; the bonus card sentence is left out when the response has none. */
+    firstTurn: (secondPlayerBonus: string | null) => string;
+    anatomyTitle: string;
+    /** The numbered legend next to the example card, in the card's top-to-bottom order. */
+    legend: {
+      cost: LegendTerm;
+      name: LegendTerm;
+      art: LegendTerm;
+      stats: StatsLegend;
+      type: LegendTerm;
+      ability: LegendTerm;
+      flavor: LegendTerm;
+    };
+    eventsNote: (boardLimit: number) => string;
+    keywordsTitle: string;
+    damageNote: string;
+  };
 }
+
+/** A sentence with one emphasised part: `before` + **`strong`** + `after`. */
+export type Emphasis = { before: string; strong: string; after: string };
+
+/** A legend entry: the emphasised term, then the rest of the line (may be empty). */
+export type LegendTerm = { term: string; rest: string };
+
+/** The stats legend entry: the attack and HP words are emphasised in their stat colours. */
+export type StatsLegend = {
+  before: string;
+  attack: string;
+  middle: string;
+  hp: string;
+  after: string;
+};

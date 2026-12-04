@@ -339,6 +339,24 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 
 	}
 
+	/**
+	 * A catalog card outside a match (no instance): everything {@code app-card} renders. Fields follow
+	 * {@link GraveyardCardView}: {@code attack}/{@code health}/{@code ability} for characters only,
+	 * {@code duration}/{@code effects} for events only (the others are {@code null}, effects empty).
+	 */
+	public record CardFaceView(String cardId, String name, CardType type, int cost, String faction, Integer attack,
+			Integer health, AbilityView ability, Integer duration, List<EffectView> effects, String text) {
+
+		public static CardFaceView of(Card card, Language language) {
+			return new CardFaceView(card.id(), card.name().in(language), card.type(), card.cost(), card.faction(),
+					card.attack(), card.health(), AbilityView.of(card.ability(), language), card.duration(),
+					card.effects() == null ? List.of() : card.effects().stream()
+						.map(effect -> EffectView.of(effect, language)).toList(),
+					card.text().in(language));
+		}
+
+	}
+
 	public record PlayedEventView(int instanceId, String name, List<EffectView> effects) {
 
 		static PlayedEventView last(Match match, Match.Side side, Language language) {
