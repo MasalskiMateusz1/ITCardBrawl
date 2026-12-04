@@ -3193,8 +3193,8 @@ describe('MatchTable', () => {
   });
 
   describe('move correlation', () => {
-    it('settles a move only on the view carrying its requestId', async () => {
-      const fixture = await renderFixture(matchView());
+    it('settles a move only on the view carrying its requestId, and drops a waiting view older than its answer', async () => {
+      const fixture = await renderFixture({ ...matchView(), version: 10 });
       const element = fixture.nativeElement as HTMLElement;
 
       button(element, '.end-turn').click();
@@ -3205,6 +3205,7 @@ describe('MatchTable', () => {
       transport.emit(
         {
           ...matchView(),
+          version: 11,
           turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
         },
         'another-request',
@@ -3215,10 +3216,39 @@ describe('MatchTable', () => {
 
       sent.reply({
         ...matchView(),
+        version: 12,
         turn: { number: 3, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
       });
       await fixture.whenStable();
-      // The answer is shown, then the view that waited for the table to be idle.
+      // The answer is newer than the view that waited, so the board never steps back to it.
+      expect(text(element.querySelector('.turn'))).toBe('Tura 3 — Twoja tura');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('shows a view that waited for a move after its answer when it is newer than the answer', async () => {
+      const fixture = await renderFixture({ ...matchView(), version: 10 });
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      await fixture.whenStable();
+      const sent = transport.expectSend('end-turn');
+      transport.emit(
+        {
+          ...matchView(),
+          version: 13,
+          turn: { number: 2, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+        },
+        'another-request',
+      );
+      await fixture.whenStable();
+
+      sent.reply({
+        ...matchView(),
+        version: 12,
+        turn: { number: 3, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
+      });
+      await fixture.whenStable();
+      // The answer is shown, then the newer view that waited for the table to be idle.
       expect(text(element.querySelector('.turn'))).toBe('Tura 2 — Twoja tura');
       expect(button(element, '.end-turn').disabled).toBe(false);
     });
@@ -3266,6 +3296,19 @@ describe('MatchTable', () => {
       expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
     });
 
+    it('ignores a view that repeats the table with only a newer version, so the hand keeps flying in', async () => {
+      const match = matchView();
+      const fixture = await renderFixture(match);
+      const element = fixture.nativeElement as HTMLElement;
+      expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
+
+      // E.g. a resync after a change the view does not show (a pending replay cleared).
+      transport.emit({ ...structuredClone(match), version: match.version + 1 });
+      await fixture.whenStable();
+
+      expect(handCards(element).every((card) => card.classList.contains('drawn'))).toBe(true);
+    });
+
     it('gives up a move unanswered for 10 s and resyncs', async () => {
       const fixture = await renderFixture(matchView());
       const element = fixture.nativeElement as HTMLElement;
@@ -3304,6 +3347,271 @@ describe('MatchTable', () => {
       await fixture.whenStable();
 
       expect(element.querySelector('.message')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+  });
+
+  describe('queued and stale views', () => {
+    const IMPACT_MS = 180;
+    const ATTACK_MS = 900;
+
+    beforeEach(() => {
+      // jsdom has no Web Animations API: the attack FX of a queued view needs a stand-in.
+      Object.defineProperty(HTMLElement.prototype, 'animate', {
+        configurable: true,
+        value: vi.fn(() => ({ cancel: vi.fn(), finished: Promise.resolve() })),
+      });
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    });
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    function turnLabel(element: HTMLElement): string {
+      return text(element.querySelector('.turn'));
+    }
+
+    function playerHp(element: HTMLElement): string {
+      return text(element.querySelector('.status.player .hp dd'));
+    }
+
+    /** boardView() at the server entry `version`, on the player's turn `turn`. */
+    function at(version: number, turn: number): MatchView {
+      const match = boardView();
+      return { ...match, version, turn: { ...match.turn, number: turn } };
+    }
+
+    /** Renders boardView() at version 10 with real timers, then installs the fake clock. */
+    async function renderAt10(): Promise<ComponentFixture<MatchTable>> {
+      const fixture = await renderFixture(at(10, 5));
+      vi.useFakeTimers();
+      return fixture;
+    }
+
+    /** Ends the turn; the answer (version 11) plays back the computer's turn. */
+    function endTurnIntoReplay(fixture: ComponentFixture<MatchTable>): void {
+      const element = fixture.nativeElement as HTMLElement;
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn').reply({ ...endTurnResponse(), version: 11 });
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).not.toBeNull();
+    }
+
+    it('shows the views pushed during a playback after it, in arrival order and each once', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+      endTurnIntoReplay(fixture);
+
+      // The first push carries the opponent's attack on the player (3 damage), the second follows.
+      const first = at(12, 8);
+      transport.emit({
+        ...first,
+        player: { ...first.player, hp: 27 },
+        actions: [
+          {
+            type: 'ATTACK',
+            side: 'OPPONENT',
+            attackerId: 21,
+            targetId: null,
+            damageDealt: 3,
+            damageTaken: 0,
+            durationMs: ATTACK_MS,
+          },
+        ],
+        fxMs: ATTACK_MS,
+      });
+      const second = at(13, 9);
+      transport.emit({ ...second, player: { ...second.player, hp: 27 } });
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).not.toBeNull();
+
+      // The playback ends; the first push plays its attack over the playback's final state.
+      advance(fixture, PLAYBACK_MS);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(turnLabel(element)).toBe('Tura 7 — Twoja tura');
+      expect(playerHp(element)).toBe('26/30');
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      advance(fixture, IMPACT_MS);
+      expect(turnLabel(element)).toBe('Tura 8 — Twoja tura');
+      expect(playerHp(element)).toBe('27/30');
+      expect(button(element, '.end-turn').disabled).toBe(true);
+
+      // Then the second push, once; nothing is played again afterwards.
+      advance(fixture, ATTACK_MS - IMPACT_MS);
+      expect(turnLabel(element)).toBe('Tura 9 — Twoja tura');
+      expect(element.querySelector('[data-fx]')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      advance(fixture, ATTACK_MS);
+      expect(turnLabel(element)).toBe('Tura 9 — Twoja tura');
+      expect(element.querySelector('[data-fx]')).toBeNull();
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it("shows a view pushed during the player's own FX once they are done", async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+      characterButtons(element, 'player')[0].click();
+      fixture.detectChanges();
+      statusTarget(element, 'opponent')!.click();
+      fixture.detectChanges();
+      const after = at(11, 5);
+      transport.expectSend('attack').reply({
+        ...after,
+        opponent: { ...after.opponent, hp: 26 },
+        actions: [
+          {
+            type: 'ATTACK',
+            side: 'PLAYER',
+            attackerId: 10,
+            targetId: null,
+            damageDealt: 4,
+            damageTaken: 0,
+            durationMs: ATTACK_MS,
+          },
+        ],
+        fxMs: ATTACK_MS,
+      });
+      fixture.detectChanges();
+
+      // E.g. the other tab of the same player ends the turn while the attack still plays.
+      const pushed = at(12, 6);
+      transport.emit({ ...pushed, turn: { ...pushed.turn, active: 'OPPONENT' } });
+      advance(fixture, ATTACK_MS - 1);
+      expect(turnLabel(element)).toBe('Tura 5 — Twoja tura');
+      expect(text(element.querySelector('.status.opponent .hp dd'))).toBe('26/30');
+
+      advance(fixture, 1);
+      expect(turnLabel(element)).toBe('Tura 6 — tura przeciwnika');
+      expect(element.querySelector('[data-fx]')).toBeNull();
+    });
+
+    it('drops the waiting views on a resync, and the resync view wins', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+      endTurnIntoReplay(fixture);
+
+      // A language change during the playback resyncs once it ends.
+      TestBed.inject(LanguageService).setLanguage('en');
+      transport.emit(at(12, 8));
+      fixture.detectChanges();
+      transport.expectNoResync();
+
+      advance(fixture, PLAYBACK_MS);
+      const resync = transport.expectResync();
+      // The waiting push was dropped, not shown: the resync's view is newer.
+      expect(turnLabel(element)).toBe('Turn 7 — your turn');
+
+      resync.reply(at(13, 9));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Turn 9 — your turn');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('race B: keeps a push that arrived while a resync was awaited over the older resync answer', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn').fail('STALE');
+      fixture.detectChanges();
+      const resync = transport.expectResync();
+
+      transport.emit(at(12, 8));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Tura 8 — Twoja tura');
+
+      resync.reply(at(11, 6));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Tura 8 — Twoja tura');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('race A: keeps the newer board when an older view arrives while the table is idle', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+
+      transport.emit(at(12, 8));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Tura 8 — Twoja tura');
+
+      // E.g. the answer to the reconnect's GET, read before the push was sent.
+      transport.emit(at(11, 6));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Tura 8 — Twoja tura');
+    });
+
+    it('race A: drops a waiting view older than one shown before it once the playback ends', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+      endTurnIntoReplay(fixture);
+
+      transport.emit(at(13, 9));
+      transport.emit(at(12, 8));
+      fixture.detectChanges();
+
+      advance(fixture, PLAYBACK_MS);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(turnLabel(element)).toBe('Tura 9 — Twoja tura');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+    });
+
+    it('settles a move whose answer is older than the board shown, and lets the next move go', async () => {
+      const fixture = await renderFixture(at(12, 5));
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.end-turn').click();
+      fixture.detectChanges();
+      transport.expectSend('end-turn').reply(at(11, 6));
+      fixture.detectChanges();
+
+      expect(turnLabel(element)).toBe('Tura 5 — Twoja tura');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn');
+    });
+
+    it('owes no resync after a playback that started while one was awaited is cut short', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+
+      // A resync is asked for (a language change) while the end of turn is in flight ...
+      button(element, '.end-turn').click();
+      const endTurn = transport.expectSend('end-turn');
+      TestBed.inject(LanguageService).setLanguage('en');
+      fixture.detectChanges();
+      transport.expectResync();
+      // ... and the answer's playback starts before the resync's view came.
+      endTurn.reply({ ...endTurnResponse(), version: 11 });
+      fixture.detectChanges();
+      expect(text(element.querySelector('.opponent-moving'))).toBe('Opponent is moving…');
+
+      // A resign answer cuts the playback.
+      button(element, '.aside.right .resign').click();
+      fixture.detectChanges();
+      button(element, '.resign-confirm').click();
+      fixture.detectChanges();
+      transport
+        .expectSend('resign')
+        .reply({ ...finishedView('OPPONENT', 'RESIGNED'), version: 12 });
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+
+      // A later playback ends with a push waiting behind it.
+      transport.emit({ ...endTurnResponse(), version: 13 });
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).not.toBeNull();
+      transport.emit(at(14, 9));
+      advance(fixture, PLAYBACK_MS);
+
+      transport.expectNoResync();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(turnLabel(element)).toBe('Turn 9 — your turn');
       expect(button(element, '.end-turn').disabled).toBe(false);
     });
   });

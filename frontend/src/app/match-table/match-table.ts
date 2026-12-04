@@ -547,8 +547,17 @@ export class MatchTable {
    * is idle, so they never cut a playback or a move's FX. A resync drops them (it is newer).
    */
   private readonly queuedViews: MatchView[] = [];
+  /**
+   * The highest server entry version shown for a match (a replay's steps are intermediate states,
+   * so it is never read from the board). A view of that match strictly older than it is ignored,
+   * whatever its source; a view of another match starts afresh.
+   */
+  private accepted: { matchId: string; version: number } | null = null;
   private replayTimer: ReturnType<typeof setTimeout> | null = null;
-  /** A language change during playback refetches the table once playback ends. */
+  /**
+   * A language change during playback refetches the table once playback ends (a playback cut short
+   * owes it no more, see `stopReplay`).
+   */
   private reloadAfterReplay = false;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The match and turn the countdown runs for; a response for the same turn keeps it running. */
@@ -1456,16 +1465,21 @@ export class MatchTable {
   /**
    * A view from the transport. The answer to the move in flight is shown with that move's FX. A
    * resync's view replaces the table at once. Any other view (e.g. an answer that came after its
-   * move timed out) waits until the table is idle, so it never cuts a playback or FX.
+   * move timed out) waits until the table is idle, so it never cuts a playback or FX. A view older
+   * than one already shown is ignored; the answer to the move in flight still settles the move.
    */
   private onView({ requestId, view }: MatchPush): void {
     const pending = this.pendingMove;
     if (pending !== null && requestId === pending.requestId) {
       this.forgetPendingMove();
       this.clearSelection();
-      this.show(view, pending.rects);
+      if (!this.isStale(view)) {
+        this.show(view, pending.rects);
+      }
       this.pending.set(false);
       this.whenIdle();
+    } else if (this.isStale(view)) {
+      return;
     } else if (requestId === null && this.awaitingResync) {
       this.awaitingResync = false;
       this.show(view);
@@ -1482,8 +1496,31 @@ export class MatchTable {
    * socket connects): showing the same state again would cut the hand's fly-in.
    */
   protected showIfChanged(view: MatchView): void {
-    if (JSON.stringify(view) !== JSON.stringify(this.match())) {
+    // A newer version alone (e.g. a pending replay cleared) changes nothing on the table.
+    const shown = this.match();
+    const same =
+      shown !== null &&
+      JSON.stringify({ ...view, version: shown.version }) === JSON.stringify(shown);
+    if (!same) {
       this.show(view);
+    }
+  }
+
+  /** The view is of the match shown and strictly older than a view of it already shown. */
+  private isStale(view: MatchView): boolean {
+    const accepted = this.accepted;
+    return (
+      accepted !== null && view.matchId === accepted.matchId && view.version < accepted.version
+    );
+  }
+
+  /** Records a view as shown: its version is the newest of its match (see `accepted`). */
+  private accept(view: MatchView): void {
+    const accepted = this.accepted;
+    if (accepted === null || accepted.matchId !== view.matchId) {
+      this.accepted = { matchId: view.matchId, version: view.version };
+    } else if (view.version > accepted.version) {
+      accepted.version = view.version;
     }
   }
 
@@ -1547,7 +1584,12 @@ export class MatchTable {
    */
   private whenIdle(): void {
     while (this.queuedViews.length > 0 && !this.busy()) {
-      this.showIfChanged(this.queuedViews.shift()!);
+      const view = this.queuedViews.shift()!;
+      // Checked again here: a view shown after this one was queued (e.g. the answer to the move in
+      // flight) can be newer.
+      if (!this.isStale(view)) {
+        this.showIfChanged(view);
+      }
     }
     this.endTurnIfTimeUp();
   }
@@ -1565,6 +1607,7 @@ export class MatchTable {
    * step's state (see finishReplay for what follows it).
    */
   private show(match: MatchView, rects?: FxRects): void {
+    this.accept(match);
     this.stopReplay();
     // A new view cuts running FX to the new state.
     this.fx.cancel();
@@ -1687,11 +1730,16 @@ export class MatchTable {
     }
   }
 
+  /**
+   * Cuts a playback short. A resync owed for after it is dropped: the view that cuts it replaces
+   * the table, as the resync's view would.
+   */
   private stopReplay(): void {
     if (this.replayTimer !== null) {
       clearTimeout(this.replayTimer);
       this.replayTimer = null;
     }
+    this.reloadAfterReplay = false;
     this.replaying.set(false);
     this.replayReason.set(null);
   }

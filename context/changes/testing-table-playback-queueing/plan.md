@@ -453,19 +453,19 @@ None. The version field is additive, the state is in memory, and old SPA bundles
 
 #### Automated
 
-- [x] 1.1 A backend test asserts that the JSON `version` of a view grows after a move and equals the stored entry version
-- [x] 1.2 Backend tests pass: `./mvnw -B verify`
-- [x] 1.3 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [x] 1.4 Production build passes, e2e fixtures included
+- [x] 1.1 A backend test asserts that the JSON `version` of a view grows after a move and equals the stored entry version — 7d3b6a2
+- [x] 1.2 Backend tests pass: `./mvnw -B verify` — 7d3b6a2
+- [x] 1.3 Frontend tests pass: `cd frontend && npx ng test --watch=false` — 7d3b6a2
+- [x] 1.4 Production build passes, e2e fixtures included — 7d3b6a2
 
 ### Phase 2: Queue, playback and the stale-view rule
 
 #### Automated
 
-- [ ] 2.1 Races A, B, C and the leak test were red before the fix
-- [ ] 2.2 The table spec passes
-- [ ] 2.3 Frontend tests pass: `cd frontend && npx ng test --watch=false`
-- [ ] 2.4 A deliberate break is caught (version check removed from the drain)
+- [x] 2.1 Races A, B, C and the leak test were red before the fix
+- [x] 2.2 The table spec passes
+- [x] 2.3 Frontend tests pass: `cd frontend && npx ng test --watch=false`
+- [x] 2.4 A deliberate break is caught (version check removed from the drain)
 
 ### Phase 3: Reconnect through the real transport
 
