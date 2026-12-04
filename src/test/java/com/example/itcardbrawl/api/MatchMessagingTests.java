@@ -16,23 +16,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import jakarta.servlet.http.Cookie;
 
-import com.example.itcardbrawl.config.PlayerAuthenticationToken;
 import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardInstance;
@@ -51,7 +46,6 @@ import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,26 +59,15 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.messaging.Message;
-import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
-import org.springframework.messaging.simp.stomp.StompCommand;
-import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.AbstractSubscribableChannel;
-import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
-import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
-import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.security.web.csrf.InvalidCsrfTokenException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
-import org.springframework.util.MimeTypeUtils;
-import org.springframework.web.socket.messaging.SessionConnectedEvent;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -96,10 +79,6 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 class MatchMessagingTests {
-
-	private static final Duration RECEIVE_TIMEOUT = Duration.ofSeconds(5);
-
-	private static final Duration SILENCE = Duration.ofMillis(500);
 
 	@Autowired
 	@Qualifier("clientInboundChannel")
@@ -121,18 +100,11 @@ class MatchMessagingTests {
 	@Autowired
 	private ClientRegistrationRepository clientRegistrations;
 
-	private final BlockingQueue<Message<?>> sent = new LinkedBlockingQueue<>();
-
-	private final MessageHandler capture = sent::add;
-
-	@BeforeEach
-	void captureOutbound() {
-		outbound.subscribe(capture);
-	}
+	private final List<ChannelStompClient> clients = new ArrayList<>();
 
 	@AfterEach
 	void stopCapturing() {
-		outbound.unsubscribe(capture);
+		clients.forEach(ChannelStompClient::close);
 	}
 
 	// --- Handshake over HTTP ---
@@ -154,9 +126,9 @@ class MatchMessagingTests {
 
 	@Test
 	void connectWithoutCsrfHeaderIsRejected() {
-		Client client = new Client();
+		ChannelStompClient client = stomp();
 
-		assertThatThrownBy(() -> client.connect(null))
+		assertThatThrownBy(() -> client.connect("github", freshName(), "Gracz", null))
 			.as("CONNECT bez naglowka X-XSRF-TOKEN jest odrzucany")
 			.isInstanceOf(MessagingException.class)
 			.hasRootCauseInstanceOf(InvalidCsrfTokenException.class);
@@ -164,18 +136,19 @@ class MatchMessagingTests {
 
 	@Test
 	void connectWithWrongCsrfTokenIsRejected() {
-		Client client = new Client();
+		ChannelStompClient client = stomp();
 
-		assertThatThrownBy(() -> client.connect("not-the-token"))
+		assertThatThrownBy(() -> client.connect("github", freshName(), "Gracz", "not-the-token"))
 			.isInstanceOf(MessagingException.class)
 			.hasRootCauseInstanceOf(InvalidCsrfTokenException.class);
 	}
 
 	@Test
 	void connectWithRawCsrfTokenIsAccepted() throws Exception {
-		Client client = new Client();
+		ChannelStompClient client = stomp();
 
-		assertThatCode(() -> client.connect(client.csrfToken)).doesNotThrowAnyException();
+		assertThatCode(() -> client.connect("github", freshName(), "Gracz", client.csrfToken()))
+			.doesNotThrowAnyException();
 		Message<?> ack = client.next(SimpMessageType.CONNECT_ACK, null);
 		assertThat(ack).as("serwer potwierdza CONNECT").isNotNull();
 	}
@@ -184,7 +157,7 @@ class MatchMessagingTests {
 
 	@Test
 	void subscribingToNonUserDestinationIsDenied() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 
 		assertThatThrownBy(() -> client.subscribe("/queue/anything"))
 			.isInstanceOf(MessagingException.class)
@@ -193,7 +166,7 @@ class MatchMessagingTests {
 
 	@Test
 	void subscribingToAnotherPlayersUserDestinationIsDenied() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 
 		assertThatThrownBy(() -> client.subscribe("/user/github:someone-else/queue/match"))
 			.isInstanceOf(MessagingException.class)
@@ -202,7 +175,7 @@ class MatchMessagingTests {
 
 	@Test
 	void sendingStraightToTheBrokerIsDenied() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 
 		assertThatThrownBy(() -> client.send("/queue/match", "{}", null))
 			.isInstanceOf(MessagingException.class)
@@ -213,9 +186,9 @@ class MatchMessagingTests {
 
 	@Test
 	void endTurnIsPushedToTheMoverWithTheirRequestId() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/match");
-		MatchOutcome started = matchService.start(client.playerKey, "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), "developers");
 		String requestId = UUID.randomUUID().toString();
 
 		client.send("/app/match.end-turn", endTurn(started, started.match().turnNumber(), requestId), "en");
@@ -230,13 +203,13 @@ class MatchMessagingTests {
 
 	@Test
 	void staleTurnIsReportedToTheSenderOnly() throws Exception {
-		Client mover = connected();
+		ChannelStompClient mover = connected();
 		mover.subscribe("/user/queue/match");
 		mover.subscribe("/user/queue/errors");
-		Client other = connected();
+		ChannelStompClient other = connected();
 		other.subscribe("/user/queue/match");
 		other.subscribe("/user/queue/errors");
-		MatchOutcome started = matchService.start(mover.playerKey, "developers");
+		MatchOutcome started = matchService.start(mover.playerKey(), "developers");
 		String requestId = UUID.randomUUID().toString();
 
 		mover.send("/app/match.end-turn", endTurn(started, started.match().turnNumber() + 1, requestId), null);
@@ -244,17 +217,17 @@ class MatchMessagingTests {
 		DocumentContext error = mover.payload("/user/queue/errors");
 		assertThat((String) error.read("$.requestId")).isEqualTo(requestId);
 		assertThat((String) error.read("$.code")).as("nieaktualna tura daje STALE").isEqualTo(MatchError.STALE);
-		assertThat(mover.nextWithin(SimpMessageType.MESSAGE, "/user/queue/match", SILENCE))
+		assertThat(mover.next(SimpMessageType.MESSAGE, "/user/queue/match", ChannelStompClient.SILENCE))
 			.as("odrzucony ruch nie wysyla widoku").isNull();
-		assertThat(other.nextWithin(SimpMessageType.MESSAGE, null, SILENCE))
+		assertThat(other.next(SimpMessageType.MESSAGE, null, ChannelStompClient.SILENCE))
 			.as("blad trafia tylko do nadawcy").isNull();
 	}
 
 	@Test
 	void illegalMoveIsRejected() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/errors");
-		MatchOutcome started = matchService.start(client.playerKey, "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), "developers");
 
 		client.send("/app/match.attack", "{\"matchId\":\"" + started.match().id() + "\",\"requestId\":\"r1\","
 				+ "\"turn\":" + started.match().turnNumber() + ",\"attackerId\":999999}", null);
@@ -266,7 +239,7 @@ class MatchMessagingTests {
 
 	@Test
 	void moveWithoutMatchIsNotFound() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/errors");
 
 		client.send("/app/match.end-turn", "{\"matchId\":\"" + UUID.randomUUID() + "\",\"requestId\":\"r2\",\"turn\":1}",
@@ -278,9 +251,9 @@ class MatchMessagingTests {
 
 	@Test
 	void unreadableBodyIsRejectedWithItsRequestIdWhenReadable() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/errors");
-		MatchOutcome started = matchService.start(client.playerKey, "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), "developers");
 
 		client.send("/app/match.end-turn", "{\"matchId\":\"" + started.match().id()
 				+ "\",\"requestId\":\"r-bad\",\"turn\":\"not-a-number\"}", null);
@@ -289,13 +262,13 @@ class MatchMessagingTests {
 		assertThat((String) error.read("$.code")).as("pole zlego typu daje REJECTED").isEqualTo(MatchError.REJECTED);
 		assertThat((String) error.read("$.requestId")).as("requestId odczytany z tresci").isEqualTo("r-bad");
 		assertThat((String) error.read("$.message")).isNotEmpty();
-		assertThat(matchService.current(client.playerKey).map(outcome -> outcome.match().turnNumber()))
+		assertThat(matchService.current(client.playerKey()).map(outcome -> outcome.match().turnNumber()))
 			.as("stan partii bez zmian").contains(started.match().turnNumber());
 	}
 
 	@Test
 	void bodyThatIsNotJsonIsRejectedWithoutRequestId() throws Exception {
-		Client client = connected();
+		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/errors");
 
 		client.send("/app/match.resign", "not json {", null);
@@ -319,115 +292,19 @@ class MatchMessagingTests {
 				+ "}";
 	}
 
-	private Client connected() throws Exception {
-		Client client = new Client();
-		client.connect(client.csrfToken);
-		assertThat(client.next(SimpMessageType.CONNECT_ACK, null)).isNotNull();
+	private ChannelStompClient stomp() {
+		ChannelStompClient client = new ChannelStompClient(inbound, outbound, events);
+		clients.add(client);
 		return client;
 	}
 
-	/** One STOMP session of a fresh player, as the handshake would have set it up. */
-	private final class Client {
+	/** A fresh player's STOMP session, connected. */
+	private ChannelStompClient connected() throws Exception {
+		return stomp().connect("github", freshName(), "Gracz");
+	}
 
-		final String sessionId = UUID.randomUUID().toString();
-
-		final String csrfToken = UUID.randomUUID().toString();
-
-		final PlayerAuthenticationToken user;
-
-		final String playerKey;
-
-		final Map<String, Object> sessionAttributes = new ConcurrentHashMap<>();
-
-		private int subscriptions;
-
-		Client() {
-			String name = "player-" + UUID.randomUUID();
-			DefaultOAuth2User principal = new DefaultOAuth2User(AuthorityUtils.createAuthorityList("OAUTH2_USER"),
-					Map.of("sub", name), "sub");
-			user = new PlayerAuthenticationToken(
-					new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "github"));
-			playerKey = "github:" + name;
-			// What CsrfTokenHandshakeInterceptor copies from the handshake request: the raw (unmasked) token.
-			sessionAttributes.put(CsrfToken.class.getName(), new DefaultCsrfToken("X-XSRF-TOKEN", "_csrf", csrfToken));
-		}
-
-		void connect(String xsrfHeader) {
-			StompHeaderAccessor accessor = accessor(StompCommand.CONNECT);
-			if (xsrfHeader != null) {
-				accessor.setNativeHeader("X-XSRF-TOKEN", xsrfHeader);
-			}
-			Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
-			inbound.send(message);
-			// Over a real socket StompSubProtocolHandler announces the session to the user registry.
-			events.publishEvent(new SessionConnectedEvent(this, message, user));
-		}
-
-		void subscribe(String destination) {
-			StompHeaderAccessor accessor = accessor(StompCommand.SUBSCRIBE);
-			accessor.setDestination(destination);
-			accessor.setSubscriptionId("sub-" + subscriptions++);
-			inbound.send(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
-		}
-
-		void send(String destination, String json, String acceptLanguage) {
-			StompHeaderAccessor accessor = accessor(StompCommand.SEND);
-			accessor.setDestination(destination);
-			accessor.setContentType(MimeTypeUtils.APPLICATION_JSON);
-			if (acceptLanguage != null) {
-				accessor.setNativeHeader(HttpHeaders.ACCEPT_LANGUAGE, acceptLanguage);
-			}
-			inbound.send(MessageBuilder.createMessage(json.getBytes(StandardCharsets.UTF_8),
-					accessor.getMessageHeaders()));
-		}
-
-		DocumentContext payload(String destination) throws InterruptedException {
-			Message<?> message = next(SimpMessageType.MESSAGE, destination);
-			assertThat(message).as("wiadomosc na " + destination).isNotNull();
-			return JsonPath.parse(new String((byte[]) message.getPayload(), StandardCharsets.UTF_8));
-		}
-
-		Message<?> next(SimpMessageType type, String destination) throws InterruptedException {
-			return nextWithin(type, destination, RECEIVE_TIMEOUT);
-		}
-
-		// The next message for this session of the given type (and destination, when given); null on timeout.
-		// Messages for other sessions are put back for their own clients.
-		Message<?> nextWithin(SimpMessageType type, String destination, Duration timeout) throws InterruptedException {
-			long deadline = System.nanoTime() + timeout.toNanos();
-			while (true) {
-				for (Message<?> message : sent) {
-					if (matches(message, type, destination) && sent.remove(message)) {
-						return message;
-					}
-				}
-				long left = deadline - System.nanoTime();
-				if (left <= 0) {
-					return null;
-				}
-				TimeUnit.MILLISECONDS.sleep(Math.min(20, TimeUnit.NANOSECONDS.toMillis(left) + 1));
-			}
-		}
-
-		// A user-destination message carries the resolved session destination ("/queue/match-user<session>"); the
-		// destination the client subscribed to ("/user/queue/match") travels as a native header, which
-		// StompSubProtocolHandler writes into the frame.
-		private boolean matches(Message<?> message, SimpMessageType type, String destination) {
-			SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.wrap(message);
-			return sessionId.equals(headers.getSessionId()) && type == headers.getMessageType()
-					&& (destination == null || destination.equals(
-							headers.getFirstNativeHeader(SimpMessageHeaderAccessor.ORIGINAL_DESTINATION)));
-		}
-
-		private StompHeaderAccessor accessor(StompCommand command) {
-			StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
-			accessor.setSessionId(sessionId);
-			accessor.setUser(user);
-			accessor.setSessionAttributes(sessionAttributes);
-			accessor.setLeaveMutable(true);
-			return accessor;
-		}
-
+	private static String freshName() {
+		return "player-" + UUID.randomUUID();
 	}
 
 	// --- Moves and their views (moved here from the former REST move endpoints of MatchControllerTests) ---
@@ -459,7 +336,7 @@ class MatchMessagingTests {
 	 */
 	private final class Player {
 
-		final Client stomp;
+		final ChannelStompClient stomp;
 
 		final RequestPostProcessor http;
 
@@ -468,13 +345,13 @@ class MatchMessagingTests {
 			stomp.subscribe("/user/queue/match");
 			stomp.subscribe("/user/queue/errors");
 			// oauth2Login() takes the principal name from the "sub" attribute.
-			String name = stomp.playerKey.substring("github:".length());
+			String name = stomp.playerKey().substring("github:".length());
 			http = oauth2Login().clientRegistration(clientRegistrations.findByRegistrationId("github"))
 				.attributes(a -> a.put("sub", name));
 		}
 
 		String key() {
-			return stomp.playerKey;
+			return stomp.playerKey();
 		}
 
 	}
@@ -623,22 +500,22 @@ class MatchMessagingTests {
 		when(service.move(anyString(), any(UUID.class), anyInt(), any(Move.class))).thenReturn(Optional.empty());
 		MatchMessageController controller = new MatchMessageController(service, mock(MatchUpdates.class),
 				mock(MatchPublisher.class), mock(PlayerLanguages.class), JsonMapper.builder().build());
-		Client client = new Client();
+		ChannelStompClient client = stomp().identify("github", freshName(), "Gracz");
 		UUID matchId = UUID.randomUUID();
 
 		controller.play(new MatchMessageController.PlayMessage(matchId, "r1", 2, 12,
-				new MatchController.TargetRequest("CHARACTER", 7, null)), client.user, SimpMessageHeaderAccessor.create());
+				new MatchController.TargetRequest("CHARACTER", 7, null)), client.user(), SimpMessageHeaderAccessor.create());
 		ArgumentCaptor<Move> move = ArgumentCaptor.forClass(Move.class);
-		verify(service).move(eq(client.playerKey), eq(matchId), eq(2), move.capture());
+		verify(service).move(eq(client.playerKey()), eq(matchId), eq(2), move.capture());
 		assertThat(move.getValue()).isEqualTo(new Move.PlayCard(12, new Target.Character(7)));
 
 		reset(service);
 		when(service.sideIn(any(UUID.class), anyString())).thenReturn(Optional.of(Match.Side.PLAYER));
 		when(service.move(anyString(), any(UUID.class), anyInt(), any(Move.class))).thenReturn(Optional.empty());
 		controller.play(new MatchMessageController.PlayMessage(matchId, "r2", 2, 13,
-				new MatchController.TargetRequest("PLAYER", null, Match.Side.OPPONENT)), client.user,
+				new MatchController.TargetRequest("PLAYER", null, Match.Side.OPPONENT)), client.user(),
 				SimpMessageHeaderAccessor.create());
-		verify(service).move(eq(client.playerKey), eq(matchId), eq(2), move.capture());
+		verify(service).move(eq(client.playerKey()), eq(matchId), eq(2), move.capture());
 		assertThat(move.getValue()).isEqualTo(new Move.PlayCard(13, new Target.Player(Match.Side.OPPONENT)));
 	}
 
