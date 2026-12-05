@@ -70,7 +70,7 @@ orchestrator updates Status as artifacts appear on disk.
 | 1 | PvP sync contract | Prove two players always see the same match from their own side, with no hidden-information leak and no out-of-turn or cross-match move | #1, #3 | backend integration (two STOMP sessions) | complete | context/archive/2026-12-04-testing-pvp-sync-contract/ |
 | 2 | Table playback and queueing | Prove views arriving during playback are never lost, reordered or left stuck, and that a dropped socket resyncs | #2, #5 | SPA component + transport specs; one e2e | complete | context/archive/2026-12-04-testing-table-playback-queueing/ |
 | 3 | Time-driven endings | Prove deadline, abandonment and resign end the match correctly for both players, without real time passing | #4 | backend integration with a controllable clock | complete | context/archive/2026-12-04-testing-time-driven-endings/ |
-| 4 | Rules invariants across the catalog | Prove the PRD rules hold for every card in both faction decks | #6 | parametrized backend tests | not started | — |
+| 4 | Rules invariants across the catalog | Prove the PRD rules hold for every card in both faction decks | #6 | parametrized backend tests | change opened | context/changes/testing-rules-invariants-across-the-catalog/ |
 
 ## 4. Stack
 
