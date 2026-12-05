@@ -1,10 +1,10 @@
 ---
 change_id: testing-time-driven-endings
 title: Time-driven match endings tests (test-plan Phase 3)
-status: impl_reviewed
+status: archived
 created: 2026-12-04
 updated: 2026-12-05
-archived_at: null
+archived_at: 2026-12-05T10:17:52Z
 ---
 
 ## Notes
