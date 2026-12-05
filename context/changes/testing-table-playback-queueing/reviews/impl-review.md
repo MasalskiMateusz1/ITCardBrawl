@@ -122,7 +122,7 @@ Plan drift: two deviations, both documented in commit bodies (6bc28b3) and both 
   - However, `AbstractMessageBrokerConfiguration` already registers a lifecycle-managed `messageBrokerTaskScheduler` bean. Spring's reference heartbeat example injects it with `@Lazy`, and `SchedulingConfig`'s javadoc points at it too.
   - Reusing it adds no new bean, so it would not trigger the executor takeover that 6bc28b3 avoided.
 - **Fix**: Inject `@Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler` and drop the private pool and `DisposableBean`. Otherwise, correct the comment to say why that bean is not used.
-- **Decision**: PENDING
+- **Decision**: FIXED — `WebSocketConfig` injects `@Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler`; private pool and `DisposableBean` removed. `./mvnw -B verify` green (462 tests, `PvpPublishOrderTests` and `MatchMessagingTests` heartbeat negotiation included)
 
 ### F7 — No test sends a HEARTBEAT frame through the secured inbound channel
 
