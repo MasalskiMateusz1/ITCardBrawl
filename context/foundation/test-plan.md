@@ -6,7 +6,7 @@
 >
 > Refresh: re-run `/10x-test-plan --refresh` when stale (see §8).
 >
-> Last updated: 2026-12-04
+> Last updated: 2026-12-05
 
 ## 1. Strategy
 
@@ -82,7 +82,7 @@ The classic test base for this project (test-base profile: meaningful). AI-nativ
 | backend unit + integration | JUnit 5 + MockMvc (Spring Boot test starters) | Spring Boot 4.1.2 | 26 `*Tests.java` classes (`game/` 12, `api/` 8, `config/` 3, `web/` 2); `./mvnw -B verify` is the CI gate |
 | SPA unit + component | Vitest via `ng test` (jsdom) | Vitest ^5.0, Angular ^22.2 | 31 co-located `*.spec.ts` (`match-table/` 12); fake transport in `game/` for the match socket |
 | e2e + visual diff | Playwright Test | 1.65.1 | mocked API and STOMP socket, 2 viewports, Linux-only screenshot baselines (`npm run e2e:linux`); see `test-stack.md` |
-| STOMP two-session integration | none yet | — | see §3 Phase 1 |
+| STOMP two-session integration | `ChannelStompClient` (`api/`, test sources) | — | two signed-in sessions on the real broker channel; used by `PvpMessagingTests` and `PvpSyncContractTests`; see §6.1 |
 | controllable clock (backend) | `MutableClock` (`game/`, test sources) | — | replaces the game `Clock` bean (`@Primary` in a nested `@TestConfiguration`, or passed to the constructors in service tests) in 9 test classes; the scheduled sweep is off in tests (`itcardbrawl.deadline-sweep.enabled=false`), tests call `TurnDeadlineSweeper.sweep()` by hand; see §6.4 |
 
 **Stack grounding tools (current session):**
@@ -227,7 +227,7 @@ Reference tests: `src/test/java/com/example/itcardbrawl/game/TurnDeadlineSweeper
 - Phase 3 inherits: the sweep race is covered at publish level, but time-driven endings (abandonment, resign rules) are not. The SPA turn clock drifts in a background tab (follow-up in `context/changes/testing-pvp-sync-contract/change.md`).
 - **Phase 2 (Table playback and queueing):** archived PvP finding F2 (a delayed resync rolls back a newer move) was recorded as fixed but no code had changed; races A/B/C and a leaked `reloadAfterReplay` were all red. The fix is a version rule: every `MatchView` carries the server entry `version`, and the table ignores a strictly older view of the same match from any source (push, answer, resync, queue). The broker had no heartbeats, so a half-open socket was never detected; it now offers 10 s each way (its scheduler must not be a bean, or it takes over Boot's STOMP channel executors).
 - Phase 3 inherits: views are now ordered by `version` end to end, so a time-driven ending pushed to a player must carry a version no older than the board shown, or the table ignores it. The connection notice and `moveFailed` clearing rely on `MatchTransport.connection`; the background-tab clock drift is still open.
-- **Phase 3 (Time-driven endings):** "real time has to pass" was already refuted (`MutableClock` in 9 classes); the gap was that no test showed either player *receiving* an abandonment. The Polish reason said "bez ruchu" while the rule counts turns ended by the time limit, moves or not; it now reads "czas tury minął 3 razy z rzędu". Archived PvP review F6 ("sweep uses an index of timed turns") was marked fixed with no code; it is now real (`timedMatchIds()`). F4 (remaining time in `TurnView`) is still not in the code.
+- **Phase 3 (Time-driven endings):** "real time has to pass" was already refuted (`MutableClock` in 9 classes); the gap was that no test showed either player *receiving* an abandonment. The Polish reason said "bez ruchu" while the rule counts turns ended by the time limit, moves or not; it now reads "czas tury minął 3 razy z rzędu". Archived PvP review F6 ("sweep uses an index of timed turns") was marked fixed with no code; the sweep now visits only matches with a running timed turn (`timedMatchIds()`, a filtered scan, not an index). F4 (remaining time in `TurnView`) is still not in the code.
 - Phase 4 inherits: a card play extends the turn deadline, so a test that plays cards and then needs a timeout must advance from the stored `turnDeadline`, not by a fixed offset.
 
 ## 7. What We Deliberately Don't Test

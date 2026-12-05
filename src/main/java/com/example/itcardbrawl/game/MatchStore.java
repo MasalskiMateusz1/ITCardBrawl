@@ -109,6 +109,11 @@ public class MatchStore {
 			return isHumanTurn(match);
 		}
 
+		/** A player is to move and the turn has a deadline: the turns the deadline sweep looks at. */
+		public boolean isTimedTurn() {
+			return isHumanTurn() && turnDeadline != null;
+		}
+
 		/** {@code state} (a state of this match) is in progress and a player of this match is to move. */
 		public boolean isHumanTurn(Match state) {
 			return state.status() == Status.IN_PROGRESS && isHuman(state.activeSide());
@@ -240,7 +245,7 @@ public class MatchStore {
 	 */
 	public Set<UUID> timedMatchIds() {
 		return matches.entrySet().stream()
-			.filter(stored -> stored.getValue().isHumanTurn() && stored.getValue().turnDeadline() != null)
+			.filter(stored -> stored.getValue().isTimedTurn())
 			.map(Map.Entry::getKey)
 			.collect(Collectors.toUnmodifiableSet());
 	}

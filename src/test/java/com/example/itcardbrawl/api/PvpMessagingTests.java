@@ -350,6 +350,7 @@ class PvpMessagingTests {
 		ChannelStompClient abandoner = table.active();
 		ChannelStompClient other = table.waiting();
 		UUID matchId = table.started().match().id();
+		// Off-turn frames, rejected: they only set each player's language (other en, abandoner pl).
 		other.send("/app/match.end-turn", endTurn(stored(matchId), "off-turn"), "en");
 		assertThat((String) other.payload("/user/queue/errors").read("$.code")).isEqualTo(MatchError.REJECTED);
 

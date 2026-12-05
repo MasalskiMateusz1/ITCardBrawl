@@ -387,7 +387,7 @@ public class MatchService {
 	}
 
 	private static boolean expired(Entry entry, Instant now) {
-		return entry.isHumanTurn() && entry.turnDeadline() != null && now.isAfter(entry.turnDeadline());
+		return entry.isTimedTurn() && now.isAfter(entry.turnDeadline());
 	}
 
 	// The SPA starts counting the turn limit after the replay, or after the end-of-turn actions that start the turn
