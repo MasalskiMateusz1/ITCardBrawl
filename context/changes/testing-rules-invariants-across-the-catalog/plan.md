@@ -479,20 +479,20 @@ The only existing tests touched are `MatchEngineTests` (builders moved, assertio
 
 #### Automated
 
-- [x] 1.1 `MatchEngineTests` has no private builders left and runs the same number of tests as before the migration
-- [x] 1.2 `MatchRulesTests` passes
-- [x] 1.3 Deliberate break caught: changing `MatchRules.MAX_HP` to 31 fails `MatchRulesTests`
-- [x] 1.4 Backend tests pass: `./mvnw -B verify`
+- [x] 1.1 `MatchEngineTests` has no private builders left and runs the same number of tests as before the migration — 42c3272
+- [x] 1.2 `MatchRulesTests` passes — 42c3272
+- [x] 1.3 Deliberate break caught: changing `MatchRules.MAX_HP` to 31 fails `MatchRulesTests` — 42c3272
+- [x] 1.4 Backend tests pass: `./mvnw -B verify` — 42c3272
 
 ### Phase 2: Each card does what its data says
 
 #### Automated
 
-- [ ] 2.1 `CardRulesTests` runs one case per catalog card (31 today) and passes
-- [ ] 2.2 Deliberate break caught: HEAL ability arm made a no-op fails the `dev-senior` and `neu-rubber-duck` cases
-- [ ] 2.3 Deliberate break caught: `BUDGET_GAIN` capping at max instead of `BUDGET_CAP` fails the `neu-coffee` case
-- [ ] 2.4 Deliberate break caught: ATTACK modifier sign flipped in `CharacterStats` fails the `dev-friday-hotfix` case
-- [ ] 2.5 Backend tests pass: `./mvnw -B verify`
+- [x] 2.1 `CardRulesTests` runs one case per catalog card (31 today) and passes
+- [x] 2.2 Deliberate break caught: HEAL ability arm made a no-op fails the `dev-senior` and `neu-rubber-duck` cases
+- [x] 2.3 Deliberate break caught: `BUDGET_GAIN` capping at max instead of `BUDGET_CAP` fails the `neu-coffee` case
+- [x] 2.4 Deliberate break caught: ATTACK modifier sign flipped in `CharacterStats` fails the `dev-friday-hotfix` case
+- [x] 2.5 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 3: Each card respects the limits
 
