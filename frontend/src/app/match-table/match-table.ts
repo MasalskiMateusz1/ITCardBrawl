@@ -562,10 +562,15 @@ export class MatchTable {
   private accepted: { matchId: string; version: number } | null = null;
   private replayTimer: ReturnType<typeof setTimeout> | null = null;
   /**
-   * A language change during playback refetches the table once playback ends (a playback cut short
+   * A resync in flight when a playback started is redone once playback ends (a playback cut short
    * owes it no more, see `stopReplay`).
    */
-  private reloadAfterReplay = false;
+  private resyncAfterReplay = false;
+  /**
+   * A language change during playback refetches the table once playback ends, or once a view cuts
+   * it short: that view was rendered before the change (see `show`).
+   */
+  private languageReloadOwed = false;
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   /** The match and turn the countdown runs for; a response for the same turn keeps it running. */
   private countdownTurn: string | null = null;
@@ -605,7 +610,7 @@ export class MatchTable {
         if (started !== null) {
           this.show(started);
         } else if (this.replaying()) {
-          this.reloadAfterReplay = true;
+          this.languageReloadOwed = true;
         } else {
           this.loadMatch();
         }
@@ -1635,6 +1640,12 @@ export class MatchTable {
     // A new view cuts running FX to the new state.
     this.fx.cancel();
     const steps = match.replay;
+    // A language change owed to a playback this view cut short: the view predates the change, so
+    // fetch it again (a view that starts a playback of its own leaves it to finishReplay).
+    if (this.languageReloadOwed && steps.length <= 1) {
+      this.languageReloadOwed = false;
+      this.loadMatch();
+    }
     if (steps.length <= 1) {
       if (match.actions.length === 0) {
         this.setMatch(match);
@@ -1670,7 +1681,7 @@ export class MatchTable {
     // view, if it still comes, waits in the queue that the redone resync drops).
     if (this.awaitingResync) {
       this.awaitingResync = false;
-      this.reloadAfterReplay = true;
+      this.resyncAfterReplay = true;
     }
     this.replaying.set(true);
     const playStep = (index: number): void => {
@@ -1702,8 +1713,9 @@ export class MatchTable {
     this.updateCountdown(match);
     this.replaying.set(false);
     this.replayReason.set(null);
-    if (this.reloadAfterReplay) {
-      this.reloadAfterReplay = false;
+    if (this.resyncAfterReplay || this.languageReloadOwed) {
+      this.resyncAfterReplay = false;
+      this.languageReloadOwed = false;
       this.loadMatch();
     }
     this.whenIdle();
@@ -1762,7 +1774,7 @@ export class MatchTable {
       clearTimeout(this.replayTimer);
       this.replayTimer = null;
     }
-    this.reloadAfterReplay = false;
+    this.resyncAfterReplay = false;
     this.replaying.set(false);
     this.replayReason.set(null);
   }

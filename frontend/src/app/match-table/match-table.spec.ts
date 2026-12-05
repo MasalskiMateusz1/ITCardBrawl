@@ -3680,6 +3680,29 @@ describe('MatchTable', () => {
       expect(turnLabel(element)).toBe('Turn 9 — your turn');
       expect(button(element, '.end-turn').disabled).toBe(false);
     });
+
+    it('still refetches for a language changed during a playback that is cut short', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+      endTurnIntoReplay(fixture);
+
+      // A resign is sent during the playback, then the language changes before its answer.
+      button(element, '.aside.right .resign').click();
+      fixture.detectChanges();
+      button(element, '.resign-confirm').click();
+      fixture.detectChanges();
+      const resign = transport.expectSend('resign');
+      TestBed.inject(LanguageService).setLanguage('en');
+      fixture.detectChanges();
+      transport.expectNoResync();
+
+      // The answer, rendered before the change, cuts the playback: the view in the new language
+      // is still fetched.
+      resign.reply({ ...finishedView('OPPONENT', 'RESIGNED'), version: 12 });
+      fixture.detectChanges();
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      transport.expectResync();
+    });
   });
 
   describe('turn countdown', () => {

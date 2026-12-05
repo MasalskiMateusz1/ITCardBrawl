@@ -99,7 +99,7 @@ Plan drift: two deviations, both documented in commit bodies (6bc28b3) and both 
   - When a playback is cut after a language switch made during it, the table keeps the old-language view until the next push.
   - This is already noted as a follow-up in the dc605a2 body.
 - **Fix**: Track it as a follow-up (separate flag for the language refetch), or accept the risk.
-- **Decision**: PENDING
+- **Decision**: FIXED — `reloadAfterReplay` split into `resyncAfterReplay` (dropped by `stopReplay`) and `languageReloadOwed` (kept; `show()` refetches when a view cuts the playback, `finishReplay` when it ends); red-first spec "still refetches for a language changed during a playback that is cut short" (was red: no GET after the resign answer)
 
 ### F5 — Plan text out of date for Phase 4
 
