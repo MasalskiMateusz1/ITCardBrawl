@@ -217,7 +217,30 @@ Reference tests: `src/test/java/com/example/itcardbrawl/game/TurnDeadlineSweeper
 
 ### 6.5 Adding a rule or card test
 
-- TBD — see §3 Phase 4 for the whole-catalog invariant pattern.
+Reference tests (all in `src/test/java/com/example/itcardbrawl/game/`): `CardRulesTests` (each catalog card does exactly what its data says; modifier and keyword reveals), `CardLimitsTests` (each card at the edge of a PRD limit), `GeneratedCardRulesTests` (allowed effect combinations no catalog card uses yet), `CatalogGamesTests` (200 seeded games with the real decks, rules checked after every move) and `MatchRulesTests` (the rule constants pinned to the PRD numbers). Pure `MatchEngine`, no Spring context.
+
+**The oracle rule.** The expected value comes from the card's own data (`card.cost()`, `card.effects()`, `card.ability()`) and from PRD literals (30 HP, budget 10, hand 10, board 5), never from engine code: no `MatchRules` constants, `CharacterStats.of`, `CardPricing` or engine output. `legalMoves` may *choose* a move or target, never give the expected value. A balance change in `factions.json` then needs no test edit, and a rule change needs a visible one.
+
+**Recipe: a test for a new card or a new rule**
+
+1. **Build the state with `MatchStates`** (static imports): `match(player, opponent)`, `side()` with `hp`, `budget(current, max)`, `hand`, `deck`, `board`, `graveyard`, `activeEvents`; `instance(id, card)` puts a real catalog card in a zone; `ENGINE` plays moves; `assertIllegal(...)` for a rejected move. No private builders in the test class.
+2. **Take the cards from `CatalogCards`**, never a list of ids: `all()` (every catalog card, off-deck ones included), `characters()`, `events()`, `withEffect(kind)`, `withAbility(keyword)`, `withModifierOrKeyword()`. Wrap a filtered source in `nonEmpty("<opis>", ...)` so an empty source fails instead of running 0 cases. Use `@ParameterizedTest(name = "{0}")` and name the card id in every Polish `.as(...)`.
+3. **A new card needs no new test.** The parameter sources read the catalog, so the card is picked up by every rule its data makes apply. Run `CardRulesTests`, `CardLimitsTests` and `CatalogGamesTests`: a card no seeded game ever plays fails the coverage check, so look at why random play can't play it.
+4. **A new effect kind, scope or ability keyword:**
+   - **Immediate effect** (changes numbers at the moment of play): add its arithmetic to `ExpectedOutcome.afterPlay`, written from the PRD and the effect table, not from the engine. `CardRulesTests.assertDoesExactlyWhatItsDataSays` plays every card from the reference position (both players at HP 20, budget = cost, wounded characters on both boards) and compares the snapshot. Pick the position so that the effect is visible and no other rule interferes.
+   - **Modifier or keyword** (acts later): add a reveal to `CardRulesTests.assertModifiersAndKeywordsShow`: play the card, then make the move that shows the effect (an attack, a rejected attack, an end of turn), plus the control case after the duration expires.
+   - **A limit it touches** (HP ≤ 0, heal cap, full hand, empty deck, budget 10, full board): add a case to `CardLimitsTests` with the card at the edge (e.g. the damaged player at exactly the amount, then one HP more), selected by data.
+   - **Allowed but unused combinations** are covered by `GeneratedCardRulesTests` without any edit: it generates one card per (kind, scope) that `EffectKind.acceptsScope` allows and no catalog card uses, and reuses the checks above. The set shrinks by itself when a real card adopts a combination.
+5. **A new universal rule** (holds after every move of every game): add a check to `CatalogGamesTests`, using literals and zone counts only. The message names the seed, the cell, the move and the turn, so a failure reproduces from the seed alone.
+6. **A changed PRD number:** change the literal in `MatchRulesTests` together with `MatchRules`; it is meant to fail first.
+7. **Deliberate break:** break the rule in `MatchEngine` (or `CharacterStats`) by hand, run the one class (`./mvnw -B test -Dtest=CardRulesTests`), see the case for the card go red, then `git checkout -- <file>`. Red first: a case that fails on the current engine stays as a test and the engine is fixed in the same change.
+
+**Other patterns:**
+
+- **Seeded games:** `RandomPlayer(engine, random, side)` plays either side; `nextMove(...)` picks one move, so the rules can be checked between every two states. A small `RandomGenerator` wrapper fixes the starting side per cell (`nextBoolean`) and sends the rest to `SeededRandom(seed)`. 200 games take about 0.5 s.
+- **Generated combinations:** when a generated source is empty (every combination is used by a real card), its test shows one skipped case that says why (`assumeTrue`), never 0 cases.
+- **Card conservation:** each side's deck + hand + board + graveyard + active events stays 30 (31 for the side with the bonus card); a burned card goes to the graveyard. Instance ids are unique across both sides.
+- **A check the numbers can't see:** after a killing hit the remaining effects of the card stop. With today's catalog only the log shows it (it ends with exactly one `MatchEnded`), because the only later effect, DRAW, already stops on a finished match.
 
 ### 6.6 Per-rollout-phase notes
 
@@ -229,6 +252,7 @@ Reference tests: `src/test/java/com/example/itcardbrawl/game/TurnDeadlineSweeper
 - Phase 3 inherits: views are now ordered by `version` end to end, so a time-driven ending pushed to a player must carry a version no older than the board shown, or the table ignores it. The connection notice and `moveFailed` clearing rely on `MatchTransport.connection`; the background-tab clock drift is still open.
 - **Phase 3 (Time-driven endings):** "real time has to pass" was already refuted (`MutableClock` in 9 classes); the gap was that no test showed either player *receiving* an abandonment. The Polish reason said "bez ruchu" while the rule counts turns ended by the time limit, moves or not; it now reads "czas tury minął 3 razy z rzędu". Archived PvP review F6 ("sweep uses an index of timed turns") was marked fixed with no code; the sweep now visits only matches with a running timed turn (`timedMatchIds()`, a filtered scan, not an index). F4 (remaining time in `TurnView`) is still not in the code.
 - Phase 4 inherits: a card play extends the turn deadline, so a test that plays cards and then needs a timeout must advance from the stored `turnDeadline`, not by a fixed offset.
+- **Phase 4 (Rules invariants across the catalog):** no red-first finding: all 31 cards, 18 generated combinations and 200 seeded games passed on the current engine, and every deliberate break was caught. Two checks needed more than numbers: the `break` after a killing hit is visible only in the log (one `MatchEnded`, last), and a modifier aimed at a single TARGET character must be revealed on that character, not on a new one. `EMPTY_DECK` also ends a match mid-turn when a side's own DRAW card meets an empty deck, not only at turn start.
 
 ## 7. What We Deliberately Don't Test
 

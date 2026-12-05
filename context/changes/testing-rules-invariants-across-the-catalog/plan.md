@@ -517,18 +517,18 @@ The only existing tests touched are `MatchEngineTests` (builders moved, assertio
 
 #### Automated
 
-- [x] 5.1 `CatalogGamesTests` passes, every deck card id is played at least once across the run, and the class runs in under 5 s locally (surefire report time)
-- [x] 5.2 Deliberate break caught: `startTurn` not refilling the current budget fails a turn-start check
-- [x] 5.3 Deliberate break caught: a burned card dropped instead of moved to the graveyard fails the conservation check
-- [x] 5.4 Existing `RandomPlayer` callers unchanged (`ComputerOpponentTests`, `BalanceSimulationTests` green)
-- [x] 5.5 Backend tests pass: `./mvnw -B verify`
+- [x] 5.1 `CatalogGamesTests` passes, every deck card id is played at least once across the run, and the class runs in under 5 s locally (surefire report time) — 68014c9
+- [x] 5.2 Deliberate break caught: `startTurn` not refilling the current budget fails a turn-start check — 68014c9
+- [x] 5.3 Deliberate break caught: a burned card dropped instead of moved to the graveyard fails the conservation check — 68014c9
+- [x] 5.4 Existing `RandomPlayer` callers unchanged (`ComputerOpponentTests`, `BalanceSimulationTests` green) — 68014c9
+- [x] 5.5 Backend tests pass: `./mvnw -B verify` — 68014c9
 
 ### Phase 6: Document the pattern
 
 #### Automated
 
-- [ ] 6.1 §6.5 of `context/foundation/test-plan.md` no longer reads "TBD"
+- [x] 6.1 §6.5 of `context/foundation/test-plan.md` no longer reads "TBD"
 
 #### Manual
 
-- [ ] 6.2 A reader can add a test for a new card or a new effect kind by following §6.5 alone
+- [x] 6.2 A reader can add a test for a new card or a new effect kind by following §6.5 alone
