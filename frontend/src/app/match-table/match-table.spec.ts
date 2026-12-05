@@ -3612,6 +3612,21 @@ describe('MatchTable', () => {
       expect(turnLabel(element)).toBe('Tura 8 — Twoja tura');
     });
 
+    it('counts a skipped repeat of the board as seen, so a view older than it is ignored', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+
+      // The same board at a newer version (e.g. a pending replay cleared) is not shown again ...
+      transport.emit(at(12, 5));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Tura 5 — Twoja tura');
+
+      // ... but the server is at 12 now, so a view from before it (e.g. a late GET answer) is stale.
+      transport.emit(at(11, 6));
+      fixture.detectChanges();
+      expect(turnLabel(element)).toBe('Tura 5 — Twoja tura');
+    });
+
     it('race A: drops a waiting view older than one shown before it once the playback ends', async () => {
       const fixture = await renderAt10();
       const element = fixture.nativeElement as HTMLElement;

@@ -135,7 +135,7 @@ Plan drift: two deviations, both documented in commit bodies (6bc28b3) and both 
   - Client heartbeats reach `WebSocketSecurityConfig`, which ends in `.anyMessage().denyAll()`. They pass today through `nullDestMatcher().authenticated()`.
   - A future rule change could close every session about 10 s after connecting. The e2e mock uses `heart-beat:0,0`, so nothing would catch it.
 - **Fix**: Add a test that sends a `SimpMessageType.HEARTBEAT` message via `ChannelStompClient` after CONNECT and asserts it is accepted and the session stays open.
-- **Decision**: PENDING
+- **Decision**: FIXED — `ChannelStompClient.heartbeat()` plus `MatchMessagingTests.clientHeartbeatPassesTheSecuredInboundChannelAndTheSessionStaysOpen`; deliberate break (`simpTypeMatchers(HEARTBEAT).denyAll()` ahead of `nullDestMatcher`) turns it red at the heartbeat assertion
 
 ### F8 — `showIfChanged` does not record the newer version it skips
 
@@ -148,4 +148,4 @@ Plan drift: two deviations, both documented in commit bodies (6bc28b3) and both 
   - The practical impact is low (same version means same state), but the stale filter is looser than its comment says.
   - The plan says "identical views are not accepted", so this follows the plan. The finding is about the plan's rule.
 - **Fix**: Call `this.accept(view)` in the `same` branch, or keep it as planned.
-- **Decision**: PENDING
+- **Decision**: FIXED — the `same` branch calls `accept(view)`; red-first spec "counts a skipped repeat of the board as seen, so a view older than it is ignored" (was red: v11 rolled the board back after a skipped v12)

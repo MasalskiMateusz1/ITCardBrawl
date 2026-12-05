@@ -1521,7 +1521,8 @@ export class MatchTable {
 
   /**
    * Shows a view nobody asked for unless it repeats the table as shown (e.g. the resync after the
-   * socket connects): showing the same state again would cut the hand's fly-in.
+   * socket connects): showing the same state again would cut the hand's fly-in. A repeat still
+   * counts as seen, so a view older than it is ignored.
    */
   protected showIfChanged(view: MatchView): void {
     // A newer version alone (e.g. a pending replay cleared) changes nothing on the table.
@@ -1529,7 +1530,9 @@ export class MatchTable {
     const same =
       shown !== null &&
       JSON.stringify({ ...view, version: shown.version }) === JSON.stringify(shown);
-    if (!same) {
+    if (same) {
+      this.accept(view);
+    } else {
       this.show(view);
     }
   }
