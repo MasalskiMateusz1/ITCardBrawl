@@ -383,8 +383,8 @@ None (in-memory store; text change only).
 
 #### Automated
 
-- [x] 5.1 §6.4 no longer reads "TBD"
+- [x] 5.1 §6.4 no longer reads "TBD" — 802d4ca
 
 #### Manual
 
-- [x] 5.2 A reader can add a new time-driven ending test by following §6.4 alone
+- [x] 5.2 A reader can add a new time-driven ending test by following §6.4 alone — 802d4ca
