@@ -375,16 +375,16 @@ None (in-memory store; text change only).
 
 #### Automated
 
-- [x] 4.1 Store and sweeper tests pass
-- [x] 4.2 Deliberate break caught: `timedMatchIds()` returning all ids
-- [x] 4.3 Backend tests pass: `./mvnw -B verify`
+- [x] 4.1 Store and sweeper tests pass — f578a7b
+- [x] 4.2 Deliberate break caught: `timedMatchIds()` returning all ids — f578a7b
+- [x] 4.3 Backend tests pass: `./mvnw -B verify` — f578a7b
 
 ### Phase 5: Document the pattern
 
 #### Automated
 
-- [ ] 5.1 §6.4 no longer reads "TBD"
+- [x] 5.1 §6.4 no longer reads "TBD"
 
 #### Manual
 
-- [ ] 5.2 A reader can add a new time-driven ending test by following §6.4 alone
+- [x] 5.2 A reader can add a new time-driven ending test by following §6.4 alone
