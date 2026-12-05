@@ -53,6 +53,9 @@ class CardRulesTests {
 
 	private static final int FRESH_ID = 60;
 
+	/** Characters added to a board to be defeated, or not, at once by a negative HEALTH. */
+	private static final int FRAGILE_ID = 70;
+
 	private static final int ATTACKER_HEALTH = 99;
 
 	/** Attack of the reference board characters. */
@@ -93,6 +96,15 @@ class CardRulesTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("allCards")
 	void eachCardDoesExactlyWhatItsDataSays(Card card) {
+		assertDoesExactlyWhatItsDataSays(card);
+	}
+
+	/**
+	 * From the reference position the card costs exactly its cost and changes the numbers exactly as
+	 * {@link ExpectedOutcome} says, once per kind of legal target; with one budget short of the cost it is rejected and
+	 * nothing changes. Shared with {@link GeneratedCardRulesTests}.
+	 */
+	static void assertDoesExactlyWhatItsDataSays(Card card) {
 		Match start = reference(card, card.cost());
 		Snapshot before = Snapshot.of(start);
 		List<Target> targets = targetsByKind(start, card);
@@ -129,6 +141,14 @@ class CardRulesTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("modifierAndKeywordCards")
 	void eachModifierAndKeywordShowsInTheMoveThatRevealsIt(Card card) {
+		assertModifiersAndKeywordsShow(card);
+	}
+
+	/**
+	 * Every modifier effect or keyword ability of the card shows in the move that reveals it, for every character it
+	 * reaches, and an event lasts exactly its duration. Shared with {@link GeneratedCardRulesTests}.
+	 */
+	static void assertModifiersAndKeywordsShow(Card card) {
 		if (card.type() == CardType.CHARACTER) {
 			switch (card.ability().keyword()) {
 				case GUARD -> guardKeyword(card);
@@ -180,7 +200,8 @@ class CardRulesTests {
 	private static void healthModifier(Card card, Effect effect, Affected affected, Match afterPlay) {
 		int n = effect.amount();
 		if (n < 0) {
-			throw new UnsupportedOperationException("Negative HEALTH is checked with generated cards (Phase 4)");
+			negativeHealthModifier(card, effect, affected, afterPlay);
+			return;
 		}
 		Side side = affected.side();
 		int id = affected.characterId();
@@ -199,6 +220,52 @@ class CardRulesTests {
 		assertThat(survives(expired, side, id, baseHit))
 			.as("%s: po wygaśnięciu postać pada od %d obrażeń (bazowe zdrowie %d)", card.id(), BOARD_HEALTH - 1 + n,
 					BOARD_HEALTH)
+			.isFalse();
+	}
+
+	// HEALTH n < 0: a character with health <= |n| is defeated at once, one with |n| + 1 is not; a reference character
+	// survives exactly health - 1 + n damage and falls to health + n; after expiry it survives that hit again.
+	private static void negativeHealthModifier(Card card, Effect effect, Affected affected, Match afterPlay) {
+		int n = effect.amount();
+		Side side = affected.side();
+		for (int health : new int[] { -n, -n + 1 }) {
+			int id = health == -n ? FRAGILE_ID : FRAGILE_ID + 1;
+			Match start = withCharacter(reference(card, card.cost()), side,
+					new BoardCharacter(character(id, 1, BOARD_ATTACK, health, null), 0, false, false));
+			Target target = affected.playTarget() == null ? null : new Target.Character(id);
+			Match after = ENGINE.apply(start, Side.PLAYER, new Move.PlayCard(CARD_ID, target));
+			boolean onBoard = after.side(side).board().stream().anyMatch(c -> c.instance().instanceId() == id);
+			if (health <= -n) {
+				assertThat(onBoard).as("%s: ZDROWIE %d — postać o zdrowiu %d pada od razu", card.id(), n, health)
+					.isFalse();
+				assertThat(after.side(side).graveyard()).as("%s: pokonana postać trafia na cmentarz", card.id())
+					.anyMatch(instance -> instance.instanceId() == id);
+			}
+			else {
+				assertThat(onBoard).as("%s: ZDROWIE %d — postać o zdrowiu %d zostaje na stole", card.id(), n, health)
+					.isTrue();
+			}
+			assertThat(after.status()).as("%s: partia trwa dalej", card.id()).isEqualTo(Status.IN_PROGRESS);
+		}
+
+		int id = affected.characterId();
+		Match active = turnOf(afterPlay, side.opponent());
+		int lethal = BOARD_HEALTH + n - boardCharacter(active, side, id).damage();
+		assertThat(survives(active, side, id, lethal - 1))
+			.as("%s: ZDROWIE %d — postać przeżywa %d obrażeń", card.id(), n, BOARD_HEALTH - 1 + n)
+			.isTrue();
+		assertThat(survives(active, side, id, lethal))
+			.as("%s: ZDROWIE %d — postać pada od %d obrażeń", card.id(), n, BOARD_HEALTH + n)
+			.isFalse();
+
+		Match expired = turnOf(expired(card, afterPlay), side.opponent());
+		int damage = boardCharacter(expired, side, id).damage();
+		assertThat(survives(expired, side, id, BOARD_HEALTH + n - damage))
+			.as("%s: po wygaśnięciu postać przeżywa %d obrażeń (bazowe zdrowie %d)", card.id(), BOARD_HEALTH + n,
+					BOARD_HEALTH)
+			.isTrue();
+		assertThat(survives(expired, side, id, BOARD_HEALTH - damage))
+			.as("%s: po wygaśnięciu postać pada od %d obrażeń", card.id(), BOARD_HEALTH)
 			.isFalse();
 	}
 
@@ -222,16 +289,16 @@ class CardRulesTests {
 	// RUSH aura: a character that entered this turn may attack; without the card, and after expiry, it may not.
 	private static void rushAura(Card card, Affected affected, Match afterPlay) {
 		Side side = affected.side();
-		Match active = withCharacter(turnOf(afterPlay, side), side, fresh(plainCharacter(FRESH_ID)));
-		Move.Attack move = chooseAttack(active, side, FRESH_ID);
+		Match active = withFresh(turnOf(afterPlay, side), affected);
+		Move.Attack move = chooseAttack(active, side, freshId(affected));
 		assertAccepted(active, side, move,
 				"%s: SZARŻA — postać zagrana w tej turze może atakować".formatted(card.id()));
 
-		Match control = withCharacter(turnOf(reference(card, card.cost()), side), side, fresh(plainCharacter(FRESH_ID)));
+		Match control = withFresh(turnOf(reference(card, card.cost()), side), affected);
 		assertRejected(control, side, move,
 				"%s: bez karty postać zagrana w tej turze nie może atakować".formatted(card.id()));
 
-		Match expired = withCharacter(turnOf(expired(card, afterPlay), side), side, fresh(plainCharacter(FRESH_ID)));
+		Match expired = withFresh(turnOf(expired(card, afterPlay), side), affected);
 		assertRejected(expired, side, move,
 				"%s: po wygaśnięciu postać zagrana w tej turze nie może atakować".formatted(card.id()));
 	}
@@ -512,10 +579,32 @@ class CardRulesTests {
 			.orElseThrow(() -> new AssertionError("Postaci %d nie ma na stole strony %s".formatted(id, side)));
 	}
 
+	/**
+	 * A character of the affected side that entered this turn: a new one for a board-wide aura; for a TARGET aura, which
+	 * reaches only the chosen character, that character itself, marked as just entered.
+	 */
+	private static Match withFresh(Match match, Affected affected) {
+		if (affected.playTarget() == null) {
+			return withCharacter(match, affected.side(), fresh(plainCharacter(FRESH_ID)));
+		}
+		List<BoardCharacter> board = new ArrayList<>(match.side(affected.side()).board());
+		board.replaceAll(c -> c.instance().instanceId() == affected.characterId()
+				? new BoardCharacter(c.instance(), c.damage(), true, false) : c);
+		return withBoard(match, affected.side(), board);
+	}
+
+	private static int freshId(Affected affected) {
+		return affected.playTarget() == null ? FRESH_ID : affected.characterId();
+	}
+
 	private static Match withCharacter(Match match, Side side, BoardCharacter character) {
-		MatchSide current = match.side(side);
-		List<BoardCharacter> board = new ArrayList<>(current.board());
+		List<BoardCharacter> board = new ArrayList<>(match.side(side).board());
 		board.add(character);
+		return withBoard(match, side, board);
+	}
+
+	private static Match withBoard(Match match, Side side, List<BoardCharacter> board) {
+		MatchSide current = match.side(side);
 		MatchSide changed = new MatchSide(current.faction(), current.deck(), current.hand(), current.hp(),
 				current.budgetCurrent(), current.budgetMax(), board, current.graveyard(), current.activeEvents());
 		return new Match(match.id(), match.turnNumber(), match.activeSide(),

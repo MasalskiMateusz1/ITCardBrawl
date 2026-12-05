@@ -107,25 +107,43 @@ class CardLimitsTests {
 
 	}
 
+	private static Stream<Arguments> hits(String source, PlayerAmount amount) {
+		List<Hit> hits = hitsOf(CatalogCards.all().toList(), amount);
+		if (hits.isEmpty()) {
+			throw new IllegalStateException("Źródło kart „%s” jest puste".formatted(source));
+		}
+		return hits.stream().map(hit -> Arguments.of(Named.of(nameOf(hit), hit)));
+	}
+
+	/** The hits on a player's HP among {@code cards} (may be empty). Shared with {@link GeneratedCardRulesTests}. */
+	static List<Hit> playerDamageHitsOf(List<Card> cards) {
+		return hitsOf(cards, CardLimitsTests::damageTo);
+	}
+
+	/** The heals of a player's HP among {@code cards} (may be empty). Shared with {@link GeneratedCardRulesTests}. */
+	static List<Hit> playerHealsOf(List<Card> cards) {
+		return hitsOf(cards, CardLimitsTests::healTo);
+	}
+
 	// One case per (card, player target, affected side) with a non-zero amount; a card with a TARGET effect that may
 	// hit players (all TARGET effects are DAMAGE or HEAL, per the effect table) is played at each player.
-	private static Stream<Arguments> hits(String source, PlayerAmount amount) {
-		List<Arguments> cases = new ArrayList<>();
-		for (Card card : CatalogCards.all().toList()) {
+	private static List<Hit> hitsOf(List<Card> cards, PlayerAmount amount) {
+		List<Hit> hits = new ArrayList<>();
+		for (Card card : cards) {
 			for (Target target : playerTargets(card)) {
 				for (Side side : Side.values()) {
 					int n = amount.of(card, target, side);
 					if (n > 0) {
-						Hit hit = new Hit(card, target, side, n);
-						cases.add(Arguments.of(Named.of("%s → %s".formatted(card.id(), label(side)), hit)));
+						hits.add(new Hit(card, target, side, n));
 					}
 				}
 			}
 		}
-		if (cases.isEmpty()) {
-			throw new IllegalStateException("Źródło kart „%s” jest puste".formatted(source));
-		}
-		return cases.stream();
+		return hits;
+	}
+
+	static String nameOf(Hit hit) {
+		return "%s → %s".formatted(hit.card().id(), label(hit.victim()));
 	}
 
 	private static List<Target> playerTargets(Card card) {
@@ -193,8 +211,16 @@ class CardLimitsTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("playerDamageHits")
 	void aKillingHitEndsTheMatchForTheHitSideAndStopsTheCard(Hit hit) {
+		assertKillingHitEndsTheMatch(hit);
+	}
+
+	/**
+	 * A hit for exactly the victim's HP ends the match for the victim and stops the rest of the card; one HP more and
+	 * the match goes on at HP 1. Shared with {@link GeneratedCardRulesTests}.
+	 */
+	static void assertKillingHitEndsTheMatch(Hit hit) {
 		Card card = hit.card();
-		String what = "%s → %s".formatted(card.id(), label(hit.victim()));
+		String what = nameOf(hit);
 		assertThat(damageTo(card, hit.target(), hit.victim().opponent()))
 			.as("%s: karta rani tylko jednego gracza", what)
 			.isZero();
@@ -271,7 +297,12 @@ class CardLimitsTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("playerHeals")
 	void healingStopsAt30(Hit heal) {
-		String what = "%s → %s".formatted(heal.card().id(), label(heal.victim()));
+		assertHealingStopsAt30(heal);
+	}
+
+	/** From 29 and from 30 HP the heal ends at 30. Shared with {@link GeneratedCardRulesTests}. */
+	static void assertHealingStopsAt30(Hit heal) {
+		String what = nameOf(heal);
 		for (int hp : new int[] { MAX_HP - 1, MAX_HP }) {
 			Match after = play(position(heal.card(), heal.victim(), hp), heal);
 

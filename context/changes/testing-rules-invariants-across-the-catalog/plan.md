@@ -498,20 +498,20 @@ The only existing tests touched are `MatchEngineTests` (builders moved, assertio
 
 #### Automated
 
-- [x] 3.1 `CardLimitsTests` passes, and each filtered source is non-empty
-- [x] 3.2 Deliberate break caught: removing the heal cap in `changeHp` fails the heal-cap cases
-- [x] 3.3 Deliberate break caught: `changeHp` not finishing at HP ≤ 0 fails the killing-hit cases
-- [x] 3.4 Deliberate break caught: `drawOne` adding to a full hand fails the DRAW burn case (`dev-stackoverflow`)
-- [x] 3.5 Deliberate break caught: the `break` after a finished match removed from the effect loop (`MatchEngine.java:355-357`) fails a multi-effect case
-- [x] 3.6 Backend tests pass: `./mvnw -B verify`
+- [x] 3.1 `CardLimitsTests` passes, and each filtered source is non-empty — 40545b4
+- [x] 3.2 Deliberate break caught: removing the heal cap in `changeHp` fails the heal-cap cases — 40545b4
+- [x] 3.3 Deliberate break caught: `changeHp` not finishing at HP ≤ 0 fails the killing-hit cases — 40545b4
+- [x] 3.4 Deliberate break caught: `drawOne` adding to a full hand fails the DRAW burn case (`dev-stackoverflow`) — 40545b4
+- [x] 3.5 Deliberate break caught: the `break` after a finished match removed from the effect loop (`MatchEngine.java:355-357`) fails a multi-effect case — 40545b4
+- [x] 3.6 Backend tests pass: `./mvnw -B verify` — 40545b4
 
 ### Phase 4: Unused effect combinations
 
 #### Automated
 
-- [ ] 4.1 `GeneratedCardRulesTests` passes and its case names list each generated (kind, scope)
-- [ ] 4.2 Deliberate break caught: `OWN_ALL` heal skipping the player's HP fails its generated case
-- [ ] 4.3 Backend tests pass: `./mvnw -B verify`
+- [x] 4.1 `GeneratedCardRulesTests` passes and its case names list each generated (kind, scope)
+- [x] 4.2 Deliberate break caught: `OWN_ALL` heal skipping the player's HP fails its generated case
+- [x] 4.3 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 5: Seeded whole games with the real decks
 
