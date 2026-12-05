@@ -1,7 +1,7 @@
 ---
 change_id: testing-table-playback-queueing
 title: Match-table playback, queueing and reconnect tests (test-plan Phase 2)
-status: implemented
+status: impl_reviewed
 created: 2026-12-04
 updated: 2026-12-04
 archived_at: null

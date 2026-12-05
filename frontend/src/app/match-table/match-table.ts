@@ -1497,7 +1497,12 @@ export class MatchTable {
       this.pending.set(false);
       this.whenIdle();
     } else if (this.isStale(view)) {
-      return;
+      if (requestId === null && this.awaitingResync) {
+        // The resync's answer, older than a view shown meanwhile (e.g. a move's answer): the
+        // board is already newer, so the resync is over.
+        this.awaitingResync = false;
+        this.error.set(null);
+      }
     } else if (requestId === null && this.awaitingResync) {
       this.awaitingResync = false;
       this.show(view);

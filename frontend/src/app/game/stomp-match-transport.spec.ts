@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { TickerStrategy } from '@stomp/stompjs';
 import { Subscription } from 'rxjs';
 import { LanguageService } from '../i18n/language.service';
 import { FakeStompClient, fakeStompClientFactory } from './fake-stomp-client';
@@ -93,6 +94,12 @@ describe('StompMatchTransport', () => {
 
     expect(config.reconnectDelay).toBe(1_000);
     expect(config.maxReconnectDelay).toBe(10_000);
+  });
+
+  it('times its heartbeats in a worker, so a background tab keeps beating', () => {
+    const { config } = open();
+
+    expect(config.heartbeatStrategy).toBe(TickerStrategy.Worker);
   });
 
   it('sends the XSRF-TOKEN cookie as the X-XSRF-TOKEN header on every CONNECT', async () => {

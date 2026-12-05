@@ -1,7 +1,14 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpXsrfTokenExtractor } from '@angular/common/http';
 import { Injectable, InjectionToken, inject, signal } from '@angular/core';
-import { Client, IMessage, ReconnectionTimeMode, StompConfig, StompHeaders } from '@stomp/stompjs';
+import {
+  Client,
+  IMessage,
+  ReconnectionTimeMode,
+  StompConfig,
+  StompHeaders,
+  TickerStrategy,
+} from '@stomp/stompjs';
 import { Observable, Subject, Subscription, defer } from 'rxjs';
 import { LanguageService } from '../i18n/language.service';
 import { GameService } from './game.service';
@@ -134,6 +141,9 @@ export class StompMatchTransport extends MatchTransport {
         reconnectDelay: RECONNECT_DELAY_MS,
         maxReconnectDelay: MAX_RECONNECT_DELAY_MS,
         reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
+        // The broker closes a session after 30 s without a frame. A worker's timer is not throttled
+        // in a background tab the way setInterval is; stompjs falls back to it without workers.
+        heartbeatStrategy: TickerStrategy.Worker,
         // Read on every (re)connect: the XSRF-TOKEN cookie is set by the first /api call (authGuard's
         // /api/me) and may change after signing in again.
         beforeConnect: (client) => {

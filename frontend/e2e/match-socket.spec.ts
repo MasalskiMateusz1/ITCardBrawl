@@ -70,14 +70,13 @@ test('a dropped socket shows the notice, reconnects and resyncs the board withou
   await page.evaluate(() => Object.assign(window, { e2eSameDocument: true }));
   const navigationsBefore = navigations;
 
+  // The server moves on while the socket is down. Nothing pushes the newer view and nothing reads
+  // it before the reconnect, so it can reach the board only through the reconnect's resync.
+  served = movedOn;
   socket.drop();
 
   const notice = page.getByText('Utracono połączenie z grą — przywracamy je…');
   await expect(notice).toBeVisible();
-  // Only now does the server answer with the newer view: it can reach the board only through the
-  // resync after the reconnect.
-  served = movedOn;
-  await expect(page.getByText('Tura 5 — Twoja tura')).toBeVisible();
 
   await expect.poll(() => socket.sessions()).toBe(2);
   await expect(page.getByText('Tura 7 — Twoja tura')).toBeVisible();

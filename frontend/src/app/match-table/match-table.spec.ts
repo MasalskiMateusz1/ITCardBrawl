@@ -3548,6 +3548,56 @@ describe('MatchTable', () => {
       expect(button(element, '.end-turn').disabled).toBe(false);
     });
 
+    it('ends an awaited resync when its answer is older than a move answer shown meanwhile', async () => {
+      const fixture = await renderAt10();
+      const element = fixture.nativeElement as HTMLElement;
+
+      // A resync is awaited (a stale end of turn) ...
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn').fail('STALE');
+      fixture.detectChanges();
+      const resync = transport.expectResync();
+
+      // ... the player attacks before it answers, and the attack's answer (version 12) plays its FX ...
+      characterButtons(element, 'player')[0].click();
+      fixture.detectChanges();
+      statusTarget(element, 'opponent')!.click();
+      fixture.detectChanges();
+      const after = at(12, 5);
+      transport.expectSend('attack').reply({
+        ...after,
+        opponent: { ...after.opponent, hp: 26 },
+        actions: [
+          {
+            type: 'ATTACK',
+            side: 'PLAYER',
+            attackerId: 10,
+            targetId: null,
+            damageDealt: 4,
+            damageTaken: 0,
+            durationMs: ATTACK_MS,
+          },
+        ],
+        fxMs: ATTACK_MS,
+      });
+      fixture.detectChanges();
+
+      // ... then the resync's older answer comes and is dropped: the resync is over.
+      resync.reply(at(11, 5));
+      fixture.detectChanges();
+
+      // A push during the FX waits for it, like any other push.
+      const pushed = at(13, 6);
+      transport.emit({ ...pushed, turn: { ...pushed.turn, active: 'OPPONENT' } });
+      advance(fixture, ATTACK_MS - 1);
+      expect(turnLabel(element)).toBe('Tura 5 — Twoja tura');
+      expect(text(element.querySelector('.status.opponent .hp dd'))).toBe('26/30');
+
+      advance(fixture, 1);
+      expect(turnLabel(element)).toBe('Tura 6 — tura przeciwnika');
+      transport.expectNoResync();
+    });
+
     it('race A: keeps the newer board when an older view arrives while the table is idle', async () => {
       const fixture = await renderAt10();
       const element = fixture.nativeElement as HTMLElement;
