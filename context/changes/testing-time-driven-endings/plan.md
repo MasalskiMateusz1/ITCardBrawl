@@ -356,20 +356,20 @@ None (in-memory store; text change only).
 
 #### Automated
 
-- [x] 2.1 New service tests pass
-- [x] 2.2 Deliberate break caught: a play resetting the count
-- [x] 2.3 Deliberate break caught: boundary `isAfter` → `!isBefore`
-- [x] 2.4 Backend tests pass: `./mvnw -B verify`
+- [x] 2.1 New service tests pass — 26d50fe
+- [x] 2.2 Deliberate break caught: a play resetting the count — 26d50fe
+- [x] 2.3 Deliberate break caught: boundary `isAfter` → `!isBefore` — 26d50fe
+- [x] 2.4 Backend tests pass: `./mvnw -B verify` — 26d50fe
 
 ### Phase 3: Endings reach both players over STOMP
 
 #### Automated
 
-- [ ] 3.1 New STOMP tests pass
-- [ ] 3.2 Deliberate break caught: timeout push not reaching the other player
-- [ ] 3.3 Deliberate break caught: swapped forfeit winner
-- [ ] 3.4 No sleep added for game time
-- [ ] 3.5 Backend tests pass: `./mvnw -B verify`
+- [x] 3.1 New STOMP tests pass
+- [x] 3.2 Deliberate break caught: timeout push not reaching the other player
+- [x] 3.3 Deliberate break caught: swapped forfeit winner
+- [x] 3.4 No sleep added for game time
+- [x] 3.5 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 4: F6 — sweep only matches with a running timed turn
 
