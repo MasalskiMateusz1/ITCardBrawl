@@ -509,19 +509,19 @@ The only existing tests touched are `MatchEngineTests` (builders moved, assertio
 
 #### Automated
 
-- [x] 4.1 `GeneratedCardRulesTests` passes and its case names list each generated (kind, scope)
-- [x] 4.2 Deliberate break caught: `OWN_ALL` heal skipping the player's HP fails its generated case
-- [x] 4.3 Backend tests pass: `./mvnw -B verify`
+- [x] 4.1 `GeneratedCardRulesTests` passes and its case names list each generated (kind, scope) — 6bba8d3
+- [x] 4.2 Deliberate break caught: `OWN_ALL` heal skipping the player's HP fails its generated case — 6bba8d3
+- [x] 4.3 Backend tests pass: `./mvnw -B verify` — 6bba8d3
 
 ### Phase 5: Seeded whole games with the real decks
 
 #### Automated
 
-- [ ] 5.1 `CatalogGamesTests` passes, every deck card id is played at least once across the run, and the class runs in under 5 s locally (surefire report time)
-- [ ] 5.2 Deliberate break caught: `startTurn` not refilling the current budget fails a turn-start check
-- [ ] 5.3 Deliberate break caught: a burned card dropped instead of moved to the graveyard fails the conservation check
-- [ ] 5.4 Existing `RandomPlayer` callers unchanged (`ComputerOpponentTests`, `BalanceSimulationTests` green)
-- [ ] 5.5 Backend tests pass: `./mvnw -B verify`
+- [x] 5.1 `CatalogGamesTests` passes, every deck card id is played at least once across the run, and the class runs in under 5 s locally (surefire report time)
+- [x] 5.2 Deliberate break caught: `startTurn` not refilling the current budget fails a turn-start check
+- [x] 5.3 Deliberate break caught: a burned card dropped instead of moved to the graveyard fails the conservation check
+- [x] 5.4 Existing `RandomPlayer` callers unchanged (`ComputerOpponentTests`, `BalanceSimulationTests` green)
+- [x] 5.5 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 6: Document the pattern
 
