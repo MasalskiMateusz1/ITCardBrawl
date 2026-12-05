@@ -488,22 +488,22 @@ The only existing tests touched are `MatchEngineTests` (builders moved, assertio
 
 #### Automated
 
-- [x] 2.1 `CardRulesTests` runs one case per catalog card (31 today) and passes
-- [x] 2.2 Deliberate break caught: HEAL ability arm made a no-op fails the `dev-senior` and `neu-rubber-duck` cases
-- [x] 2.3 Deliberate break caught: `BUDGET_GAIN` capping at max instead of `BUDGET_CAP` fails the `neu-coffee` case
-- [x] 2.4 Deliberate break caught: ATTACK modifier sign flipped in `CharacterStats` fails the `dev-friday-hotfix` case
-- [x] 2.5 Backend tests pass: `./mvnw -B verify`
+- [x] 2.1 `CardRulesTests` runs one case per catalog card (31 today) and passes — 947659a
+- [x] 2.2 Deliberate break caught: HEAL ability arm made a no-op fails the `dev-senior` and `neu-rubber-duck` cases — 947659a
+- [x] 2.3 Deliberate break caught: `BUDGET_GAIN` capping at max instead of `BUDGET_CAP` fails the `neu-coffee` case — 947659a
+- [x] 2.4 Deliberate break caught: ATTACK modifier sign flipped in `CharacterStats` fails the `dev-friday-hotfix` case — 947659a
+- [x] 2.5 Backend tests pass: `./mvnw -B verify` — 947659a
 
 ### Phase 3: Each card respects the limits
 
 #### Automated
 
-- [ ] 3.1 `CardLimitsTests` passes, and each filtered source is non-empty
-- [ ] 3.2 Deliberate break caught: removing the heal cap in `changeHp` fails the heal-cap cases
-- [ ] 3.3 Deliberate break caught: `changeHp` not finishing at HP ≤ 0 fails the killing-hit cases
-- [ ] 3.4 Deliberate break caught: `drawOne` adding to a full hand fails the DRAW burn case (`dev-stackoverflow`)
-- [ ] 3.5 Deliberate break caught: the `break` after a finished match removed from the effect loop (`MatchEngine.java:355-357`) fails a multi-effect case
-- [ ] 3.6 Backend tests pass: `./mvnw -B verify`
+- [x] 3.1 `CardLimitsTests` passes, and each filtered source is non-empty
+- [x] 3.2 Deliberate break caught: removing the heal cap in `changeHp` fails the heal-cap cases
+- [x] 3.3 Deliberate break caught: `changeHp` not finishing at HP ≤ 0 fails the killing-hit cases
+- [x] 3.4 Deliberate break caught: `drawOne` adding to a full hand fails the DRAW burn case (`dev-stackoverflow`)
+- [x] 3.5 Deliberate break caught: the `break` after a finished match removed from the effect loop (`MatchEngine.java:355-357`) fails a multi-effect case
+- [x] 3.6 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 4: Unused effect combinations
 
