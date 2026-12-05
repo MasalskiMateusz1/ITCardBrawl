@@ -109,7 +109,7 @@ Plan drift: two deviations, both documented in commit bodies (6bc28b3) and both 
 - **Location**: context/changes/testing-table-playback-queueing/plan.md (Phase 4 §3/§4)
 - **Detail**: The plan says "a `ThreadPoolTaskScheduler` bean" and "a CONNECT without the header stays at 0,0". Both deviated, with reasons in 6bc28b3.
 - **Fix**: Leave the phase blocks as they are (read-only during implementation). If the archive should be self-explanatory, add a one-line note to `change.md` Notes.
-- **Decision**: PENDING
+- **Decision**: FIXED — plan.md left as written; `change.md` Notes record both Phase 4 deviations and point to 6bc28b3
 
 ### F6 — Private heartbeat scheduler instead of Spring's `messageBrokerTaskScheduler`
 
