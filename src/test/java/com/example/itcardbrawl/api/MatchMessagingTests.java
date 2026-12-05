@@ -165,6 +165,26 @@ class MatchMessagingTests {
 			.containsExactly(10_000L, 10_000L);
 	}
 
+	// Client heartbeats have no destination: they pass the secured inbound channel only through its null-destination
+	// rule. Denied, the broker would never see them and would close every session after its read timeout.
+	@Test
+	void clientHeartbeatPassesTheSecuredInboundChannelAndTheSessionStaysOpen() throws Exception {
+		ChannelStompClient client = stomp();
+		assertThat(client.connectWithHeartbeat("github", freshName(), "Gracz", new long[] {10_000, 10_000}))
+			.as("serwer potwierdza CONNECT")
+			.isNotNull();
+
+		assertThatCode(client::heartbeat).as("heartbeat klienta przechodzi przez zabezpieczony kanał")
+			.doesNotThrowAnyException();
+
+		assertThatCode(() -> client.subscribe("/user/queue/match"))
+			.as("sesja po heartbeacie dalej przyjmuje ramki")
+			.doesNotThrowAnyException();
+		assertThat(client.next(SimpMessageType.DISCONNECT_ACK, null, ChannelStompClient.SILENCE))
+			.as("serwer nie zamyka sesji")
+			.isNull();
+	}
+
 	// --- Subscriptions ---
 
 	@Test

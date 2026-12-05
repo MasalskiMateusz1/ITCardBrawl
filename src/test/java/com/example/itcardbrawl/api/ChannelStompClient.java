@@ -147,6 +147,19 @@ final class ChannelStompClient implements AutoCloseable {
 		events.publishEvent(new SessionConnectedEvent(this, message, user));
 	}
 
+	/**
+	 * A client heartbeat, as StompSubProtocolHandler turns a bare end-of-line frame into one: a HEARTBEAT message with
+	 * the session's id, user and attributes, and no destination.
+	 */
+	void heartbeat() {
+		StompHeaderAccessor accessor = StompHeaderAccessor.createForHeartbeat();
+		accessor.setSessionId(sessionId);
+		accessor.setUser(user);
+		accessor.setSessionAttributes(sessionAttributes);
+		accessor.setLeaveMutable(true);
+		inbound.send(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
+	}
+
 	void subscribe(String destination) {
 		StompHeaderAccessor accessor = accessor(StompCommand.SUBSCRIBE);
 		accessor.setDestination(destination);
