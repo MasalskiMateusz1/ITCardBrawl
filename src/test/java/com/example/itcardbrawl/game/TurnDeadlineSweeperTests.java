@@ -225,6 +225,22 @@ class TurnDeadlineSweeperTests {
 	}
 
 	@Test
+	void finishedMatchIsNotTouchedBySweep() {
+		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Instant oldDeadline = entry().turnDeadline();
+		service.resign(GUEST.playerKey(), match.id()).orElseThrow();
+		MatchStore.Entry finished = entry();
+		assertThat(finished.match().status()).isEqualTo(Status.FINISHED);
+		clock.advance(Duration.between(clock.instant(), oldDeadline).plus(PAST_DEADLINE));
+
+		sweeper.sweep();
+
+		assertThat(entry()).as("sweep nie zapisuje zakończonej partii").isSameAs(finished);
+		assertThat(entry().version()).isEqualTo(finished.version());
+		assertThat(events).isEmpty();
+	}
+
+	@Test
 	void expiredTurnAgainstTheComputerIsFollowedByTheComputerTurn() {
 		Match match = service.start(HOST, "developers").match();
 		clock.advance(PAST_DEADLINE);

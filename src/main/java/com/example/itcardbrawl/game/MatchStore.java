@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import com.example.itcardbrawl.game.Match.Side;
 import com.example.itcardbrawl.game.Match.Status;
@@ -232,9 +233,16 @@ public class MatchStore {
 		return matchId == null ? Optional.empty() : find(matchId);
 	}
 
-	/** The ids of all stored matches (a snapshot), e.g. for the turn deadline sweep. */
-	public Set<UUID> matchIds() {
-		return Set.copyOf(matches.keySet());
+	/**
+	 * The ids of the matches where a player is to move with a deadline (a snapshot), for the turn deadline sweep.
+	 * Finished matches and computer turns are left out; an entry may change after the snapshot, so a caller still checks
+	 * the deadline atomically.
+	 */
+	public Set<UUID> timedMatchIds() {
+		return matches.entrySet().stream()
+			.filter(stored -> stored.getValue().isHumanTurn() && stored.getValue().turnDeadline() != null)
+			.map(Map.Entry::getKey)
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	public Optional<Match> findCurrent(String playerKey) {

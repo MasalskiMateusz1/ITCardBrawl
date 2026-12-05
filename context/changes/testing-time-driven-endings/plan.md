@@ -365,19 +365,19 @@ None (in-memory store; text change only).
 
 #### Automated
 
-- [x] 3.1 New STOMP tests pass
-- [x] 3.2 Deliberate break caught: timeout push not reaching the other player
-- [x] 3.3 Deliberate break caught: swapped forfeit winner
-- [x] 3.4 No sleep added for game time
-- [x] 3.5 Backend tests pass: `./mvnw -B verify`
+- [x] 3.1 New STOMP tests pass — d2786e0
+- [x] 3.2 Deliberate break caught: timeout push not reaching the other player — d2786e0
+- [x] 3.3 Deliberate break caught: swapped forfeit winner — d2786e0
+- [x] 3.4 No sleep added for game time — d2786e0
+- [x] 3.5 Backend tests pass: `./mvnw -B verify` — d2786e0
 
 ### Phase 4: F6 — sweep only matches with a running timed turn
 
 #### Automated
 
-- [ ] 4.1 Store and sweeper tests pass
-- [ ] 4.2 Deliberate break caught: `timedMatchIds()` returning all ids
-- [ ] 4.3 Backend tests pass: `./mvnw -B verify`
+- [x] 4.1 Store and sweeper tests pass
+- [x] 4.2 Deliberate break caught: `timedMatchIds()` returning all ids
+- [x] 4.3 Backend tests pass: `./mvnw -B verify`
 
 ### Phase 5: Document the pattern
 

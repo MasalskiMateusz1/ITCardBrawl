@@ -222,6 +222,23 @@ class MatchStoreTests {
 	}
 
 	@Test
+	void timedMatchIdsListOnlyPlayerTurnsWithADeadline() {
+		MatchStore store = new MatchStore();
+		Instant deadline = Instant.parse("2026-01-01T12:00:00Z");
+		Match running = match(1);
+		store.save(Entry.pvp(running, human("github:a"), human("google:b"), deadline));
+		Match finished = withStatus(match(1), Status.FINISHED);
+		store.save(Entry.pvp(finished, human("github:c"), human("google:d"), deadline));
+		Match withoutDeadline = match(1);
+		store.save(Entry.pvp(withoutDeadline, human("github:e"), human("google:f"), null));
+		Match computerTurn = withActive(match(1), Side.OPPONENT);
+		store.save(Entry.computer(computerTurn, human("github:g"), deadline));
+
+		assertThat(store.timedMatchIds()).as("tylko trwająca tura gracza z limitem czasu")
+			.containsExactly(running.id());
+	}
+
+	@Test
 	void pendingReplayIsKeptPerViewer() {
 		Entry entry = pvp(match(1));
 		PendingReplay pending = new PendingReplay(List.of(entry.match()), 0, PendingReplay.NO_PENDING_MOVE);
@@ -258,6 +275,13 @@ class MatchStoreTests {
 	private static Match withActive(Match match, Side active) {
 		return new Match(match.id(), match.turnNumber(), active, match.player(), match.opponent(), match.status(),
 				match.result(), match.log());
+	}
+
+	private static Match withStatus(Match match, Status status) {
+		MatchResult result = status == Status.FINISHED ? new MatchResult(Side.PLAYER, MatchResult.EndReason.RESIGNED)
+				: null;
+		return new Match(match.id(), match.turnNumber(), match.activeSide(), match.player(), match.opponent(), status,
+				result, match.log());
 	}
 
 	private static Match match(int turnNumber) {
