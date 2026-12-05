@@ -1,7 +1,7 @@
 ---
 change_id: testing-rules-invariants-across-the-catalog
 title: Testing rules invariants across the catalog
-status: implementing
+status: implemented
 created: 2026-12-05
 updated: 2026-12-05
 archived_at: null

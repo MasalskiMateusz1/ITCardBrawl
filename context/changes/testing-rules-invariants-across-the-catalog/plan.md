@@ -527,8 +527,8 @@ The only existing tests touched are `MatchEngineTests` (builders moved, assertio
 
 #### Automated
 
-- [x] 6.1 §6.5 of `context/foundation/test-plan.md` no longer reads "TBD"
+- [x] 6.1 §6.5 of `context/foundation/test-plan.md` no longer reads "TBD" — 9c36ba0
 
 #### Manual
 
-- [x] 6.2 A reader can add a test for a new card or a new effect kind by following §6.5 alone
+- [x] 6.2 A reader can add a test for a new card or a new effect kind by following §6.5 alone — 9c36ba0
