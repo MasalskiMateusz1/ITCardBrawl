@@ -16,6 +16,9 @@
   --color-panel-glass: rgba(18, 22, 28, 0.92);
   /* A dark field on a screen's ground (inputs, the sign-in art) and the chips over art. */
   --color-tile-ground: #0e1116;
+  /* Faction tiles (the New deck choice on My decks): the shade over the faction art. */
+  --color-tile-shade-top: rgba(14, 17, 22, 0.55);
+  --color-tile-shade-bottom: rgba(14, 17, 22, 0.9);
   --color-chip: rgba(14, 17, 22, 0.8);
   --color-overlay: rgba(11, 13, 17, 0.97);
   --color-panel: #12161c;

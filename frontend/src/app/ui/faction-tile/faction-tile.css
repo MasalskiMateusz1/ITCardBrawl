@@ -1,0 +1,98 @@
+/* Mini faction tile (the new-match tile, FactionSelect.dc.html F:33-56, scaled down). Only tokens;
+   faction colours via --faction-*. */
+:host {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--space-6);
+  overflow: hidden;
+  border: var(--border-accent) solid var(--faction-accent);
+  border-radius: var(--radius-zone);
+  background:
+    linear-gradient(var(--color-tile-shade-top), var(--color-tile-shade-bottom)),
+    var(--faction-bg) center / cover no-repeat,
+    var(--color-tile-ground);
+  box-shadow: var(--shadow-card);
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+:host(:hover) {
+  border-color: color-mix(in srgb, var(--faction-accent) 85%, var(--color-text));
+}
+
+.text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.name {
+  color: var(--faction-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-2xl-plus);
+  font-weight: 700;
+  letter-spacing: var(--tracking-snug);
+}
+
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--chip-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-chip);
+  background-color: var(--faction-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+:host(:hover) .pill {
+  background-color: color-mix(in srgb, var(--faction-accent) 85%, var(--color-bg));
+}
+
+.description {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: 1.45;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.keyword {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--chip-height);
+  padding: 0 var(--space-3);
+  border: var(--border-thin) solid var(--color-border-strong);
+  border-radius: var(--radius-chip);
+  background-color: var(--color-chip);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.showcase {
+  flex: none;
+  width: var(--card-compact-width);
+}

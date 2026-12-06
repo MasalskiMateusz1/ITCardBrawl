@@ -34,23 +34,21 @@
             <app-notice kind="danger">{{ t.loadFactionsFailed }}</app-notice>
           }
           @case ('loaded') {
-            <app-faction-picker
-              [legend]="t.chooseFaction"
-              [factions]="factions()"
-              [selected]="selectedFaction()"
-              (selectedChange)="selectedFaction.set($event)"
-            />
+            <h2 class="new-deck-heading">{{ t.chooseFaction }}</h2>
+            <div class="tiles">
+              @for (faction of factions(); track faction.id) {
+                <button
+                  appFactionTile
+                  [faction]="faction"
+                  [pillLabel]="t.createDeck"
+                  [accessibleName]="t.createDeckAs(faction.name)"
+                  (click)="createDeck(faction.id)"
+                ></button>
+              }
+            </div>
           }
         }
         <div class="actions">
-          <button
-            type="button"
-            class="btn btn-primary create"
-            [disabled]="selectedFaction() === null"
-            (click)="createDeck()"
-          >
-            {{ t.createDeck }}
-          </button>
           <button type="button" class="btn btn-ghost" (click)="closeNewDeck()">
             {{ t.cancelNewDeck }}
           </button>

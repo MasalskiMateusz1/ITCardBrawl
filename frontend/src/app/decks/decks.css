@@ -30,6 +30,20 @@
   background-color: var(--color-surface);
 }
 
+.new-deck-heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg-plus);
+  font-weight: 700;
+}
+
+/* The mini faction tiles, one per row: each needs the width for its text beside a compact card. */
+.tiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .actions {
   display: flex;
   align-items: center;

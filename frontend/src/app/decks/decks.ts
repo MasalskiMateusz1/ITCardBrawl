@@ -9,7 +9,7 @@ import { FactionSummary } from '../game/match';
 import { RULES } from '../game/rules';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
-import { FactionPicker } from '../ui/faction-picker/faction-picker';
+import { FactionTile } from '../ui/faction-tile/faction-tile';
 import { Notice } from '../ui/notice/notice';
 
 /** Where a request stands; explicit, because an empty list cannot tell loading from `[]`. */
@@ -20,10 +20,11 @@ type DeleteError = 'lastDeck' | 'failed';
 
 /**
  * "My decks": the player's decks with their faction, card count and validity; Edit opens the
- * editor, Delete asks first, and New deck asks for the faction before opening an empty editor.
+ * editor, Delete asks first, and New deck shows a mini tile per faction; a tile opens an empty
+ * editor of that faction.
  */
 @Component({
-  imports: [FactionPicker, LanguageSwitch, Notice, RouterLink],
+  imports: [FactionTile, LanguageSwitch, Notice, RouterLink],
   selector: 'app-decks',
   styleUrl: './decks.css',
   templateUrl: './decks.html',
@@ -56,11 +57,10 @@ export class Decks {
     }
   });
 
-  /** The New deck faction choice: open or not, its factions (localized) and the picked one. */
+  /** The New deck faction choice: open or not, and its factions (localized). */
   protected readonly choosingFaction = signal(false);
   protected readonly factions = signal<FactionSummary[]>([]);
   protected readonly factionsState = signal<LoadState>('loading');
-  protected readonly selectedFaction = signal<string | null>(null);
 
   constructor() {
     this.loadDecks();
@@ -113,7 +113,6 @@ export class Decks {
 
   protected openNewDeck(): void {
     this.factionsState.set('loading');
-    this.selectedFaction.set(null);
     this.choosingFaction.set(true);
   }
 
@@ -121,11 +120,8 @@ export class Decks {
     this.choosingFaction.set(false);
   }
 
-  protected createDeck(): void {
-    const factionId = this.selectedFaction();
-    if (factionId !== null) {
-      void this.router.navigate(['/decks/new'], { queryParams: { faction: factionId } });
-    }
+  protected createDeck(factionId: string): void {
+    void this.router.navigate(['/decks/new'], { queryParams: { faction: factionId } });
   }
 
   protected askDelete(id: string): void {

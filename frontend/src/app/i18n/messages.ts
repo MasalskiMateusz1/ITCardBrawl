@@ -175,12 +175,14 @@ export interface Messages {
     deleteFailed: string;
     /** Opens the faction choice for a new deck. */
     newDeck: string;
-    /** Legend of the faction picker. */
+    /** The heading over the faction tiles. */
     chooseFaction: string;
     loadingFactions: string;
     loadFactionsFailed: string;
-    /** Opens the editor for a new deck of the chosen faction. */
+    /** The pill on a faction tile; the tile opens the editor for a new deck of that faction. */
     createDeck: string;
+    /** A faction tile's accessible name, e.g. "Złóż talię: Developerzy". */
+    createDeckAs: (faction: string) => string;
     cancelNewDeck: string;
   };
   /**

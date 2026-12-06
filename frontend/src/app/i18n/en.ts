@@ -195,6 +195,7 @@ export const en: Messages = {
     loadingFactions: 'Loading factions…',
     loadFactionsFailed: 'Could not load factions — please try again.',
     createDeck: 'Build the deck',
+    createDeckAs: (faction) => `Build the deck: ${faction}`,
     cancelNewDeck: 'Cancel',
   },
   deckList: {

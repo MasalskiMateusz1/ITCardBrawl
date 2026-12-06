@@ -135,8 +135,7 @@ test('a player builds a deck, swaps a card, plays a match with it and deletes it
 
   // A new developers deck: the faction first, then the editor.
   await page.getByRole('button', { name: 'Nowa talia' }).click();
-  await page.getByRole('radio', { name: /Developerzy/ }).check();
-  await page.getByRole('button', { name: 'Złóż talię' }).click();
+  await page.getByRole('button', { name: 'Złóż talię: Developerzy' }).click();
   await expect(page).toHaveURL(/\/decks\/new\?faction=developers$/);
   await page.getByRole('textbox', { name: 'Nazwa talii' }).fill('Moja talia');
   const save = page.getByRole('button', { name: 'Zapisz talię' });

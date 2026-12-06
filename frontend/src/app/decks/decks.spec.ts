@@ -227,15 +227,18 @@ describe('Decks', () => {
     httpTesting.expectOne({ method: 'GET', url: '/api/factions' }).flush(FACTIONS);
     await fixture.whenStable();
 
-    expect(element(fixture).querySelector('legend')?.textContent).toContain(
+    expect(element(fixture).querySelector('.new-deck h2')?.textContent).toContain(
       'Wybierz frakcję nowej talii',
     );
-    const create = button(element(fixture), 'Złóż talię');
-    expect(create.disabled).toBe(true);
-    element(fixture).querySelector<HTMLInputElement>('input[value="testers"]')!.click();
-    await fixture.whenStable();
-    expect(create.disabled).toBe(false);
-    create.click();
+    const tiles = Array.from(
+      element(fixture).querySelectorAll<HTMLButtonElement>('button.faction-tile'),
+    );
+    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+      'Złóż talię: Developerzy',
+      'Złóż talię: Testerzy',
+    ]);
+    expect(navigate).not.toHaveBeenCalled();
+    tiles[1].click();
 
     expect(navigate).toHaveBeenCalledWith(['/decks/new'], { queryParams: { faction: 'testers' } });
   });
@@ -250,7 +253,7 @@ describe('Decks', () => {
     button(element(fixture), 'Anuluj').click();
     await fixture.whenStable();
 
-    expect(element(fixture).querySelector('app-faction-picker')).toBeNull();
+    expect(element(fixture).querySelector('button.faction-tile')).toBeNull();
     expect(button(element(fixture), 'Nowa talia')).toBeTruthy();
   });
 

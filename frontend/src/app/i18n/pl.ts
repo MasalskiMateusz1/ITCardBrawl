@@ -210,6 +210,7 @@ export const pl: Messages = {
     loadingFactions: 'Wczytywanie frakcji…',
     loadFactionsFailed: 'Nie udało się wczytać frakcji — spróbuj ponownie.',
     createDeck: 'Złóż talię',
+    createDeckAs: (faction) => `Złóż talię: ${faction}`,
     cancelNewDeck: 'Anuluj',
   },
   deckList: {

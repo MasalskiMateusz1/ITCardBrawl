@@ -212,6 +212,16 @@ test.describe('my decks', () => {
     await snap(page, 'decks.png');
   });
 
+  test('new deck: a mini tile per faction', async ({ page }) => {
+    await mockApi(page, '**/api/decks', decks);
+    await mockApi(page, '**/api/factions', factions);
+    await page.goto('/decks');
+    await page.getByRole('button', { name: 'Nowa talia' }).click();
+    await expect(page.getByRole('button', { name: 'Złóż talię: Testerzy' })).toBeVisible();
+
+    await snap(page, 'decks-new.png');
+  });
+
   test('invalid deck: the warning on its row', async ({ page }) => {
     await mockApi(page, '**/api/decks', decksWithInvalid);
     await page.goto('/decks');
