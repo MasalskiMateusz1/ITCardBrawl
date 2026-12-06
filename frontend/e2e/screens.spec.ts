@@ -178,6 +178,9 @@ test.describe('new match', () => {
 
   test('starting: every tile disabled, the clicked one labelled', async ({ page }) => {
     await mockApi(page, '**/api/factions', factions);
+    await mockApi(page, '**/api/decks', [
+      { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
+    ]);
     await mockApi(page, '**/api/matches', 'pending', 'POST');
     await page.goto('/new-match');
 

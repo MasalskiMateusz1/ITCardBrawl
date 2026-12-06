@@ -3,7 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { Subscription, finalize, switchMap } from 'rxjs';
+import { firstValidDeckOf, isDeckUnavailable } from '../game/deck';
+import { DeckService } from '../game/deck.service';
 import { GameService } from '../game/game.service';
 import { Invite, InviteService } from '../game/invite.service';
 import { FactionSummary, MatchView } from '../game/match';
@@ -13,14 +15,15 @@ import { LanguageService } from '../i18n/language.service';
 import { FactionTile } from '../ui/faction-tile/faction-tile';
 import { Notice } from '../ui/notice/notice';
 
-type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy';
+type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy' | 'noDeck';
 
 /** Where the lobby's message about the end of an invite comes from (`/?invite=…`). */
 export type InviteEnd = 'expired' | 'cancelled';
 
 /**
  * The host's side of a match against a friend, laid out like the faction select screen: clicking a
- * faction tile creates the invite as that faction (a code and a `/join/<code>` link), then the
+ * faction tile creates the invite with the player's first valid deck of that faction (a code and a
+ * `/join/<code>` link; until the screen gets its own deck pick), then the
  * screen shows the invite and waits. A reload restores the live invite (GET /api/invites/current).
  * While waiting the screen listens on the match transport: the push of the new match, once the
  * friend joins, opens the table. The invite's expiry or a cancel returns to the lobby with a message.
@@ -34,6 +37,7 @@ export type InviteEnd = 'expired' | 'cancelled';
 export class PlayFriend {
   private readonly gameService = inject(GameService);
   private readonly inviteService = inject(InviteService);
+  private readonly deckService = inject(DeckService);
   private readonly transport = inject(MatchTransport);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
@@ -78,6 +82,8 @@ export class PlayFriend {
         return t.cancelFailed;
       case 'busy':
         return t.busy;
+      case 'noDeck':
+        return this.texts().decks.noValidDeck;
       default:
         return null;
     }
@@ -121,23 +127,27 @@ export class PlayFriend {
     this.destroyRef.onDestroy(() => this.clearExpiry());
   }
 
-  /** A tile click: creates the invite as that faction straight away. */
+  /** A tile click: creates the invite with a deck of that faction straight away. */
   protected create(factionId: string): void {
     if (this.creating()) {
       return;
     }
     this.error.set(null);
     this.creatingFactionId.set(factionId);
-    this.inviteService
-      .create(factionId)
+    this.deckService
+      .list()
       .pipe(
+        firstValidDeckOf(factionId),
+        switchMap((deckId) => this.inviteService.create(deckId)),
         finalize(() => this.creatingFactionId.set(null)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (invite) => this.waitFor(invite),
         error: (error: unknown) => {
-          if (isStatus(error, 409)) {
+          if (isDeckUnavailable(error)) {
+            this.error.set('noDeck');
+          } else if (isStatus(error, 409)) {
             this.error.set('busy');
           } else if (!isStatus(error, 401)) {
             // A 401 is handled by authInterceptor, which redirects to /sign-in.

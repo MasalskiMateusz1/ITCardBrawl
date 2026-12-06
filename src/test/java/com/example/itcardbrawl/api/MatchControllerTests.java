@@ -28,6 +28,9 @@ import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.Card;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardInstance;
+import com.example.itcardbrawl.game.ChosenDeck;
+import com.example.itcardbrawl.game.DeckEntry;
+import com.example.itcardbrawl.game.DeckService;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEngine;
@@ -51,6 +54,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -80,6 +84,12 @@ class MatchControllerTests {
 
 	@Autowired
 	private MatchService matchService;
+
+	@Autowired
+	private DeckService deckService;
+
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	// A fixed clock moved forward by hand; it only ever advances, so the tests sharing the context stay independent.
 	@TestConfiguration
@@ -126,11 +136,29 @@ class MatchControllerTests {
 		return postMatches().content(body);
 	}
 
+	// A start with the player's seeded starter deck of the faction.
+	private MockHttpServletRequestBuilder startMatch(RequestPostProcessor player, String factionId) throws Exception {
+		return startMatch(deckBody(deckId(player, factionId))).with(player);
+	}
+
 	private DocumentContext start(RequestPostProcessor player, String factionId) throws Exception {
-		String json = mockMvc.perform(startMatch("{\"factionId\":\"" + factionId + "\"}").with(player))
+		String json = mockMvc.perform(startMatch(player, factionId))
 			.andExpect(status().isCreated())
 			.andReturn().getResponse().getContentAsString();
 		return JsonPath.parse(json);
+	}
+
+	// The id of the player's first deck of the faction (the first list seeds the starter decks).
+	private String deckId(RequestPostProcessor player, String factionId) throws Exception {
+		String json = mockMvc.perform(get("/api/decks").with(player))
+			.andExpect(status().isOk())
+			.andReturn().getResponse().getContentAsString();
+		List<String> ids = JsonPath.parse(json).read("$[?(@.factionId == '" + factionId + "')].id");
+		return ids.getFirst();
+	}
+
+	private static String deckBody(Object deckId) {
+		return "{\"deckId\":\"" + deckId + "\"}";
 	}
 
 	@Test
@@ -268,7 +296,7 @@ class MatchControllerTests {
 
 	@Test
 	void startInEnglishReturnsEnglishTable() throws Exception {
-		String json = mockMvc.perform(startMatch("{\"factionId\":\"developers\"}").with(newPlayer())
+		String json = mockMvc.perform(startMatch(newPlayer(), "developers")
 				.header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.player.faction.name").value("Developers"))
@@ -321,7 +349,7 @@ class MatchControllerTests {
 
 	@Test
 	void startReturns201WithDealtTable() throws Exception {
-		mockMvc.perform(startMatch("{\"factionId\":\"developers\"}").with(newPlayer()))
+		mockMvc.perform(startMatch(newPlayer(), "developers"))
 			.andExpect(status().isCreated())
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 			.andExpect(jsonPath("$.matchId").isNotEmpty())
@@ -408,7 +436,7 @@ class MatchControllerTests {
 	@Test
 	void responseDoesNotRevealOpponentCards() throws Exception {
 		RequestPostProcessor player = newPlayer();
-		mockMvc.perform(startMatch("{\"factionId\":\"developers\"}").with(player))
+		mockMvc.perform(startMatch(player, "developers"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.opponent.hand").doesNotExist())
 			.andExpect(jsonPath("$.opponent.deck").doesNotExist())
@@ -454,20 +482,64 @@ class MatchControllerTests {
 	}
 
 	@Test
-	void neutralFactionIsRejected() throws Exception {
-		mockMvc.perform(startMatch("{\"factionId\":\"neutral\"}").with(newPlayer()))
-			.andExpect(status().isBadRequest());
+	void startDealsFromTheChosenDeck() throws Exception {
+		String name = "player-" + UUID.randomUUID();
+		String key = "github:" + name;
+		List<DeckEntry> edited = MatchDecks.edited(catalog, "developers");
+		UUID deckId = deckService.create(key, Language.PL, "Moja talia", "developers", edited).id();
+
+		mockMvc.perform(startMatch(deckBody(deckId)).with(player(name)))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.player.faction.id").value("developers"))
+			.andExpect(jsonPath("$.opponent.faction.id").value("testers"));
+
+		assertThat(MatchDecks.heldCardIds(store, key)).as("ręka i talia gracza to jego talia")
+			.isEqualTo(MatchDecks.cardIds(edited))
+			.contains(MatchDecks.SWAPPED_IN)
+			.doesNotContain(MatchDecks.SWAPPED_OUT);
 	}
 
 	@Test
-	void unknownFactionIsRejected() throws Exception {
-		mockMvc.perform(startMatch("{\"factionId\":\"managers\"}").with(newPlayer()))
-			.andExpect(status().isBadRequest());
+	void unknownDeckIsNotFound() throws Exception {
+		mockMvc.perform(startMatch(deckBody(UUID.randomUUID())).with(newPlayer()))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
 	}
 
 	@Test
-	void missingFactionIsRejected() throws Exception {
+	void anotherPlayersDeckIsNotFound() throws Exception {
+		String othersDeck = deckId(newPlayer(), "developers");
+
+		mockMvc.perform(startMatch(deckBody(othersDeck)).with(newPlayer()))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
+	}
+
+	@Test
+	void deckTheRulesNoLongerAllowIsRejected() throws Exception {
+		RequestPostProcessor player = newPlayer();
+		String id = deckId(player, "developers");
+		jdbc.update("delete from deck_cards where deck_id = ?::uuid and card_id = 'neu-coffee'", id);
+		jdbc.update("insert into deck_cards (deck_id, card_id, copies) values (?::uuid, 'neu-retired', 1)", id);
+
+		mockMvc.perform(startMatch(deckBody(id)).with(player))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("DECK_INVALID"))
+			.andExpect(jsonPath("$.problems[0].code").value("UNKNOWN_CARD"));
+		mockMvc.perform(get("/api/matches/current").with(player))
+			.andExpect(status().isNotFound());
+	}
+
+	@Test
+	void missingDeckIsNotFound() throws Exception {
 		mockMvc.perform(startMatch("{}").with(newPlayer()))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
+	}
+
+	@Test
+	void malformedDeckIdIsRejected() throws Exception {
+		mockMvc.perform(startMatch("{\"deckId\":\"not-a-uuid\"}").with(newPlayer()))
 			.andExpect(status().isBadRequest());
 	}
 
@@ -480,8 +552,8 @@ class MatchControllerTests {
 	@Test
 	void rejectedStartLeavesNoMatch() throws Exception {
 		RequestPostProcessor player = newPlayer();
-		mockMvc.perform(startMatch("{\"factionId\":\"neutral\"}").with(player))
-			.andExpect(status().isBadRequest());
+		mockMvc.perform(startMatch(deckBody(UUID.randomUUID())).with(player))
+			.andExpect(status().isNotFound());
 		mockMvc.perform(get("/api/matches/current").with(player))
 			.andExpect(status().isNotFound());
 	}
@@ -520,7 +592,7 @@ class MatchControllerTests {
 		mockMvc.perform(get("/api/rules"))
 			.andExpect(status().isUnauthorized())
 			.andExpect(header().doesNotExist("Location"));
-		mockMvc.perform(startMatch("{\"factionId\":\"developers\"}"))
+		mockMvc.perform(startMatch(deckBody(UUID.randomUUID())))
 			.andExpect(status().isUnauthorized())
 			.andExpect(header().doesNotExist("Location"));
 	}
@@ -530,7 +602,7 @@ class MatchControllerTests {
 		RequestPostProcessor player = newPlayer();
 		mockMvc.perform(post("/api/matches").with(player)
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"factionId\":\"developers\"}"))
+				.content(deckBody(UUID.randomUUID())))
 			.andExpect(status().isForbidden());
 		mockMvc.perform(get("/api/matches/current").with(player))
 			.andExpect(status().isNotFound());
@@ -729,9 +801,10 @@ class MatchControllerTests {
 	void tutorialWhileInPvpReturns409() throws Exception {
 		String name = "player-" + UUID.randomUUID();
 		String key = "github:" + name;
-		String matchId = matchService.startPvp(new Participant.Human(key, "Ala", null), "developers",
-				new Participant.Human("github:guest-" + UUID.randomUUID(), "Ola", null), "testers").match().id()
-			.toString();
+		String matchId = matchService.startPvp(new Participant.Human(key, "Ala", null),
+				ChosenDeck.starter(catalog, "developers"),
+				new Participant.Human("github:guest-" + UUID.randomUUID(), "Ola", null),
+				ChosenDeck.starter(catalog, "testers")).match().id().toString();
 
 		mockMvc.perform(startTutorial().with(player(name)))
 			.andExpect(status().isConflict());

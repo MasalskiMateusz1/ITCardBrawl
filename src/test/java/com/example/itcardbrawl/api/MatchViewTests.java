@@ -18,6 +18,7 @@ import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardCatalogLoader;
 import com.example.itcardbrawl.game.CardInstance;
+import com.example.itcardbrawl.game.ChosenDeck;
 import com.example.itcardbrawl.game.EffectScope;
 import com.example.itcardbrawl.game.Faction;
 import com.example.itcardbrawl.game.FxTimings;
@@ -97,7 +98,7 @@ class MatchViewTests {
 	void everyComputerReplayStepLogSizeCoversItsReason() {
 		MatchEngine engine = new MatchEngine();
 		for (long seed = 0; seed < 10; seed++) {
-			Match start = new MatchFactory(CATALOG, new SplittableRandom(seed)).create("developers");
+			Match start = new MatchFactory(CATALOG, new SplittableRandom(seed)).create(starter("developers"));
 			if (start.activeSide() == Side.PLAYER) {
 				start = engine.apply(start, Side.PLAYER, new Move.EndTurn());
 			}
@@ -123,7 +124,7 @@ class MatchViewTests {
 	@Test
 	void firstReplayStepHasNoReasonEvenWhenItsLogEndsWithAnEarlierOne() {
 		MatchEngine engine = new MatchEngine();
-		Match start = new MatchFactory(CATALOG, new SplittableRandom(3)).create("developers");
+		Match start = new MatchFactory(CATALOG, new SplittableRandom(3)).create(starter("developers"));
 		ComputerOpponent opponent = new ComputerOpponent(engine, new PositionEvaluator(), new SplittableRandom(3));
 		if (start.activeSide() == Side.PLAYER) {
 			start = engine.apply(start, Side.PLAYER, new Move.EndTurn());
@@ -706,6 +707,11 @@ class MatchViewTests {
 
 	private static BoardCharacter character(int instanceId, String cardId) {
 		return new BoardCharacter(card(instanceId, cardId), 0, false, false);
+	}
+
+	// The catalog starter deck of the faction.
+	private static ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(CATALOG, factionId);
 	}
 
 }

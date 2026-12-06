@@ -18,7 +18,13 @@ import java.util.UUID;
 
 import jakarta.servlet.http.Cookie;
 
+import com.example.itcardbrawl.game.CardCatalog;
+import com.example.itcardbrawl.game.ChosenDeck;
+import com.example.itcardbrawl.game.DeckEntry;
+import com.example.itcardbrawl.game.DeckService;
 import com.example.itcardbrawl.game.InviteService;
+import com.example.itcardbrawl.game.Language;
+import com.example.itcardbrawl.game.MatchStore;
 import com.example.itcardbrawl.game.MutableClock;
 import com.example.itcardbrawl.game.TurnDeadlineSweeper;
 
@@ -34,6 +40,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -61,6 +68,18 @@ class InviteControllerTests {
 
 	@Autowired
 	private RecordingPublisher publisher;
+
+	@Autowired
+	private CardCatalog catalog;
+
+	@Autowired
+	private DeckService decks;
+
+	@Autowired
+	private MatchStore store;
+
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	@TestConfiguration
 	static class Config {
@@ -141,11 +160,19 @@ class InviteControllerTests {
 	}
 
 	private MockHttpServletRequestBuilder createInvite(Player host, String factionId) throws Exception {
-		return withCsrf(post("/api/invites")).content(faction(factionId)).with(login(host));
+		return createInviteWith(host, starterDeck(host, factionId));
+	}
+
+	private MockHttpServletRequestBuilder createInviteWith(Player host, Object deckId) throws Exception {
+		return withCsrf(post("/api/invites")).content(deckBody(deckId)).with(login(host));
 	}
 
 	private MockHttpServletRequestBuilder join(Player guest, String code, String factionId) throws Exception {
-		return withCsrf(post("/api/invites/" + code + "/join")).content(faction(factionId)).with(login(guest));
+		return joinWith(guest, code, starterDeck(guest, factionId));
+	}
+
+	private MockHttpServletRequestBuilder joinWith(Player guest, String code, Object deckId) throws Exception {
+		return withCsrf(post("/api/invites/" + code + "/join")).content(deckBody(deckId)).with(login(guest));
 	}
 
 	private String invite(Player host, String factionId) throws Exception {
@@ -155,8 +182,28 @@ class InviteControllerTests {
 		return JsonPath.parse(json).read("$.code");
 	}
 
-	private static String faction(String factionId) {
-		return "{\"factionId\":\"" + factionId + "\"}";
+	private static String deckBody(Object deckId) {
+		return "{\"deckId\":\"" + deckId + "\"}";
+	}
+
+	// The player's seeded starter deck of the faction (the first list seeds it, with Polish names).
+	private UUID starterDeck(Player player, String factionId) {
+		return decks.list(player.key(), Language.PL).stream()
+			.filter(deck -> deck.factionId().equals(factionId))
+			.findFirst().orElseThrow().id();
+	}
+
+	// A new deck of the player: the faction's starter with one card swapped (MatchDecks.edited).
+	private UUID editedDeck(Player player, String factionId, String name) {
+		return decks.create(player.key(), Language.PL, name, factionId, MatchDecks.edited(catalog, factionId)).id();
+	}
+
+	// The player's developers starter deck, changed in the database so the deck rules no longer allow it.
+	private UUID invalidDeck(Player player) {
+		UUID id = starterDeck(player, "developers");
+		jdbc.update("delete from deck_cards where deck_id = ? and card_id = 'neu-coffee'", id);
+		jdbc.update("insert into deck_cards (deck_id, card_id, copies) values (?, 'neu-retired', 1)", id);
+		return id;
 	}
 
 	private String table(Player host, Player guest, boolean finish) throws Exception {
@@ -170,7 +217,56 @@ class InviteControllerTests {
 	}
 
 	private MockHttpServletRequestBuilder offer(String path, Player caller, String factionId) throws Exception {
-		return withCsrf(post(path)).with(login(caller)).content(faction(factionId));
+		return offerWith(path, caller, starterDeck(caller, factionId));
+	}
+
+	private MockHttpServletRequestBuilder offerWith(String path, Player caller, Object deckId) throws Exception {
+		return withCsrf(post(path)).with(login(caller)).content(deckBody(deckId));
+	}
+
+	@Test
+	void rematchDealsFromTheDecksBothPlayersChose() throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		UUID aDeck = editedDeck(a, "developers", "Talia Ali");
+		UUID bDeck = editedDeck(b, "testers", "Talia Bartka");
+
+		mockMvc.perform(offerWith(path, a, aDeck)).andExpect(status().isCreated());
+		DocumentContext waiting = current(b);
+		assertThat(waiting.<String>read("$.rematch.factionId")).isEqualTo("developers");
+		assertThat(waiting.<String>read("$.rematch.deckName")).isEqualTo("Talia Ali");
+		mockMvc.perform(offerWith(path + "/accept", b, bDeck)).andExpect(status().isCreated());
+
+		assertThat(MatchDecks.heldCardIds(store, a.key())).as("rewanż: talia Ali")
+			.isEqualTo(MatchDecks.cardIds(MatchDecks.edited(catalog, "developers")));
+		assertThat(MatchDecks.heldCardIds(store, b.key())).as("rewanż: talia Bartka")
+			.isEqualTo(MatchDecks.cardIds(MatchDecks.edited(catalog, "testers")));
+	}
+
+	@Test
+	void rematchRejectsAForeignOrInvalidDeck() throws Exception {
+		Player a = Player.fresh("Ala");
+		Player b = Player.fresh("Bartek");
+		String path = table(a, b, true);
+		UUID invalid = invalidDeck(a);
+
+		mockMvc.perform(offerWith(path, a, starterDeck(b, "developers")))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
+		mockMvc.perform(offerWith(path, a, invalid))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("DECK_INVALID"));
+		assertThat((Object) current(b).read("$.rematch")).as("odrzucona oferta nie powstaje").isNull();
+
+		mockMvc.perform(offer(path, b, "testers")).andExpect(status().isCreated());
+		mockMvc.perform(offerWith(path + "/accept", a, UUID.randomUUID()))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
+		mockMvc.perform(offerWith(path + "/accept", a, invalid))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("DECK_INVALID"));
+		assertThat(current(a).<Boolean>read("$.rematch.byMe")).as("oferta Bartka czeka dalej").isFalse();
 	}
 
 	@org.junit.jupiter.params.ParameterizedTest
@@ -234,7 +330,7 @@ class InviteControllerTests {
 		assertThat(publisher.to(b.key()).getLast().view().rematch().reason().name()).isEqualTo("EXPIRED");
 		mockMvc.perform(offer(path + "/accept", b, "testers")).andExpect(status().isNotFound());
 		mockMvc.perform(offer(path, a, "developers")).andExpect(status().isCreated());
-		matches.start(b.key(), "testers");
+		matches.start(b.key(), ChosenDeck.starter(catalog, "testers"));
 		assertThat(publisher.to(a.key()).getLast().view().rematch().reason().name()).isEqualTo("LEFT");
 	}
 
@@ -343,18 +439,76 @@ class InviteControllerTests {
 		Player host = Player.fresh("Ala");
 		String code = invite(host, "developers");
 
-		// 422, not 400: the SPA tells "your own code" apart from a bad faction (400).
+		// 422: the SPA tells "your own code" apart from the other errors.
 		mockMvc.perform(join(host, code, "testers")).andExpect(status().is(422));
 		mockMvc.perform(get("/api/invites/" + code).with(login(host))).andExpect(status().isOk());
 	}
 
 	@Test
-	void unplayableFactionIsRejected() throws Exception {
+	void bothPlayersDrawFromTheDecksTheyChose() throws Exception {
 		Player host = Player.fresh("Ala");
-		mockMvc.perform(createInvite(host, "neutral")).andExpect(status().isBadRequest());
+		Player guest = Player.fresh("Bartek");
+		UUID hostDeck = editedDeck(host, "developers", "Talia Ali");
+		UUID guestDeck = editedDeck(guest, "testers", "Talia Bartka");
 
-		String code = invite(host, "developers");
-		mockMvc.perform(join(Player.fresh("Bartek"), code, "nope")).andExpect(status().isBadRequest());
+		String created = mockMvc.perform(createInviteWith(host, hostDeck))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.factionId").value("developers"))
+			.andExpect(jsonPath("$.deckName").value("Talia Ali"))
+			.andReturn().getResponse().getContentAsString();
+		String code = JsonPath.parse(created).read("$.code");
+		mockMvc.perform(get("/api/invites/" + code).with(login(guest)))
+			.andExpect(jsonPath("$.hostFactionId").value("developers"))
+			.andExpect(jsonPath("$.hostDeckName").value("Talia Ali"));
+		mockMvc.perform(joinWith(guest, code, guestDeck)).andExpect(status().isCreated());
+
+		assertThat(MatchDecks.heldCardIds(store, host.key())).as("talia gospodarza")
+			.isEqualTo(MatchDecks.cardIds(MatchDecks.edited(catalog, "developers")));
+		assertThat(MatchDecks.heldCardIds(store, guest.key())).as("talia gościa")
+			.isEqualTo(MatchDecks.cardIds(MatchDecks.edited(catalog, "testers")));
+	}
+
+	@Test
+	void inviteKeepsTheHostsDeckAsItWasWhenCreated() throws Exception {
+		Player host = Player.fresh("Ala");
+		UUID hostDeck = editedDeck(host, "developers", "Talia Ali");
+		String code = JsonPath.parse(mockMvc.perform(createInviteWith(host, hostDeck))
+			.andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString()).read("$.code");
+
+		List<DeckEntry> starter = catalog.deckEntries("developers");
+		decks.update(host.key(), hostDeck, "Zmieniona", starter);
+		mockMvc.perform(get("/api/invites/current").with(login(host)))
+			.andExpect(jsonPath("$.deckName").value("Talia Ali"));
+		decks.delete(host.key(), hostDeck);
+		mockMvc.perform(join(Player.fresh("Bartek"), code, "testers")).andExpect(status().isCreated());
+
+		assertThat(MatchDecks.heldCardIds(store, host.key())).as("migawka talii z chwili zaproszenia")
+			.isEqualTo(MatchDecks.cardIds(MatchDecks.edited(catalog, "developers")))
+			.isNotEqualTo(MatchDecks.cardIds(starter));
+	}
+
+	@Test
+	void foreignOrInvalidDeckIsRejected() throws Exception {
+		Player host = Player.fresh("Ala");
+		Player other = Player.fresh("Obcy");
+
+		mockMvc.perform(createInviteWith(host, starterDeck(other, "developers")))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
+		mockMvc.perform(createInviteWith(host, invalidDeck(host)))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("DECK_INVALID"));
+		mockMvc.perform(get("/api/invites/current").with(login(host))).andExpect(status().isNotFound());
+
+		String code = invite(host, "testers");
+		Player guest = Player.fresh("Bartek");
+		mockMvc.perform(joinWith(guest, code, starterDeck(other, "testers")))
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
+		mockMvc.perform(joinWith(guest, code, invalidDeck(guest)))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("DECK_INVALID"));
 		mockMvc.perform(get("/api/invites/" + code).with(login(host))).andExpect(status().isOk());
 	}
 
@@ -409,7 +563,8 @@ class InviteControllerTests {
 		mockMvc.perform(join(guest, invite(third, "testers"), "developers"))
 			.andExpect(status().isConflict());
 		mockMvc.perform(createInvite(host, "developers")).andExpect(status().isConflict());
-		mockMvc.perform(withCsrf(post("/api/matches")).content(faction("developers")).with(login(host)))
+		mockMvc.perform(withCsrf(post("/api/matches")).content(deckBody(starterDeck(host, "developers")))
+				.with(login(host)))
 			.andExpect(status().isConflict());
 		// The third player's invite still works for someone free.
 		mockMvc.perform(get("/api/invites/current").with(login(third))).andExpect(status().isOk());
@@ -433,7 +588,8 @@ class InviteControllerTests {
 	void joiningReplacesAComputerMatch() throws Exception {
 		Player host = Player.fresh("Ala");
 		Player guest = Player.fresh("Bartek");
-		mockMvc.perform(withCsrf(post("/api/matches")).content(faction("testers")).with(login(guest)))
+		mockMvc.perform(withCsrf(post("/api/matches")).content(deckBody(starterDeck(guest, "testers")))
+				.with(login(guest)))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.mode").value("COMPUTER"))
 			.andExpect(jsonPath("$.opponent.profile").value(nullValue()));

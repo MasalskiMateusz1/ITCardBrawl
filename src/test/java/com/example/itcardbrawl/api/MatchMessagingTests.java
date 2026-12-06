@@ -31,6 +31,8 @@ import jakarta.servlet.http.Cookie;
 import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardInstance;
+import com.example.itcardbrawl.game.ChosenDeck;
+import com.example.itcardbrawl.game.DeckService;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchOutcome;
@@ -220,7 +222,7 @@ class MatchMessagingTests {
 	void endTurnIsPushedToTheMoverWithTheirRequestId() throws Exception {
 		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/match");
-		MatchOutcome started = matchService.start(client.playerKey(), "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), starter("developers"));
 		String requestId = UUID.randomUUID().toString();
 
 		client.send("/app/match.end-turn", endTurn(started, started.match().turnNumber(), requestId), "en");
@@ -241,7 +243,7 @@ class MatchMessagingTests {
 		ChannelStompClient other = connected();
 		other.subscribe("/user/queue/match");
 		other.subscribe("/user/queue/errors");
-		MatchOutcome started = matchService.start(mover.playerKey(), "developers");
+		MatchOutcome started = matchService.start(mover.playerKey(), starter("developers"));
 		String requestId = UUID.randomUUID().toString();
 
 		mover.send("/app/match.end-turn", endTurn(started, started.match().turnNumber() + 1, requestId), null);
@@ -259,7 +261,7 @@ class MatchMessagingTests {
 	void illegalMoveIsRejected() throws Exception {
 		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/errors");
-		MatchOutcome started = matchService.start(client.playerKey(), "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), starter("developers"));
 
 		client.send("/app/match.attack", "{\"matchId\":\"" + started.match().id() + "\",\"requestId\":\"r1\","
 				+ "\"turn\":" + started.match().turnNumber() + ",\"attackerId\":999999}", null);
@@ -285,7 +287,7 @@ class MatchMessagingTests {
 	void unreadableBodyIsRejectedWithItsRequestIdWhenReadable() throws Exception {
 		ChannelStompClient client = connected();
 		client.subscribe("/user/queue/errors");
-		MatchOutcome started = matchService.start(client.playerKey(), "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), starter("developers"));
 
 		client.send("/app/match.end-turn", "{\"matchId\":\"" + started.match().id()
 				+ "\",\"requestId\":\"r-bad\",\"turn\":\"not-a-number\"}", null);
@@ -348,6 +350,9 @@ class MatchMessagingTests {
 	private CardCatalog catalog;
 
 	@Autowired
+	private DeckService decks;
+
+	@Autowired
 	private MutableClock clock;
 
 	// A fixed clock moved forward by hand; it only ever advances, so the tests sharing the context stay independent.
@@ -399,10 +404,17 @@ class MatchMessagingTests {
 		String json = mockMvc.perform(post("/api/matches").with(player.http).cookie(xsrf)
 				.header("X-XSRF-TOKEN", xsrf.getValue())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"factionId\":\"" + factionId + "\"}"))
+				.content("{\"deckId\":\"" + starterDeck(player, factionId) + "\"}"))
 			.andExpect(status().isCreated())
 			.andReturn().getResponse().getContentAsString();
 		return JsonPath.parse(json);
+	}
+
+	// The player's seeded starter deck of the faction (the first list seeds it).
+	private UUID starterDeck(Player player, String factionId) {
+		return decks.list(player.key(), Language.PL).stream()
+			.filter(deck -> deck.factionId().equals(factionId))
+			.findFirst().orElseThrow().id();
 	}
 
 	private DocumentContext current(Player player, String language) throws Exception {
@@ -945,6 +957,11 @@ class MatchMessagingTests {
 		MatchSide opponent = new MatchSide(o.faction(), o.deck(), o.hand(), 1, o.budgetCurrent(), o.budgetMax(),
 				o.board(), o.graveyard(), o.activeEvents());
 		return new Match(m.id(), m.turnNumber(), m.activeSide(), player, opponent, m.status(), m.result(), m.log());
+	}
+
+	// The catalog starter deck of the faction.
+	private ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(catalog, factionId);
 	}
 
 }

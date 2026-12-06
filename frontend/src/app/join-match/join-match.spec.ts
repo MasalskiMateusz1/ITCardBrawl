@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { DeckSummary } from '../game/deck';
 import { GameService } from '../game/game.service';
 import { InviteDetails } from '../game/invite.service';
 import { FactionSummary, MatchView } from '../game/match';
@@ -23,11 +24,19 @@ const INVITE: InviteDetails = {
   hostName: 'Ada',
   hostAvatarUrl: 'https://example.com/ada.png',
   hostFactionId: 'testers',
+  hostDeckName: 'Talia Ady',
   expiresAt: '2026-12-03T12:15:00Z',
 };
 
 /** Only the identity matters: the screen hands it to the table untouched. */
 const JOINED = { matchId: 'pvp-1', mode: 'PVP', status: 'IN_PROGRESS' } as MatchView;
+
+/** The player's decks: an invalid testers deck listed before the valid one, which is picked. */
+const DECKS: DeckSummary[] = [
+  { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
+  { id: 'deck-tst-broken', name: 'Stara', factionId: 'testers', cardCount: 30, valid: false },
+  { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: true },
+];
 
 describe('JoinMatch', () => {
   let httpTesting: HttpTestingController;
@@ -77,6 +86,11 @@ describe('JoinMatch', () => {
     return { harness, element: harness.routeNativeElement as HTMLElement };
   }
 
+  /** Answers the deck list a tile click asks for. */
+  function flushDecks(decks: DeckSummary[] = DECKS): void {
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(decks);
+  }
+
   function text(element: Element | null): string {
     return element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   }
@@ -104,6 +118,7 @@ describe('JoinMatch', () => {
     status: number,
   ): Promise<void> {
     tile(element, name).click();
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites/ABC234/join' })
       .flush({ message: 'Nie' }, { status, statusText: 'Error' });
@@ -160,8 +175,9 @@ describe('JoinMatch', () => {
     const { element } = await open('ABC234');
 
     tile(element, 'Dołącz jako Developerzy').click();
+    flushDecks();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites/ABC234/join' });
-    expect(request.request.body).toEqual({ factionId: 'developers' });
+    expect(request.request.body).toEqual({ deckId: 'deck-dev' });
     request.flush(JOINED, { status: 201, statusText: 'Created' });
 
     expect(navigateByUrl).toHaveBeenCalledWith('/match');
@@ -174,8 +190,9 @@ describe('JoinMatch', () => {
     const hosts = tile(element, 'Dołącz jako Testerzy');
     expect(hosts.disabled).toBe(false);
     hosts.click();
+    flushDecks();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites/ABC234/join' });
-    expect(request.request.body).toEqual({ factionId: 'testers' });
+    expect(request.request.body).toEqual({ deckId: 'deck-tst' });
     request.flush(JOINED, { status: 201, statusText: 'Created' });
 
     expect(navigateByUrl).toHaveBeenCalledWith('/match');
@@ -195,6 +212,7 @@ describe('JoinMatch', () => {
     // A second click on a disabled tile sends nothing (verify() fails on a second POST).
     tile(element, 'Dołącz jako Testerzy').click();
 
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites/ABC234/join' })
       .flush(JOINED, { status: 201, statusText: 'Created' });
@@ -241,13 +259,45 @@ describe('JoinMatch', () => {
     );
   });
 
-  it('gives a bad faction (400) the generic message, not "your own invite"', async () => {
+  it('gives a bad request (400) the generic message, not "your own invite"', async () => {
     const { harness, element } = await open('ABC234');
 
     await failJoin(harness, element, 'Dołącz jako Testerzy', 400);
 
     expect(text(notice(element))).toBe('Nie udało się dołączyć — spróbuj ponownie.');
     expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
+  });
+
+  it('shows a notice and joins nothing without a valid deck of the faction', async () => {
+    const { harness, element } = await open('ABC234');
+
+    tile(element, 'Dołącz jako Testerzy').click();
+    flushDecks(DECKS.filter((deck) => deck.id !== 'deck-tst'));
+    await harness.fixture.whenStable();
+
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(text(notice(element))).toBe(
+      'Nie masz poprawnej talii tej frakcji — utwórz ją lub popraw w „Moje talie”.',
+    );
+    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
+    expect(navigateByUrl).not.toHaveBeenCalled();
+  });
+
+  it('tells a deck the server cannot find (404 DECK_NOT_FOUND) from a code that is gone', async () => {
+    const { harness, element } = await open('ABC234');
+
+    tile(element, 'Dołącz jako Developerzy').click();
+    flushDecks();
+    httpTesting
+      .expectOne({ method: 'POST', url: '/api/invites/ABC234/join' })
+      .flush(
+        { code: 'DECK_NOT_FOUND', message: 'Nie znaleziono talii', problems: [] },
+        { status: 404, statusText: 'Not Found' },
+      );
+    await harness.fixture.whenStable();
+
+    expect(text(notice(element))).toContain('Nie masz poprawnej talii tej frakcji');
+    expect(tiles(element)).toHaveLength(2);
   });
 
   it('says the invite expired when it runs out before joining', async () => {

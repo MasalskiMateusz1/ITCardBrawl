@@ -4240,7 +4240,13 @@ describe('MatchTable', () => {
   });
 
   it.each(['computer', 'offer', 'accept'] as const)('picks a faction for %s', async (flow) => {
-    const offer = { state: 'OFFERED' as const, byMe: false, factionId: 'developers', reason: null };
+    const offer = {
+      state: 'OFFERED' as const,
+      byMe: false,
+      factionId: 'developers',
+      deckName: 'Developerzy',
+      reason: null,
+    };
     const game: MatchView = {
       ...finishedView('PLAYER', 'HP_DEPLETED'),
       mode: flow === 'computer' ? 'COMPUTER' : 'PVP',
@@ -4263,11 +4269,15 @@ describe('MatchTable', () => {
     root.querySelector<HTMLInputElement>('app-faction-picker input')!.click();
     await fixture.whenStable();
     button(flow === 'accept' ? 'Przyjmij' : 'Rewanż').click();
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush([
+      { id: 'deck-tst-broken', name: 'Stara', factionId: 'testers', cardCount: 30, valid: false },
+      { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: true },
+    ]);
     const url = '/api/matches/' + game.matchId + '/rematch';
     const request = httpTesting.expectOne(
       flow === 'computer' ? '/api/matches' : flow === 'accept' ? url + '/accept' : url,
     );
-    expect(request.request.body).toEqual({ factionId: 'testers' });
+    expect(request.request.body).toEqual({ deckId: 'deck-tst' });
     if (flow === 'offer') {
       request.flush({ ...game, rematch: { ...offer, byMe: true } });
       await fixture.whenStable();
@@ -4294,6 +4304,7 @@ describe('MatchTable', () => {
       rematch: {
         state: reason === 'EXPIRED' ? 'EXPIRED' : 'CANCELLED',
         factionId: 'testers',
+        deckName: 'Testerzy',
         byMe,
         reason,
       },

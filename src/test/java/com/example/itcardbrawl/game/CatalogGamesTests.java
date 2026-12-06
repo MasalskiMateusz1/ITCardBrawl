@@ -98,8 +98,8 @@ class CatalogGamesTests {
 	}
 
 	private static void play(Cell cell, long seed, Set<String> played) {
-		Match match = new MatchFactory(CATALOG, factoryRandom(seed, cell.starting())).create(cell.playerFaction(),
-				cell.opponentFaction());
+		Match match = new MatchFactory(CATALOG, factoryRandom(seed, cell.starting())).create(
+				ChosenDeck.starter(CATALOG, cell.playerFaction()), ChosenDeck.starter(CATALOG, cell.opponentFaction()));
 		String game = "ziarno %d, komórka %s".formatted(seed, cell);
 		Side starting = cell.starting();
 		Side second = starting.opponent();

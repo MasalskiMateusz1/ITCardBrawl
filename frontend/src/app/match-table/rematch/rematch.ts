@@ -11,6 +11,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { switchMap } from 'rxjs';
+import { firstValidDeckOf, isDeckUnavailable } from '../../game/deck';
+import { DeckService } from '../../game/deck.service';
 import { GameService } from '../../game/game.service';
 import { FactionSummary, MatchView } from '../../game/match';
 import { LanguageService } from '../../i18n/language.service';
@@ -26,6 +29,7 @@ export class Rematch {
   readonly match = input.required<MatchView>();
   readonly received = output<MatchView>();
   private readonly game = inject(GameService);
+  private readonly decks = inject(DeckService);
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private readonly languageService = inject(LanguageService);
@@ -43,6 +47,8 @@ export class Rematch {
   protected readonly selected = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly failed = signal(false);
+  /** The player has no valid deck of the chosen faction (until the panel gets its own deck pick). */
+  protected readonly noDeck = signal(false);
   protected readonly factionName = computed(
     () =>
       this.factions().find((f) => f.id === this.offer()?.factionId)?.name ??
@@ -58,6 +64,7 @@ export class Rematch {
       untracked(() => {
         this.selected.set(null);
         this.failed.set(false);
+        this.noDeck.set(false);
       });
     });
     // The factions, fetched again on a language change (the board has a language switch), keeping
@@ -80,10 +87,16 @@ export class Rematch {
     const match = this.match();
     this.busy.set(true);
     this.failed.set(false);
-    const request =
-      match.mode === 'PVP'
-        ? this.game.rematch(match.matchId, faction, this.incoming())
-        : this.game.startMatch(faction);
+    this.noDeck.set(false);
+    const accept = this.incoming();
+    const request = this.decks.list().pipe(
+      firstValidDeckOf(faction),
+      switchMap((deckId) =>
+        match.mode === 'PVP'
+          ? this.game.rematch(match.matchId, deckId, accept)
+          : this.game.startMatch(deckId),
+      ),
+    );
     request.pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next: (view) => {
         this.busy.set(false);
@@ -92,9 +105,13 @@ export class Rematch {
           this.received.emit(view);
         }
       },
-      error: () => {
+      error: (error: unknown) => {
         this.busy.set(false);
-        this.failed.set(true);
+        if (isDeckUnavailable(error)) {
+          this.noDeck.set(true);
+        } else {
+          this.failed.set(true);
+        }
       },
     });
   }

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { FakeMatchTransport } from '../game/fake-match-transport';
+import { DeckSummary } from '../game/deck';
 import { GameService } from '../game/game.service';
 import { Invite } from '../game/invite.service';
 import { FactionSummary, MatchView } from '../game/match';
@@ -24,6 +25,13 @@ const FACTIONS_EN: FactionSummary[] = [
 function view(mode: MatchView['mode'], status: MatchView['status']): MatchView {
   return { matchId: 'pvp-1', mode, status } as MatchView;
 }
+
+/** The player's decks: an invalid testers deck listed before the valid one, which is picked. */
+const DECKS: DeckSummary[] = [
+  { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
+  { id: 'deck-tst-broken', name: 'Stara', factionId: 'testers', cardCount: 30, valid: false },
+  { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: true },
+];
 
 describe('PlayFriend', () => {
   let httpTesting: HttpTestingController;
@@ -75,6 +83,11 @@ describe('PlayFriend', () => {
     httpTesting.expectOne('/api/factions').flush(FACTIONS);
     await fixture.whenStable();
     return fixture;
+  }
+
+  /** Answers the deck list a tile click asks for. */
+  function flushDecks(decks: DeckSummary[] = DECKS): void {
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(decks);
   }
 
   function text(element: Element | null): string {
@@ -154,10 +167,11 @@ describe('PlayFriend', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     tile(element, 'Utwórz zaproszenie jako Testerzy').click();
+    flushDecks();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
-    expect(request.request.body).toEqual({ factionId: 'testers' });
+    expect(request.request.body).toEqual({ deckId: 'deck-tst' });
     request.flush(
-      { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'testers' },
+      { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'testers', deckName: 'Moja talia' },
       { status: 201, statusText: 'Created' },
     );
     await fixture.whenStable();
@@ -188,6 +202,7 @@ describe('PlayFriend', () => {
         code: 'XYZ789',
         expiresAt: inMinutes(10),
         factionId: 'developers',
+        deckName: 'Moja talia',
       });
       const element = fixture.nativeElement as HTMLElement;
 
@@ -221,17 +236,28 @@ describe('PlayFriend', () => {
     // A second click on a disabled tile sends nothing (verify() fails on a second POST).
     tile(element, 'Utwórz zaproszenie jako Testerzy').click();
 
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush(
-        { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'developers' },
+        {
+          code: 'ABC234',
+          expiresAt: inMinutes(15),
+          factionId: 'developers',
+          deckName: 'Moja talia',
+        },
         { status: 201, statusText: 'Created' },
       );
   });
 
   it('restores the live invite on reload, without the faction tiles', async () => {
     const element = (
-      await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' })
+      await render({
+        code: 'XYZ789',
+        expiresAt: inMinutes(10),
+        factionId: 'developers',
+        deckName: 'Moja talia',
+      })
     ).nativeElement as HTMLElement;
 
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
@@ -248,6 +274,7 @@ describe('PlayFriend', () => {
       code: 'XYZ789',
       expiresAt: inMinutes(10),
       factionId: 'testers',
+      deckName: 'Moja talia',
     });
     const element = fixture.nativeElement as HTMLElement;
 
@@ -271,7 +298,12 @@ describe('PlayFriend', () => {
 
     httpTesting
       .expectOne({ method: 'GET', url: '/api/invites/current' })
-      .flush({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
+      .flush({
+        code: 'XYZ789',
+        expiresAt: inMinutes(10),
+        factionId: 'developers',
+        deckName: 'Moja talia',
+      });
     await fixture.whenStable();
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
     expect(tiles(element)).toHaveLength(0);
@@ -282,6 +314,7 @@ describe('PlayFriend', () => {
       code: 'XYZ789',
       expiresAt: inMinutes(10),
       factionId: 'developers',
+      deckName: 'Moja talia',
     });
     const element = fixture.nativeElement as HTMLElement;
 
@@ -298,6 +331,7 @@ describe('PlayFriend', () => {
       code: 'XYZ789',
       expiresAt: inMinutes(10),
       factionId: 'developers',
+      deckName: 'Moja talia',
     });
     const element = fixture.nativeElement as HTMLElement;
 
@@ -315,7 +349,12 @@ describe('PlayFriend', () => {
 
   it('returns to the lobby when the invite expires', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    await render({ code: 'XYZ789', expiresAt: inMinutes(2), factionId: 'developers' });
+    await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(2),
+      factionId: 'developers',
+      deckName: 'Moja talia',
+    });
 
     vi.advanceTimersByTime(2 * 60_000 - 1);
     expect(navigate).not.toHaveBeenCalled();
@@ -329,6 +368,7 @@ describe('PlayFriend', () => {
     const fixture = await render();
 
     tile(fixture.nativeElement as HTMLElement, 'Utwórz zaproszenie jako Testerzy').click();
+    flushDecks();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
     fixture.destroy();
 
@@ -349,7 +389,12 @@ describe('PlayFriend', () => {
   });
 
   it('opens the table with the pushed match once the friend joins', async () => {
-    await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' });
+    await render({
+      code: 'XYZ789',
+      expiresAt: inMinutes(10),
+      factionId: 'developers',
+      deckName: 'Moja talia',
+    });
 
     // A computer match or a finished one (e.g. the resync after the socket connects) is no join.
     transport.emit(view('COMPUTER', 'IN_PROGRESS'));
@@ -368,6 +413,7 @@ describe('PlayFriend', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     tile(element, 'Utwórz zaproszenie jako Developerzy').click();
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush({ message: 'W trakcie partii' }, { status: 409, statusText: 'Conflict' });
@@ -379,11 +425,45 @@ describe('PlayFriend', () => {
     expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
   });
 
+  it('shows a notice and creates no invite without a valid deck of the faction', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+
+    tile(element, 'Utwórz zaproszenie jako Testerzy').click();
+    flushDecks(DECKS.filter((deck) => deck.id !== 'deck-tst'));
+    await fixture.whenStable();
+
+    expect(notice(element)?.getAttribute('role')).toBe('alert');
+    expect(text(notice(element))).toBe(
+      'Nie masz poprawnej talii tej frakcji — utwórz ją lub popraw w „Moje talie”.',
+    );
+    expect(element.querySelector('.code')).toBeNull();
+    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
+  });
+
+  it('shows the no-deck notice, not the busy one, when the server refuses the deck as invalid', async () => {
+    const fixture = await render();
+    const element = fixture.nativeElement as HTMLElement;
+
+    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
+    flushDecks();
+    httpTesting
+      .expectOne({ method: 'POST', url: '/api/invites' })
+      .flush(
+        { code: 'DECK_INVALID', message: 'Talia nie spełnia już zasad gry', problems: [] },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await fixture.whenStable();
+
+    expect(text(notice(element))).toContain('Nie masz poprawnej talii tej frakcji');
+  });
+
   it('shows an alert and re-enables the tiles when creating fails otherwise', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
 
     tile(element, 'Utwórz zaproszenie jako Developerzy').click();
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
@@ -442,7 +522,12 @@ describe('PlayFriend', () => {
     TestBed.inject(LanguageService).setLanguage('en');
 
     const element = (
-      await render({ code: 'XYZ789', expiresAt: inMinutes(10), factionId: 'developers' })
+      await render({
+        code: 'XYZ789',
+        expiresAt: inMinutes(10),
+        factionId: 'developers',
+        deckName: 'Moja talia',
+      })
     ).nativeElement as HTMLElement;
 
     expect(text(element.querySelector('.faction-screen-eyebrow'))).toBe('Play a friend');

@@ -2,8 +2,11 @@ package com.example.itcardbrawl.api;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.UUID;
 
 import com.example.itcardbrawl.config.PlayerAuthenticationToken;
+import com.example.itcardbrawl.game.ChosenDeck;
+import com.example.itcardbrawl.game.DeckService;
 import com.example.itcardbrawl.game.Invite;
 import com.example.itcardbrawl.game.InviteNotFoundException;
 import com.example.itcardbrawl.game.InviteService;
@@ -27,12 +30,15 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Invites to a match between two players. The host creates a code with their faction (one live invite at a time) and
- * may cancel it; another signed-in player looks the code up and joins with their own faction, which starts the match:
- * the guest gets the view as the answer, the host a push ({@link MatchUpdates}).
+ * Invites to a match between two players. The host creates a code with one of their decks (one live invite at a time;
+ * the invite keeps a snapshot of the deck) and may cancel it; another signed-in player looks the code up and joins with
+ * one of their own decks, which starts the match: the guest gets the view as the answer, the host a push
+ * ({@link MatchUpdates}).
  *
- * <p>Errors: an unknown, used, cancelled or expired code → 404; an unplayable faction → 400; joining your own code →
- * 422 (so the SPA can tell it from a bad faction); the host or the guest already in a PvP match in progress → 409.
+ * <p>Errors: an unknown, used, cancelled or expired code → 404; an unknown or foreign deck → 404
+ * {@code DECK_NOT_FOUND} and a deck that no longer fits the rules → 409 {@code DECK_INVALID} (both from
+ * {@link DeckExceptionHandler}); joining your own code → 422; the host or the guest already in a PvP match in
+ * progress → 409.
  */
 @RestController
 @RequestMapping(path = "/api/invites", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -44,17 +50,22 @@ public class InviteController {
 
 	private final MatchUpdates updates;
 
-	public InviteController(InviteService invites, MatchViewRenderer renderer, MatchUpdates updates) {
+	private final DeckService decks;
+
+	public InviteController(InviteService invites, MatchViewRenderer renderer, MatchUpdates updates,
+			DeckService decks) {
 		this.invites = invites;
 		this.renderer = renderer;
 		this.updates = updates;
+		this.decks = decks;
 	}
 
 	/** 201 with a new invite, or 200 with the host's live invite when they already have one. */
 	@PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
 	public ResponseEntity<InviteView> create(@RequestBody InviteRequest request,
 			OAuth2AuthenticationToken authentication) {
-		InviteService.Created created = invites.create(PlayerProfile.participant(authentication), request.factionId());
+		ChosenDeck deck = decks.choose(PlayerAuthenticationToken.playerKey(authentication), request.deckId());
+		InviteService.Created created = invites.create(PlayerProfile.participant(authentication), deck);
 		return ResponseEntity.status(created.isNew() ? HttpStatus.CREATED : HttpStatus.OK)
 			.body(InviteView.of(created.invite()));
 	}
@@ -76,7 +87,8 @@ public class InviteController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public MatchView join(@PathVariable String code, @RequestBody InviteRequest request,
 			OAuth2AuthenticationToken authentication, Locale locale) {
-		MatchOutcome outcome = invites.join(code, PlayerProfile.participant(authentication), request.factionId());
+		ChosenDeck deck = decks.choose(PlayerAuthenticationToken.playerKey(authentication), request.deckId());
+		MatchOutcome outcome = invites.join(code, PlayerProfile.participant(authentication), deck);
 		updates.changed(outcome, PlayerAuthenticationToken.playerKey(authentication));
 		return renderer.render(outcome, Language.from(locale));
 	}
@@ -108,24 +120,27 @@ public class InviteController {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorView(ex.getMessage()));
 	}
 
-	public record InviteRequest(String factionId) {
+	/** The id of one of the caller's own decks. */
+	public record InviteRequest(UUID deckId) {
 	}
 
-	/** The host's invite: the code to share, when it stops working and the faction the host plays it with. */
-	public record InviteView(String code, Instant expiresAt, String factionId) {
+	/** The host's invite: the code to share, when it stops working and the faction and name of the host's deck. */
+	public record InviteView(String code, Instant expiresAt, String factionId, String deckName) {
 
 		static InviteView of(Invite invite) {
-			return new InviteView(invite.code(), invite.expiresAt(), invite.hostFactionId());
+			return new InviteView(invite.code(), invite.expiresAt(), invite.hostDeck().faction().id(),
+					invite.hostDeck().name());
 		}
 
 	}
 
 	/** An invite as the joining player sees it. */
-	public record InviteDetails(String hostName, String hostAvatarUrl, String hostFactionId, Instant expiresAt) {
+	public record InviteDetails(String hostName, String hostAvatarUrl, String hostFactionId, String hostDeckName,
+			Instant expiresAt) {
 
 		static InviteDetails of(Invite invite) {
-			return new InviteDetails(invite.host().displayName(), invite.host().avatarUrl(), invite.hostFactionId(),
-					invite.expiresAt());
+			return new InviteDetails(invite.host().displayName(), invite.host().avatarUrl(),
+					invite.hostDeck().faction().id(), invite.hostDeck().name(), invite.expiresAt());
 		}
 
 	}

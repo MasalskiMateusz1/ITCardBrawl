@@ -2,7 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { Subscription, finalize, switchMap } from 'rxjs';
+import { firstValidDeckOf, isDeckUnavailable } from '../game/deck';
+import { DeckService } from '../game/deck.service';
 import { GameService } from '../game/game.service';
 import { InviteDetails, InviteService } from '../game/invite.service';
 import { FactionSummary } from '../game/match';
@@ -11,14 +13,15 @@ import { LanguageService } from '../i18n/language.service';
 import { FactionTile } from '../ui/faction-tile/faction-tile';
 import { Notice } from '../ui/notice/notice';
 
-type JoinMatchError = 'loadInvite' | 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join';
+type JoinMatchError =
+  'loadInvite' | 'loadFactions' | 'notFound' | 'ownCode' | 'busy' | 'join' | 'noDeck';
 
 /**
  * The joining player's side of a match against a friend (`/join/:code`), on the faction screen
- * layout: who invites and with which faction, then a tile per faction. Clicking a tile joins as that
- * faction, which starts the match and opens the table. The host's faction stays allowed (the
- * backend lets both players play the same faction). An unknown or expired code shows a message
- * instead of the tiles.
+ * layout: who invites and with which faction, then a tile per faction. Clicking a tile joins with
+ * the player's first valid deck of that faction (until the screen gets its own deck pick), which
+ * starts the match and opens the table. The host's faction stays allowed (the backend lets both
+ * players play the same faction). An unknown or expired code shows a message instead of the tiles.
  */
 @Component({
   imports: [FactionTile, LanguageSwitch, Notice, RouterLink],
@@ -29,6 +32,7 @@ type JoinMatchError = 'loadInvite' | 'loadFactions' | 'notFound' | 'ownCode' | '
 export class JoinMatch {
   private readonly gameService = inject(GameService);
   private readonly inviteService = inject(InviteService);
+  private readonly deckService = inject(DeckService);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
 
@@ -63,6 +67,8 @@ export class JoinMatch {
         return t.busy;
       case 'join':
         return t.joinFailed;
+      case 'noDeck':
+        return this.texts().decks.noValidDeck;
       default:
         return null;
     }
@@ -96,16 +102,21 @@ export class JoinMatch {
     });
   }
 
-  /** A tile click: joins the invite as that faction straight away. */
+  /** A tile click: joins the invite with a deck of that faction straight away. */
   protected join(factionId: string): void {
     if (this.joining()) {
       return;
     }
     this.error.set(null);
     this.joiningFactionId.set(factionId);
-    this.inviteService
-      .join(this.code(), factionId)
-      .pipe(finalize(() => this.joiningFactionId.set(null)))
+    const code = this.code();
+    this.deckService
+      .list()
+      .pipe(
+        firstValidDeckOf(factionId),
+        switchMap((deckId) => this.inviteService.join(code, deckId)),
+        finalize(() => this.joiningFactionId.set(null)),
+      )
       .subscribe({
         next: (match) => {
           // The table takes this response instead of its first GET /current.
@@ -155,10 +166,14 @@ export class JoinMatch {
 }
 
 /**
- * A failed join: 422 is the player's own code, 404 a code no longer live, 409 a PvP match. A 400
- * (an unknown or unplayable faction) and anything else get the generic message.
+ * A failed join: no valid deck of the faction (or the server's `DECK_NOT_FOUND` / `DECK_INVALID`),
+ * 422 the player's own code, 404 a code no longer live, 409 a PvP match. Anything else gets the
+ * generic message.
  */
 function joinError(error: unknown): JoinMatchError | null {
+  if (isDeckUnavailable(error)) {
+    return 'noDeck';
+  }
   if (!(error instanceof HttpErrorResponse)) {
     return 'join';
   }

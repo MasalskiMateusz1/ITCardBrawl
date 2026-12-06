@@ -224,6 +224,7 @@ export const pl: Messages = {
     loadFactionsFailed: 'Nie udało się wczytać frakcji — spróbuj ponownie.',
     createDeck: 'Złóż talię',
     cancelNewDeck: 'Anuluj',
+    noValidDeck: 'Nie masz poprawnej talii tej frakcji — utwórz ją lub popraw w „Moje talie”.',
   },
   deckEditor: {
     back: 'Moje talie',

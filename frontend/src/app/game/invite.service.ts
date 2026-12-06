@@ -5,13 +5,14 @@ import { MatchView } from './match';
 
 /**
  * The host's invite (InviteController.InviteView): the code to share, when it stops working and
- * the faction the host plays it with.
+ * the faction and name of the deck the host plays it with.
  */
 export type Invite = {
   code: string;
   /** ISO-8601 instant. */
   expiresAt: string;
   factionId: string;
+  deckName: string;
 };
 
 /** An invite as the joining player sees it (InviteController.InviteDetails). */
@@ -19,6 +20,7 @@ export type InviteDetails = {
   hostName: string;
   hostAvatarUrl: string | null;
   hostFactionId: string;
+  hostDeckName: string;
   /** ISO-8601 instant. */
   expiresAt: string;
 };
@@ -31,9 +33,12 @@ export type InviteDetails = {
 export class InviteService {
   private readonly http = inject(HttpClient);
 
-  /** Creates the host's invite, or returns their live one. 409: the host is in a PvP match. */
-  create(factionId: string): Observable<Invite> {
-    return this.http.post<Invite>('/api/invites', { factionId });
+  /**
+   * Creates the host's invite with one of their decks, or returns their live one. 404
+   * `DECK_NOT_FOUND`: not the host's deck; 409: `DECK_INVALID`, or the host is in a PvP match.
+   */
+  create(deckId: string): Observable<Invite> {
+    return this.http.post<Invite>('/api/invites', { deckId });
   }
 
   /** The host's live invite; 404 when there is none. */
@@ -47,12 +52,13 @@ export class InviteService {
   }
 
   /**
-   * Joins the invite with the player's faction and returns the new match's view. 400: the player's
-   * own invite; 404: no such live invite; 409: either player is in a PvP match.
+   * Joins the invite with one of the player's decks and returns the new match's view. 422: the
+   * player's own invite; 404: no such live invite, or `DECK_NOT_FOUND`; 409: `DECK_INVALID`, or
+   * either player is in a PvP match.
    */
-  join(code: string, factionId: string): Observable<MatchView> {
+  join(code: string, deckId: string): Observable<MatchView> {
     return this.http.post<MatchView>(`/api/invites/${encodeURIComponent(code)}/join`, {
-      factionId,
+      deckId,
     });
   }
 

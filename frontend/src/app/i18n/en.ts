@@ -209,6 +209,7 @@ export const en: Messages = {
     loadFactionsFailed: 'Could not load factions — please try again.',
     createDeck: 'Build the deck',
     cancelNewDeck: 'Cancel',
+    noValidDeck: 'You have no valid deck of this faction — create or fix one in My decks.',
   },
   deckEditor: {
     back: 'My decks',

@@ -196,7 +196,8 @@ class BalanceSimulationTests {
 	}
 
 	private static Played play(CardCatalog catalog, long seed, String playerFaction, Side starting) {
-		Match match = new MatchFactory(catalog, factoryRandom(seed, starting == Side.PLAYER)).create(playerFaction);
+		Match match = new MatchFactory(catalog, factoryRandom(seed, starting == Side.PLAYER))
+			.create(ChosenDeck.starter(catalog, playerFaction));
 		Map<Side, ComputerOpponent> computers = new EnumMap<>(Side.class);
 		computers.put(Side.PLAYER,
 				new ComputerOpponent(ENGINE, EVALUATOR, new SplittableRandom(seed + PLAYER_SEED_OFFSET), Side.PLAYER));

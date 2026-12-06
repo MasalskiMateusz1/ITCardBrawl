@@ -531,8 +531,8 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [x] 2.1 `./mvnw -B test -Dtest=DeckRulesTests,DeckControllerTests` passes
-- [x] 2.2 `./mvnw -B verify` passes (including `CardCatalogTests` and `BackendRoutesTests`)
+- [x] 2.1 `./mvnw -B test -Dtest=DeckRulesTests,DeckControllerTests` passes — 6a7a3c1
+- [x] 2.2 `./mvnw -B verify` passes (including `CardCatalogTests` and `BackendRoutesTests`) — 6a7a3c1
 
 #### Manual
 
@@ -542,9 +542,9 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [ ] 3.1 `./mvnw -B verify` passes (includes the new chosen-deck tests and the unchanged balance, catalog and tutorial tests)
-- [ ] 3.2 `cd frontend && npx ng test --watch=false` passes
-- [ ] 3.3 `cd frontend && npm run build` passes
+- [x] 3.1 `./mvnw -B verify` passes (includes the new chosen-deck tests and the unchanged balance, catalog and tutorial tests)
+- [x] 3.2 `cd frontend && npx ng test --watch=false` passes
+- [x] 3.3 `cd frontend && npm run build` passes
 
 #### Manual
 

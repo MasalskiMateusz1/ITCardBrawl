@@ -58,7 +58,7 @@ class MatchServiceTests {
 
 	@Test
 	void startWithComputerFirstPlaysItsTurn() {
-		Match match = service(false).start(KEY, "developers").match();
+		Match match = service(false).start(KEY, starter("developers")).match();
 
 		assertThat(match.status()).isEqualTo(Status.IN_PROGRESS);
 		assertThat(match.activeSide()).isEqualTo(Side.PLAYER);
@@ -69,7 +69,7 @@ class MatchServiceTests {
 
 	@Test
 	void startWithPlayerFirstLeavesTurnOne() {
-		Match match = service(true).start(KEY, "developers").match();
+		Match match = service(true).start(KEY, starter("developers")).match();
 
 		assertThat(match.activeSide()).isEqualTo(Side.PLAYER);
 		assertThat(match.turnNumber()).isEqualTo(1);
@@ -79,7 +79,7 @@ class MatchServiceTests {
 	@Test
 	void staleTurnIsRejectedWithoutChangingState() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		assertThatThrownBy(() -> service.move(KEY, match.id(), match.turnNumber() + 1, new Move.EndTurn()))
 			.isInstanceOf(StaleMoveException.class);
@@ -90,7 +90,7 @@ class MatchServiceTests {
 	@Test
 	void foreignMatchIdIsRejectedWithoutChangingState() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		assertThatThrownBy(() -> service.move(KEY, UUID.randomUUID(), match.turnNumber(), new Move.EndTurn()))
 			.isInstanceOf(StaleMoveException.class);
@@ -101,7 +101,7 @@ class MatchServiceTests {
 	@Test
 	void illegalMoveIsRejectedWithoutChangingState() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		assertThatThrownBy(() -> service.move(KEY, match.id(), match.turnNumber(), new Move.PlayCard(-1)))
 			.isInstanceOf(IllegalMoveException.class);
@@ -112,7 +112,7 @@ class MatchServiceTests {
 	@Test
 	void endTurnRunsComputerTurn() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		Match after = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow().match();
 
@@ -127,7 +127,7 @@ class MatchServiceTests {
 	@Test
 	void doubleEndTurnWithSameTurnIsStaleTheSecondTime() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		Match afterFirst = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow().match();
 
 		assertThatThrownBy(() -> service.move(KEY, match.id(), 1, new Move.EndTurn()))
@@ -138,7 +138,7 @@ class MatchServiceTests {
 
 	@Test
 	void startWithComputerFirstReturnsReplayFromStartingState() {
-		MatchOutcome outcome = service(false).start(KEY, "developers");
+		MatchOutcome outcome = service(false).start(KEY, starter("developers"));
 
 		assertThat(outcome.replay()).hasSizeGreaterThanOrEqualTo(2);
 		Match first = outcome.replay().getFirst();
@@ -149,13 +149,13 @@ class MatchServiceTests {
 
 	@Test
 	void startWithPlayerFirstHasEmptyReplay() {
-		assertThat(service(true).start(KEY, "developers").replay()).isEmpty();
+		assertThat(service(true).start(KEY, starter("developers")).replay()).isEmpty();
 	}
 
 	@Test
 	void endTurnReplayStartsAfterPlayerEndsTurnAndEndsWithFinalState() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		MatchOutcome outcome = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
 
@@ -172,7 +172,7 @@ class MatchServiceTests {
 	@Test
 	void playCardHasEmptyReplay() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		// The budget grows every turn - we end turns until the player can play a card.
 		while (playCard(match) == null) {
 			assertThat(match.status()).isEqualTo(Status.IN_PROGRESS);
@@ -225,7 +225,7 @@ class MatchServiceTests {
 
 	@Test
 	void startWithPlayerFirstSetsDeadlineWithoutReplay() {
-		MatchOutcome outcome = service(true).start(KEY, "developers");
+		MatchOutcome outcome = service(true).start(KEY, starter("developers"));
 
 		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0));
 		assertThat(store.findByPlayer(KEY).orElseThrow().turnDeadline()).isEqualTo(deadlineAfter(0));
@@ -234,13 +234,13 @@ class MatchServiceTests {
 
 	@Test
 	void deadlineAccountsForReplaySteps() {
-		MatchOutcome started = service(false).start(KEY, "developers");
+		MatchOutcome started = service(false).start(KEY, starter("developers"));
 
 		assertThat(started.replay()).hasSizeGreaterThanOrEqualTo(2);
 		assertThat(started.turnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(started)));
 
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		MatchOutcome ended = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
 		assertThat(ended.turnDeadline()).isEqualTo(deadlineAfter(NOW, replayMs(ended)));
 	}
@@ -253,7 +253,7 @@ class MatchServiceTests {
 
 	// The player's turn 1 with a known hand, board and budget in place of the dealt ones.
 	private Match seed(MatchService service, int hotfixes) {
-		Match started = service.start(KEY, "developers").match();
+		Match started = service.start(KEY, starter("developers")).match();
 		List<CardInstance> hand = java.util.stream.IntStream.range(0, hotfixes)
 			.mapToObj(i -> new CardInstance(HOTFIX + i, CATALOG.card("dev-friday-hotfix").orElseThrow()))
 			.toList();
@@ -303,7 +303,7 @@ class MatchServiceTests {
 	@Test
 	void endTurnAddsNoBonus() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		MatchOutcome outcome = service.move(KEY, match.id(), 1, new Move.EndTurn()).orElseThrow();
 
@@ -348,7 +348,7 @@ class MatchServiceTests {
 	@Test
 	void currentBeforeDeadlineChangesNothing() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		clock.advance(MatchRules.TURN_LIMIT.plus(MatchRules.TURN_GRACE));
 
 		MatchOutcome outcome = service.current(KEY).orElseThrow();
@@ -361,7 +361,7 @@ class MatchServiceTests {
 	@Test
 	void currentAfterDeadlineEndsThePlayerTurnWithComputerTurn() {
 		MatchService service = service(true);
-		service.start(KEY, "developers");
+		service.start(KEY, starter("developers"));
 		clock.advance(MatchRules.TURN_LIMIT.plus(MatchRules.TURN_GRACE).plusMillis(1));
 
 		MatchOutcome outcome = service.current(KEY).orElseThrow();
@@ -383,7 +383,7 @@ class MatchServiceTests {
 	@Test
 	void moveAfterDeadlineEndsTheTurnAndIsStale() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		clock.advance(Duration.ofMinutes(5));
 
 		assertThatThrownBy(() -> service.move(KEY, match.id(), 1, new Move.EndTurn()))
@@ -398,7 +398,7 @@ class MatchServiceTests {
 	@Test
 	void currentReplaysTheComputerTurnOnceAfterAMoveRejectedPastTheDeadline() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		clock.advance(Duration.ofMinutes(5));
 		assertThatThrownBy(() -> service.move(KEY, match.id(), 1, new Move.EndTurn()))
 			.isInstanceOf(StaleMoveException.class);
@@ -417,7 +417,7 @@ class MatchServiceTests {
 	@Test
 	void finishedMatchHasNoDeadline() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		store.updateByPlayer(KEY, entry -> entry.withMatch(new Match(match.id(), match.turnNumber(), match.activeSide(),
 				match.player(), match.opponent(), Status.FINISHED, new MatchResult(Side.PLAYER,
 						MatchResult.EndReason.HP_DEPLETED), match.log())));
@@ -432,7 +432,7 @@ class MatchServiceTests {
 	@Test
 	void currentExactlyAtTheDeadlineChangesNothingAndOneMillisecondLaterEndsTheTurn() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 		MatchStore.Entry started = store.find(match.id()).orElseThrow();
 		clock.advance(Duration.between(clock.instant(), started.turnDeadline()));
 
@@ -454,7 +454,7 @@ class MatchServiceTests {
 	@Test
 	void threeTimeoutsInARowAbandonAComputerMatch() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		for (int timeout = 1; timeout <= 2; timeout++) {
 			Match before = store.find(match.id()).orElseThrow().match();
@@ -489,7 +489,7 @@ class MatchServiceTests {
 
 	// The player's turn 1 with an OVERTIME character on the board and the opponent at 1 HP.
 	private Match seedOvertimeKill(MatchService service) {
-		Match started = service.start(KEY, "developers").match();
+		Match started = service.start(KEY, starter("developers")).match();
 		MatchSide p = started.player();
 		MatchSide o = started.opponent();
 		MatchSide player = new MatchSide(p.faction(), p.deck(), p.hand(), p.hp(), p.budgetCurrent(), p.budgetMax(),
@@ -568,7 +568,7 @@ class MatchServiceTests {
 
 	// A two-player match with the host on PLAYER and the guest on OPPONENT, the host to move.
 	private Match savePvp() {
-		Match match = new MatchFactory(CATALOG, random(11, true)).create("developers");
+		Match match = new MatchFactory(CATALOG, random(11, true)).create(starter("developers"));
 		store.save(MatchStore.Entry.of(match, MatchMode.PVP,
 				java.util.Map.of(Side.PLAYER, new Participant.Human(KEY, null, null), Side.OPPONENT,
 						new Participant.Human(GUEST, null, null)),
@@ -695,7 +695,7 @@ class MatchServiceTests {
 
 	@Test
 	void startPvpSeatsHostAndGuestWithTheirFactions() {
-		MatchOutcome outcome = service(true).startPvp(HOST, "developers", GUEST_PLAYER, "developers");
+		MatchOutcome outcome = service(true).startPvp(HOST, starter("developers"), GUEST_PLAYER, starter("developers"));
 
 		assertThat(outcome.viewer()).as("wynik widziany przez gościa").isEqualTo(Side.OPPONENT);
 		assertThat(outcome.mode()).isEqualTo(MatchMode.PVP);
@@ -712,17 +712,18 @@ class MatchServiceTests {
 	@Test
 	void computerMatchDoesNotReplaceAPvpMatchInProgress() {
 		MatchService service = service(true);
-		MatchOutcome pvp = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers");
+		MatchOutcome pvp = service.startPvp(HOST, starter("developers"), GUEST_PLAYER, starter("testers"));
 
-		assertThatThrownBy(() -> service.start(KEY, "developers")).isInstanceOf(PvpMatchInProgressException.class);
-		assertThatThrownBy(() -> service.startPvp(GUEST_PLAYER, "developers",
-				new Participant.Human("github:trzeci", null, null), "testers"))
+		assertThatThrownBy(() -> service.start(KEY, starter("developers")))
+			.isInstanceOf(PvpMatchInProgressException.class);
+		assertThatThrownBy(() -> service.startPvp(GUEST_PLAYER, starter("developers"),
+				new Participant.Human("github:trzeci", null, null), starter("testers")))
 			.isInstanceOf(PvpMatchInProgressException.class);
 		assertThat(store.findCurrent(KEY)).containsSame(pvp.match());
 
 		service.resign(GUEST, pvp.match().id()).orElseThrow();
 
-		assertThat(service.start(KEY, "developers").mode()).as("zakończona partia PvP nie blokuje")
+		assertThat(service.start(KEY, starter("developers")).mode()).as("zakończona partia PvP nie blokuje")
 			.isEqualTo(MatchMode.COMPUTER);
 	}
 
@@ -731,7 +732,7 @@ class MatchServiceTests {
 	@Test
 	void tutorialReplacesTheComputerMatchAndStartsOnThePlayersTurn() {
 		MatchService service = service(false);
-		Match computer = service.start(KEY, "developers").match();
+		Match computer = service.start(KEY, starter("developers")).match();
 
 		MatchOutcome outcome = service.startTutorial(HOST);
 
@@ -780,7 +781,7 @@ class MatchServiceTests {
 	@Test
 	void computerMatchStillUsesTheComputerOpponent() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		MatchOutcome ended = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
 
@@ -793,7 +794,7 @@ class MatchServiceTests {
 	@Test
 	void tutorialDoesNotReplaceAPvpMatchInProgress() {
 		MatchService service = service(true);
-		MatchOutcome pvp = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers");
+		MatchOutcome pvp = service.startPvp(HOST, starter("developers"), GUEST_PLAYER, starter("testers"));
 
 		assertThatThrownBy(() -> service.startTutorial(HOST)).isInstanceOf(PvpMatchInProgressException.class);
 		assertThat(store.findCurrent(KEY)).containsSame(pvp.match());
@@ -802,7 +803,7 @@ class MatchServiceTests {
 	@Test
 	void resignOnTheOpponentsTurnInPvpFinishesForTheOtherSide() {
 		MatchService service = service(true);
-		Match match = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST_PLAYER, starter("testers")).match();
 		assertThat(match.activeSide()).as("tura gospodarza").isEqualTo(Side.PLAYER);
 
 		MatchOutcome resigned = service.resign(GUEST, match.id()).orElseThrow();
@@ -818,7 +819,7 @@ class MatchServiceTests {
 	@Test
 	void resignAgainstTheComputerFinishesForTheComputer() {
 		MatchService service = service(false);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		MatchOutcome resigned = service.resign(KEY, match.id()).orElseThrow();
 
@@ -830,11 +831,16 @@ class MatchServiceTests {
 	@Test
 	void resignOfAnotherMatchIsStale() {
 		MatchService service = service(true);
-		Match match = service.start(KEY, "developers").match();
+		Match match = service.start(KEY, starter("developers")).match();
 
 		assertThatThrownBy(() -> service.resign(KEY, UUID.randomUUID())).isInstanceOf(StaleMoveException.class);
 		assertThat(service.resign("github:nikt", match.id())).isEmpty();
 		assertThat(store.findCurrent(KEY)).containsSame(match);
+	}
+
+	// The catalog starter deck of the faction.
+	private static ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(CATALOG, factionId);
 	}
 
 }

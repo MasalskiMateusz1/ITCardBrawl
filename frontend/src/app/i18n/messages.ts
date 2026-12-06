@@ -205,6 +205,11 @@ export interface Messages {
     /** Opens the editor for a new deck of the chosen faction. */
     createDeck: string;
     cancelNewDeck: string;
+    /**
+     * A match start (vs computer, invite, join or rematch) for a faction the player has no valid
+     * deck of. Shown by the match-start screens until they get their own deck pick.
+     */
+    noValidDeck: string;
   };
   /** The two-column deck editor: the faction's card pool and the deck being built. */
   deckEditor: {
