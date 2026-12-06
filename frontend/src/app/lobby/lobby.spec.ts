@@ -108,7 +108,7 @@ describe('Lobby', () => {
     expect(headings).toHaveLength(1);
     expect(headings[0].textContent?.trim()).toBe('Gotowy na kolejny sprint?');
     expect(element.querySelector('.subtitle')?.textContent?.trim()).toBe(
-      `Z komputerem lub ze znajomym · ${RULES.maxHp} HP · gotowa talia ${RULES.deckSize} kart`,
+      `Z komputerem lub ze znajomym · ${RULES.maxHp} HP · własne talie po ${RULES.deckSize} kart`,
     );
     expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe('Menu główne');
   });
@@ -227,6 +227,17 @@ describe('Lobby', () => {
     expect(link?.getAttribute('href')).toBe('/play-friend');
   });
 
+  it('links to the deck list as a secondary menu entry', async () => {
+    signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
+
+    const element = (await render()).nativeElement as HTMLElement;
+
+    const link = element.querySelector('nav a[href="/decks"]');
+    expect(link?.textContent?.trim()).toBe('Moje talie');
+    expect(link?.classList).toContain('btn-secondary');
+    expect(link?.classList).toContain('btn-md');
+  });
+
   it('links to the rules screen last in the menu', async () => {
     signIn({ provider: 'github', displayName: 'Ada', avatarUrl: null });
 
@@ -278,14 +289,20 @@ describe('Lobby', () => {
       expect(TestBed.inject(TutorialProgress).done()).toBe(true);
     });
 
-    it('lists the tutorial in the menu after the match with a friend and before the rules', async () => {
+    it('lists the tutorial in the menu after My decks and before the rules', async () => {
       localStorage.setItem(TUTORIAL_STORAGE_KEY, 'done');
       const element = (await render()).nativeElement as HTMLElement;
 
       const entries = Array.from(element.querySelectorAll('nav > *')).map((entry) =>
         entry.textContent?.trim(),
       );
-      expect(entries).toEqual(['Nowa partia', 'Zagraj ze znajomym', 'Samouczek', 'Zasady gry']);
+      expect(entries).toEqual([
+        'Nowa partia',
+        'Zagraj ze znajomym',
+        'Moje talie',
+        'Samouczek',
+        'Zasady gry',
+      ]);
       expect(menuEntry(element).classList).toContain('btn-secondary');
       expect(menuEntry(element).classList).toContain('btn-md');
     });

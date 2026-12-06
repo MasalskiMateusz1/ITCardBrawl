@@ -356,7 +356,7 @@ describe('NewMatch', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.querySelector('.deck')?.textContent).toContain(
-      `Gotowa talia ${RULES.deckSize} kart`,
+      `Twoja talia ${RULES.deckSize} kart`,
     );
   });
 
