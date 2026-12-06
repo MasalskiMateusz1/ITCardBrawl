@@ -1,12 +1,20 @@
 package com.example.itcardbrawl.game;
 
+import static com.example.itcardbrawl.game.MatchStates.ENGINE;
+import static com.example.itcardbrawl.game.MatchStates.FACTION;
+import static com.example.itcardbrawl.game.MatchStates.ability;
+import static com.example.itcardbrawl.game.MatchStates.assertIllegal;
+import static com.example.itcardbrawl.game.MatchStates.character;
+import static com.example.itcardbrawl.game.MatchStates.endTurns;
+import static com.example.itcardbrawl.game.MatchStates.event;
+import static com.example.itcardbrawl.game.MatchStates.filler;
+import static com.example.itcardbrawl.game.MatchStates.match;
+import static com.example.itcardbrawl.game.MatchStates.onBoard;
+import static com.example.itcardbrawl.game.MatchStates.side;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import java.util.stream.IntStream;
 
 import com.example.itcardbrawl.game.Match.Side;
 import com.example.itcardbrawl.game.Match.Status;
@@ -23,14 +31,11 @@ import com.example.itcardbrawl.game.MatchEvent.MatchEnded;
 import com.example.itcardbrawl.game.MatchEvent.TurnEnded;
 import com.example.itcardbrawl.game.MatchEvent.TurnStarted;
 import com.example.itcardbrawl.game.MatchResult.EndReason;
+import com.example.itcardbrawl.game.MatchStates.SideBuilder;
 
 import org.junit.jupiter.api.Test;
 
 class MatchEngineTests {
-
-	private static final MatchEngine ENGINE = new MatchEngine();
-
-	private static final Faction FACTION = new Faction("test", text("Test"), text("Test"), true);
 
 	// ---- Playing ----
 
@@ -872,117 +877,6 @@ class MatchEngineTests {
 				expired.player().activeEvents(), expired.opponent().activeEvents());
 		assertThat(afterExpiry.attack()).isEqualTo(2);
 		assertThat(afterExpiry.health()).isEqualTo(4);
-	}
-
-	// ---- Helper builders ----
-
-	private static void assertIllegal(Match match, Side side, Move move) {
-		assertThatThrownBy(() -> ENGINE.apply(match, side, move)).isInstanceOf(IllegalMoveException.class);
-	}
-
-	private static Match endTurns(Match match, int count) {
-		Match current = match;
-		for (int i = 0; i < count; i++) {
-			current = ENGINE.apply(current, current.activeSide(), new Move.EndTurn());
-		}
-		return current;
-	}
-
-	// A match on the player's turn 1, with a log as produced by the factory.
-	private static Match match(SideBuilder player, SideBuilder opponent) {
-		return new Match(UUID.randomUUID(), 1, Side.PLAYER, player.build(), opponent.build(), Status.IN_PROGRESS, null,
-				List.of(new TurnStarted(Side.PLAYER, 1)));
-	}
-
-	private static SideBuilder side() {
-		return new SideBuilder();
-	}
-
-	private static CardInstance character(int instanceId, int cost, int attack, int health, Ability ability) {
-		return new CardInstance(instanceId, new Card("char-" + instanceId, FACTION.id(), text("Postać"),
-				CardType.CHARACTER, cost, text("Opis"), attack, health, ability, null, null));
-	}
-
-	private static CardInstance event(int instanceId, int cost, int duration) {
-		Effect effect = duration == 0 ? new Effect(EffectKind.HEAL, EffectScope.OWN_BOARD, 1)
-				: new Effect(EffectKind.ATTACK, EffectScope.OWN_BOARD, 1);
-		return event(instanceId, cost, duration, effect);
-	}
-
-	private static CardInstance event(int instanceId, int cost, int duration, Effect... effects) {
-		return new CardInstance(instanceId, new Card("event-" + instanceId, FACTION.id(), text("Wydarzenie"),
-				CardType.EVENT, cost, text("Opis"), null, null, null, duration, List.of(effects)));
-	}
-
-	private static CardInstance[] filler(int firstId, int count) {
-		return IntStream.range(0, count).mapToObj(i -> character(firstId + i, 1, 1, 1, null)).toArray(CardInstance[]::new);
-	}
-
-	private static BoardCharacter onBoard(CardInstance instance, boolean canAttack) {
-		return new BoardCharacter(instance, 0, !canAttack, false);
-	}
-
-	private static Ability ability(AbilityKeyword keyword) {
-		return new Ability(keyword, 0);
-	}
-
-	private static Ability ability(AbilityKeyword keyword, int amount) {
-		return new Ability(keyword, amount);
-	}
-
-	private static LocalizedText text(String value) {
-		return new LocalizedText(value, value);
-	}
-
-	private static final class SideBuilder {
-
-		private final List<CardInstance> deck = new ArrayList<>();
-
-		private final List<CardInstance> hand = new ArrayList<>();
-
-		private final List<BoardCharacter> board = new ArrayList<>();
-
-		private int hp = MatchRules.MAX_HP;
-
-		private int budgetCurrent;
-
-		private int budgetMax;
-
-		SideBuilder deck(CardInstance... cards) {
-			deck.addAll(List.of(cards));
-			return this;
-		}
-
-		SideBuilder hand(CardInstance... cards) {
-			hand.addAll(List.of(cards));
-			return this;
-		}
-
-		SideBuilder board(BoardCharacter... characters) {
-			board.addAll(List.of(characters));
-			return this;
-		}
-
-		SideBuilder hp(int hp) {
-			this.hp = hp;
-			return this;
-		}
-
-		SideBuilder budget(int budget) {
-			this.budgetCurrent = budget;
-			this.budgetMax = budget;
-			return this;
-		}
-
-		SideBuilder spent() {
-			this.budgetCurrent = 0;
-			return this;
-		}
-
-		MatchSide build() {
-			return new MatchSide(FACTION, deck, hand, hp, budgetCurrent, budgetMax, board, List.of(), List.of());
-		}
-
 	}
 
 }

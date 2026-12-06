@@ -35,14 +35,17 @@ import com.example.itcardbrawl.game.Target;
  * {@code PLAYER} always means the viewer. The opponent is visible through the board, active events and counters —
  * their hand and deck order never leave the server. Texts (faction names, card names and text, log) are in the
  * request language; match and card identifiers do not depend on the language. {@code mode} tells a match against the
- * computer from one between two players.
+ * computer from one between two players. {@code version} is the version of the stored match entry the view was rendered
+ * from ({@link com.example.itcardbrawl.game.MatchOutcome#version()}), so the SPA can order views from any source (REST
+ * responses and STOMP pushes); views built without an outcome carry 0.
  */
-public record MatchView(UUID matchId, Match.Status status, TurnView turn, PlayerView player, OpponentView opponent,
-		ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs,
+public record MatchView(UUID matchId, long version, Match.Status status, TurnView turn, PlayerView player,
+		OpponentView opponent, ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs,
 		MatchMode mode, RematchService.View rematch) {
 
 	MatchView withRematch(RematchService.View offer) {
-		return new MatchView(matchId, status, turn, player, opponent, result, log, replay, actions, fxMs, mode, offer);
+		return new MatchView(matchId, version, status, turn, player, opponent, result, log, replay, actions, fxMs, mode,
+				offer);
 	}
 
 	/** The number of visible log entries sent (FX-only events do not count). */
@@ -50,7 +53,7 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 
 	/**
 	 * A view for {@code viewer} without actions (an empty move fragment and an empty fragment for the first replay
-	 * step) and without a turn bonus, in which only the viewer's turns have a time limit.
+	 * step) and without a turn bonus, in which only the viewer's turns have a time limit. Its version is 0.
 	 */
 	public static MatchView of(Match match, List<Match> replay, Match.Side viewer, CardCatalog catalog,
 			MatchLogFormatter formatter, Language language, List<Move> legalMoves) {
@@ -67,28 +70,31 @@ public record MatchView(UUID matchId, Match.Status status, TurnView turn, Player
 	 * @param viewer the absolute side the view is rendered for
 	 * @param humanSides the absolute sides controlled by players: their turns have a time limit
 	 * @param legalMoves the viewer's legal moves
+	 * @return a view with version 0 (no stored entry)
 	 */
 	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
 			int bonusSeconds, Match.Side viewer, Set<Match.Side> humanSides, CardCatalog catalog,
 			MatchLogFormatter formatter, Language language, List<Move> legalMoves) {
 		return of(match, replay, replayBaseLogSize, moveBaseLogSize, bonusSeconds, viewer, humanSides,
-				humanSides.size() > 1 ? MatchMode.PVP : MatchMode.COMPUTER, null, catalog, formatter, language,
+				humanSides.size() > 1 ? MatchMode.PVP : MatchMode.COMPUTER, null, 0, catalog, formatter, language,
 				legalMoves);
 	}
 
 	/**
 	 * @param mode whether the match is played against the computer or between two players
 	 * @param opponentProfile the other player's name and avatar; {@code null} for the computer
+	 * @param version the version of the stored match entry the view is rendered from
+	 * ({@link com.example.itcardbrawl.game.MatchStore.Entry#version()})
 	 * @see #of(Match, List, int, int, int, Match.Side, Set, CardCatalog, MatchLogFormatter, Language, List)
 	 */
 	public static MatchView of(Match match, List<Match> replay, int replayBaseLogSize, int moveBaseLogSize,
 			int bonusSeconds, Match.Side viewer, Set<Match.Side> humanSides, MatchMode mode,
-			PlayerProfile opponentProfile, CardCatalog catalog, MatchLogFormatter formatter, Language language,
-			List<Move> legalMoves) {
+			PlayerProfile opponentProfile, long version, CardCatalog catalog, MatchLogFormatter formatter,
+			Language language, List<Move> legalMoves) {
 		List<MatchEvent> visibleLog = match.log().stream().filter(MatchEvent::visibleInLog).toList();
 		int dropped = Math.max(0, visibleLog.size() - LOG_LIMIT);
 		List<ActionView> actions = ActionView.fromLog(match, moveBaseLogSize, viewer, language);
-		return new MatchView(match.id(), match.status(), TurnView.of(match, bonusSeconds, viewer, humanSides),
+		return new MatchView(match.id(), version, match.status(), TurnView.of(match, bonusSeconds, viewer, humanSides),
 				PlayerView.of(match, viewer, catalog, language, legalMoves),
 				OpponentView.of(match, viewer, language, legalMoves, opponentProfile),
 				ResultView.of(match.result(), viewer),

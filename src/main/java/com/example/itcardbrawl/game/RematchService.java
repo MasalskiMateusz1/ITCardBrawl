@@ -163,6 +163,6 @@ public class RematchService {
 			throw new PvpMatchInProgressException("Rewanż wymaga zakończonej partii PvP");
 		}
 		return new MatchOutcome(entry.match(), viewer, entry.mode(), entry.sides(), entry.humanSides(),
-				List.of(), null, 0, entry.match().log().size(), 0);
+				List.of(), null, 0, entry.match().log().size(), 0, entry.version());
 	}
 }

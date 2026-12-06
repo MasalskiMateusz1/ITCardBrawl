@@ -84,6 +84,7 @@ const FACTIONS_EN: FactionSummary[] = [
 
 const MATCH: MatchView = {
   matchId: '00000000-0000-0000-0000-000000000001',
+  version: 0,
   status: 'IN_PROGRESS',
   turn: { number: 1, active: 'PLAYER', timeLimitSeconds: null, bonusSeconds: 0 },
   player: {

@@ -1,17 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import type {
-  Client,
-  IFrame,
-  IMessage,
-  IPublishParams,
-  StompConfig,
-  StompHeaders,
-  StompSubscription,
-} from '@stomp/stompjs';
+import { TickerStrategy } from '@stomp/stompjs';
 import { Subscription } from 'rxjs';
 import { LanguageService } from '../i18n/language.service';
+import { FakeStompClient, fakeStompClientFactory } from './fake-stomp-client';
 import { MatchError, MatchPush, MatchView } from './match';
 import {
   ERROR_QUEUE,
@@ -26,79 +19,6 @@ const MATCH_ID = '00000000-0000-0000-0000-000000000001';
 /** Only the identity matters here: the transport passes the view through untouched. */
 const VIEW = { matchId: MATCH_ID, turn: { number: 3 } } as MatchView;
 const OTHER_VIEW = { matchId: MATCH_ID, turn: { number: 4 } } as MatchView;
-
-/**
- * Stands in for the stompjs `Client`: records what the transport does with it and lets a spec play
- * the broker's part (accept the CONNECT, deliver frames, drop the socket).
- */
-class FakeStompClient {
-  connected = false;
-  activations = 0;
-  deactivations = 0;
-  connectHeaders: StompHeaders = {};
-  readonly published: IPublishParams[] = [];
-  /** The latest subscription per destination (a reconnect subscribes again). */
-  readonly subscriptions = new Map<string, (message: IMessage) => void>();
-  subscribeCalls = 0;
-
-  constructor(readonly config: StompConfig) {}
-
-  activate(): void {
-    this.activations++;
-  }
-
-  deactivate(): Promise<void> {
-    this.deactivations++;
-    this.connected = false;
-    return Promise.resolve();
-  }
-
-  publish(params: IPublishParams): void {
-    this.published.push(params);
-  }
-
-  subscribe(destination: string, callback: (message: IMessage) => void): StompSubscription {
-    this.subscribeCalls++;
-    this.subscriptions.set(destination, callback);
-    return { id: destination, unsubscribe: () => undefined };
-  }
-
-  /** The broker accepts a CONNECT: `beforeConnect` sets its headers, then `onConnect` runs. */
-  async acceptConnect(): Promise<void> {
-    await this.config.beforeConnect?.(this as unknown as Client);
-    this.connected = true;
-    this.config.onConnect?.({} as IFrame);
-  }
-
-  /**
-   * A connection attempt whose socket closes before CONNECTED (e.g. the handshake answered 401);
-   * stompjs would retry after a delay.
-   */
-  async refuseConnect(): Promise<void> {
-    await this.config.beforeConnect?.(this as unknown as Client);
-    this.connected = false;
-    this.config.onWebSocketClose?.({} as CloseEvent);
-  }
-
-  /** The socket closes (network, proxy restart); stompjs would reconnect after a delay. */
-  dropSocket(): void {
-    this.connected = false;
-    this.config.onWebSocketClose?.({} as CloseEvent);
-  }
-
-  /** The broker answers with an ERROR frame (and closes the connection). */
-  stompError(): void {
-    this.config.onStompError?.({} as IFrame);
-  }
-
-  deliver(destination: string, body: unknown): void {
-    const callback = this.subscriptions.get(destination);
-    if (callback === undefined) {
-      throw new Error(`No subscription to ${destination}`);
-    }
-    callback({ body: JSON.stringify(body) } as IMessage);
-  }
-}
 
 describe('StompMatchTransport', () => {
   let httpTesting: HttpTestingController;
@@ -115,14 +35,7 @@ describe('StompMatchTransport', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         StompMatchTransport,
-        {
-          provide: STOMP_CLIENT_FACTORY,
-          useValue: (config: StompConfig) => {
-            const client = new FakeStompClient(config);
-            clients.push(client);
-            return client;
-          },
-        },
+        { provide: STOMP_CLIENT_FACTORY, useValue: fakeStompClientFactory(clients) },
       ],
     });
     httpTesting = TestBed.inject(HttpTestingController);
@@ -181,6 +94,12 @@ describe('StompMatchTransport', () => {
 
     expect(config.reconnectDelay).toBe(1_000);
     expect(config.maxReconnectDelay).toBe(10_000);
+  });
+
+  it('times its heartbeats in a worker, so a background tab keeps beating', () => {
+    const { config } = open();
+
+    expect(config.heartbeatStrategy).toBe(TickerStrategy.Worker);
   });
 
   it('sends the XSRF-TOKEN cookie as the X-XSRF-TOKEN header on every CONNECT', async () => {

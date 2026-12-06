@@ -39,6 +39,11 @@
             : null
       "
     >
+      @if (connectionLost()) {
+        <div class="connection">
+          <app-notice kind="warning">{{ texts().matchTable.reconnecting }}</app-notice>
+        </div>
+      }
       @if (m.result; as result) {
         <app-board-overlay
           class="result"

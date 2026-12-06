@@ -1,5 +1,14 @@
+import { Signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { MatchError, MatchMoveRequest, MatchPush } from './match';
+
+/**
+ * The match connection: `connecting` until the first CONNECT succeeds (a refused attempt stays
+ * here, and so does a closed connection after `disconnect`), `up` while connected, `down` once an
+ * established connection has closed, until the next CONNECT succeeds. So `down` means "it worked
+ * and is lost", and `down` → `up` is a reconnect.
+ */
+export type MatchConnection = 'connecting' | 'up' | 'down';
 
 /**
  * How the match table talks to the backend: one stream of views, one stream of errors and one way
@@ -14,6 +23,8 @@ export abstract class MatchTransport {
   abstract readonly views: Observable<MatchPush>;
   /** Failed moves (with their `requestId`) and failed resyncs (`null`). */
   abstract readonly errors: Observable<MatchError>;
+  /** The state of the connection (see `MatchConnection`). */
+  abstract readonly connection: Signal<MatchConnection>;
 
   /** Sends a move and returns its `requestId`; its view or error arrives on the streams. */
   abstract send(move: MatchMoveRequest): string;

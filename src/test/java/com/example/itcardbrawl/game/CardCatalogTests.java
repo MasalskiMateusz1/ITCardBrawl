@@ -110,18 +110,16 @@ class CardCatalogTests {
 
 	@Test
 	void everyEventHasEffects() {
-		CardCatalog catalog = CardCatalogLoader.load(JsonMapper.builder().build(),
-				new ClassPathResource(CardCatalogLoader.CATALOG_LOCATION));
-		List<String> eventIds = List.of("dev-stackoverflow", "dev-works-on-my-machine", "dev-friday-hotfix",
-				"dev-force-push", "dev-legacy-refactor", "tst-vague-bug-report", "tst-edge-case", "tst-regression",
-				"tst-flaky-test", "tst-production-bug", "neu-coffee", "neu-daily-standup", "neu-sprint-planning",
-				"neu-meeting", "neu-deadline", "neu-requirements-change");
-		for (String id : eventIds) {
-			assertThat(catalog.card(id)).as("wydarzenie %s", id).get()
-					.satisfies(card -> {
-						assertThat(card.type()).isEqualTo(CardType.EVENT);
-						assertThat(card.effects()).isNotEmpty();
-					});
+		List<Card> events = CatalogCards.all().filter(card -> card.type() == CardType.EVENT).toList();
+
+		// Guard: the source yields at least the events known today, so an empty source cannot pass.
+		assertThat(events).extracting(Card::id).as("wydarzenia z katalogu").contains("dev-stackoverflow",
+				"dev-works-on-my-machine", "dev-friday-hotfix", "dev-force-push", "dev-legacy-refactor",
+				"tst-vague-bug-report", "tst-edge-case", "tst-regression", "tst-flaky-test", "tst-production-bug",
+				"neu-coffee", "neu-daily-standup", "neu-sprint-planning", "neu-meeting", "neu-deadline",
+				"neu-requirements-change");
+		for (Card card : events) {
+			assertThat(card.effects()).as("efekty wydarzenia %s", card.id()).isNotEmpty();
 		}
 	}
 

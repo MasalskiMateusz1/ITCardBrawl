@@ -372,8 +372,8 @@ class MatchControllerTests {
 		assertThat(opponent.get("profile")).as("komputer nie ma profilu gracza").isNull();
 		// The start response carries no move of its own: a computer turn played first is in the replay.
 		Map<String, Object> view = match.read("$");
-		assertThat(view).containsOnlyKeys("matchId", "status", "turn", "player", "opponent", "result", "log", "replay",
-				"actions", "fxMs", "mode", "rematch");
+		assertThat(view).containsOnlyKeys("matchId", "version", "status", "turn", "player", "opponent", "result", "log",
+				"replay", "actions", "fxMs", "mode", "rematch");
 		assertThat((Object) match.read("$.rematch")).isNull();
 		assertThat((String) match.read("$.mode")).isEqualTo("COMPUTER");
 		List<?> actions = match.read("$.actions");

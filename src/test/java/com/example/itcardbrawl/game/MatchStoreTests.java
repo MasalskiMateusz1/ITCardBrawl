@@ -107,6 +107,24 @@ class MatchStoreTests {
 	}
 
 	@Test
+	void versionGrowsWithEachStoredChangeAndStaysWhenNothingChanges() {
+		MatchStore store = new MatchStore();
+		Match match = match(1);
+		store.save(entry(match));
+		assertThat(store.find(match.id())).get().extracting(Entry::version).as("nowa partia ma wersję 0")
+			.isEqualTo(0L);
+
+		Entry changed = store.update(match.id(), MatchStoreTests::nextTurn).orElseThrow();
+		Entry unchanged = store.update(match.id(), current -> current).orElseThrow();
+		Entry changedAgain = store.update(match.id(), e -> e.withBonus(5)).orElseThrow();
+
+		assertThat(changed.version()).as("zmiana podbija wersję").isEqualTo(1L);
+		assertThat(unchanged).as("brak zmiany nie zapisuje nowej wersji").isSameAs(changed);
+		assertThat(changedAgain.version()).as("kolejna zmiana podbija wersję").isEqualTo(2L);
+		assertThat(store.find(match.id())).containsSame(changedAgain);
+	}
+
+	@Test
 	void updateWithoutMatchIsEmptyAndDoesNotCallChange() {
 		MatchStore store = new MatchStore();
 
@@ -204,6 +222,23 @@ class MatchStoreTests {
 	}
 
 	@Test
+	void timedMatchIdsListOnlyPlayerTurnsWithADeadline() {
+		MatchStore store = new MatchStore();
+		Instant deadline = Instant.parse("2026-01-01T12:00:00Z");
+		Match running = match(1);
+		store.save(Entry.pvp(running, human("github:a"), human("google:b"), deadline));
+		Match finished = withStatus(match(1), Status.FINISHED);
+		store.save(Entry.pvp(finished, human("github:c"), human("google:d"), deadline));
+		Match withoutDeadline = match(1);
+		store.save(Entry.pvp(withoutDeadline, human("github:e"), human("google:f"), null));
+		Match computerTurn = withActive(match(1), Side.OPPONENT);
+		store.save(Entry.computer(computerTurn, human("github:g"), deadline));
+
+		assertThat(store.timedMatchIds()).as("tylko trwająca tura gracza z limitem czasu")
+			.containsExactly(running.id());
+	}
+
+	@Test
 	void pendingReplayIsKeptPerViewer() {
 		Entry entry = pvp(match(1));
 		PendingReplay pending = new PendingReplay(List.of(entry.match()), 0, PendingReplay.NO_PENDING_MOVE);
@@ -240,6 +275,13 @@ class MatchStoreTests {
 	private static Match withActive(Match match, Side active) {
 		return new Match(match.id(), match.turnNumber(), active, match.player(), match.opponent(), match.status(),
 				match.result(), match.log());
+	}
+
+	private static Match withStatus(Match match, Status status) {
+		MatchResult result = status == Status.FINISHED ? new MatchResult(Side.PLAYER, MatchResult.EndReason.RESIGNED)
+				: null;
+		return new Match(match.id(), match.turnNumber(), match.activeSide(), match.player(), match.opponent(), status,
+				result, match.log());
 	}
 
 	private static Match match(int turnNumber) {

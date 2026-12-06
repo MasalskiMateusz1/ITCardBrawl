@@ -333,6 +333,16 @@ public class MatchService {
 		return result;
 	}
 
+	/**
+	 * The stored state of the match seen by {@code viewer}, as it is: no expired turn is ended and nothing pending is
+	 * shown or cleared (unlike {@link #current}). {@code replay} is empty and the outcome carries no move fragment.
+	 *
+	 * @return the outcome, or {@link Optional#empty()} when there is no such match
+	 */
+	public Optional<MatchOutcome> stored(UUID matchId, Side viewer) {
+		return store.find(matchId).map(entry -> outcome(entry, viewer, List.of(), 0, NO_MOVE));
+	}
+
 	// The player's index entry points at this match, so they are always a member.
 	private static Side member(Entry entry, String playerKey) {
 		return entry.sideOf(playerKey)
@@ -377,7 +387,7 @@ public class MatchService {
 	}
 
 	private static boolean expired(Entry entry, Instant now) {
-		return entry.isHumanTurn() && entry.turnDeadline() != null && now.isAfter(entry.turnDeadline());
+		return entry.isTimedTurn() && now.isAfter(entry.turnDeadline());
 	}
 
 	// The SPA starts counting the turn limit after the replay, or after the end-of-turn actions that start the turn
@@ -406,7 +416,7 @@ public class MatchService {
 		return new MatchOutcome(entry.match(), viewer, entry.mode(), entry.sides(), entry.humanSides(), replay,
 				entry.turnDeadline(),
 				replay.isEmpty() ? 0 : replayBase, moveBase == NO_MOVE ? entry.match().log().size() : moveBase,
-				entry.isHumanTurn() ? entry.bonusSeconds() : 0);
+				entry.isHumanTurn() ? entry.bonusSeconds() : 0, entry.version());
 	}
 
 	private static List<Match> withFirst(Match first, List<Match> rest) {

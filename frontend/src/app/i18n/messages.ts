@@ -214,6 +214,8 @@ export interface Messages {
     keyword: Record<AbilityKeyword, string>;
     moveRejected: string;
     moveFailed: string;
+    /** The notice while an established match connection is down and being restored. */
+    reconnecting: string;
     resultWin: string;
     resultLose: string;
     reason: Record<'HP_DEPLETED' | 'EMPTY_DECK', string>;

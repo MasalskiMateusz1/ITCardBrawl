@@ -1,12 +1,19 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpXsrfTokenExtractor } from '@angular/common/http';
-import { Injectable, InjectionToken, inject } from '@angular/core';
-import { Client, IMessage, ReconnectionTimeMode, StompConfig, StompHeaders } from '@stomp/stompjs';
+import { Injectable, InjectionToken, inject, signal } from '@angular/core';
+import {
+  Client,
+  IMessage,
+  ReconnectionTimeMode,
+  StompConfig,
+  StompHeaders,
+  TickerStrategy,
+} from '@stomp/stompjs';
 import { Observable, Subject, Subscription, defer } from 'rxjs';
 import { LanguageService } from '../i18n/language.service';
 import { GameService } from './game.service';
 import { MatchError, MatchErrorCode, MatchMoveRequest, MatchPush } from './match';
-import { MatchTransport } from './match-transport';
+import { MatchConnection, MatchTransport } from './match-transport';
 import { newRequestId } from './request-id';
 
 /** The part of the stompjs `Client` the transport uses (a spec replaces it with a fake). */
@@ -58,6 +65,8 @@ export class StompMatchTransport extends MatchTransport {
     return this.viewSubject;
   });
   readonly errors = this.errorSubject.asObservable();
+  private readonly connectionState = signal<MatchConnection>('connecting');
+  readonly connection = this.connectionState.asReadonly();
   private client: StompClient | null = null;
   /** Moves sent and not answered yet; they fail when the connection drops. */
   private readonly inFlight = new Set<string>();
@@ -119,6 +128,8 @@ export class StompMatchTransport extends MatchTransport {
     this.sessionProbe?.unsubscribe();
     this.sessionProbe = null;
     this.inFlight.clear();
+    // The next use opens a new connection: its first CONNECT is not a reconnect.
+    this.connectionState.set('connecting');
     void client?.deactivate();
   }
 
@@ -130,6 +141,9 @@ export class StompMatchTransport extends MatchTransport {
         reconnectDelay: RECONNECT_DELAY_MS,
         maxReconnectDelay: MAX_RECONNECT_DELAY_MS,
         reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
+        // The broker closes a session after 30 s without a frame. A worker's timer is not throttled
+        // in a background tab the way setInterval is; stompjs falls back to it without workers.
+        heartbeatStrategy: TickerStrategy.Worker,
         // Read on every (re)connect: the XSRF-TOKEN cookie is set by the first /api call (authGuard's
         // /api/me) and may change after signing in again.
         beforeConnect: (client) => {
@@ -157,6 +171,7 @@ export class StompMatchTransport extends MatchTransport {
       return;
     }
     this.stompConnected = true;
+    this.connectionState.set('up');
     // Subscriptions do not survive a reconnect: subscribe on every connect.
     client.subscribe(MATCH_QUEUE, (message) => this.onPush(message));
     client.subscribe(ERROR_QUEUE, (message) => this.onError(message));
@@ -200,7 +215,10 @@ export class StompMatchTransport extends MatchTransport {
 
   private onSocketClosed(): void {
     this.failInFlight();
-    if (!this.stompConnected) {
+    if (this.stompConnected) {
+      // Only an established connection goes down; a refused attempt leaves the state as it was.
+      this.connectionState.set('down');
+    } else {
       this.probeSession();
     }
   }

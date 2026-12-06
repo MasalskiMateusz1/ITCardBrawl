@@ -442,6 +442,8 @@ export type RematchOffer = {
 export type MatchView = {
   rematch?: RematchOffer | null;
   matchId: string;
+  /** The server's stored entry version this view shows; it grows with every committed change. */
+  version: number;
   status: MatchStatus;
   turn: TurnView;
   player: PlayerView;

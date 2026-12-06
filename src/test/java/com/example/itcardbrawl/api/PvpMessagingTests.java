@@ -2,22 +2,18 @@ package com.example.itcardbrawl.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 
-import com.example.itcardbrawl.config.PlayerAuthenticationToken;
 import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardInstance;
+import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEngine;
 import com.example.itcardbrawl.game.MatchOutcome;
@@ -34,7 +30,6 @@ import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -43,31 +38,18 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.http.HttpHeaders;
-import org.springframework.messaging.Message;
-import org.springframework.messaging.MessageHandler;
-import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
-import org.springframework.messaging.simp.stomp.StompCommand;
-import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.AbstractSubscribableChannel;
-import org.springframework.messaging.support.MessageBuilder;
-import org.springframework.security.core.authority.AuthorityUtils;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
-import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.security.web.csrf.DefaultCsrfToken;
-import org.springframework.util.MimeTypeUtils;
-import org.springframework.web.socket.messaging.SessionConnectedEvent;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Two players over STOMP at the channel level (as in {@link MatchMessagingTests}): each move, resign and expired turn
- * reaches both players, each with their own view and in their own language.
+ * reaches both players, each with their own view and in their own language; so do the endings by resign and by
+ * abandonment (three timeouts in a row).
  */
 @SpringBootTest
 class PvpMessagingTests {
-
-	private static final Duration RECEIVE_TIMEOUT = Duration.ofSeconds(5);
 
 	@Autowired
 	@Qualifier("clientInboundChannel")
@@ -98,9 +80,13 @@ class PvpMessagingTests {
 	@Autowired
 	private MutableClock clock;
 
-	private final BlockingQueue<Message<?>> sent = new LinkedBlockingQueue<>();
+	@Autowired
+	private MatchViewRenderer renderer;
 
-	private final MessageHandler capture = sent::add;
+	@Autowired
+	private JsonMapper jsonMapper;
+
+	private final List<ChannelStompClient> clients = new ArrayList<>();
 
 	@TestConfiguration
 	static class FixedClockConfig {
@@ -114,24 +100,19 @@ class PvpMessagingTests {
 
 	}
 
-	@BeforeEach
-	void captureOutbound() {
-		outbound.subscribe(capture);
-	}
-
 	@AfterEach
 	void stopCapturing() {
-		outbound.unsubscribe(capture);
+		clients.forEach(ChannelStompClient::close);
 	}
 
 	/** Two connected players subscribed to their match and error queues, in a new PvP match. */
-	private record Table(Client host, Client guest, MatchOutcome started) {
+	private record Table(ChannelStompClient host, ChannelStompClient guest, MatchOutcome started) {
 
-		Client active() {
+		ChannelStompClient active() {
 			return started.match().activeSide() == Match.Side.PLAYER ? host : guest;
 		}
 
-		Client waiting() {
+		ChannelStompClient waiting() {
 			return active() == host ? guest : host;
 		}
 
@@ -142,10 +123,10 @@ class PvpMessagingTests {
 	}
 
 	private Table table() throws Exception {
-		Client host = connected();
-		Client guest = connected();
-		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey, "Ala", null), "developers",
-				new Participant.Human(guest.playerKey, "Bartek", null), "testers");
+		ChannelStompClient host = connected();
+		ChannelStompClient guest = connected();
+		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null), "developers",
+				new Participant.Human(guest.playerKey(), "Bartek", null), "testers");
 		return new Table(host, guest, started);
 	}
 
@@ -211,7 +192,7 @@ class PvpMessagingTests {
 		clock.advance(MatchRules.TURN_LIMIT.plus(MatchRules.TURN_GRACE).plusSeconds(1));
 		sweeper.sweep();
 
-		for (Client client : List.of(table.host(), table.guest())) {
+		for (ChannelStompClient client : List.of(table.host(), table.guest())) {
 			DocumentContext push = client.payload("/user/queue/match");
 			assertThat((Object) push.read("$.requestId")).isNull();
 			assertThat((String) push.read("$.view.matchId")).isEqualTo(match.id().toString());
@@ -331,12 +312,150 @@ class PvpMessagingTests {
 		assertThat((Object) winner.read("$.requestId")).isNull();
 		assertThat((String) winner.read("$.view.result.reason")).isEqualTo("RESIGNED");
 		assertThat((String) winner.read("$.view.result.winner")).isEqualTo("PLAYER");
+		// The winner never sent a frame: their push is in the default language, Polish.
+		List<String> winnerLog = winner.read("$.view.log[*].text");
+		assertThat(winnerLog).as("zwyciezca widzi powod w swoim jezyku").contains("Wygrywasz: przeciwnik się poddał");
+	}
+
+	@Test
+	void resignOnTheResignersOwnTurnEndsTheMatchForBoth() throws Exception {
+		Table table = table();
+		Match match = table.started().match();
+		table.waiting().send("/app/match.end-turn", endTurn(match, "off-turn"), "en");
+		assertThat((String) table.waiting().payload("/user/queue/errors").read("$.code")).as("ruch poza swoja tura")
+			.isEqualTo(MatchError.REJECTED);
+
+		table.active().send("/app/match.resign",
+				"{\"matchId\":\"" + match.id() + "\",\"requestId\":\"give-up\"}", "pl");
+
+		DocumentContext resigner = table.active().payload("/user/queue/match");
+		DocumentContext winner = table.waiting().payload("/user/queue/match");
+		assertThat((String) resigner.read("$.requestId")).isEqualTo("give-up");
+		assertThat((Object) winner.read("$.requestId")).isNull();
+		for (DocumentContext push : List.of(resigner, winner)) {
+			assertThat((String) push.read("$.view.status")).isEqualTo("FINISHED");
+			assertThat((String) push.read("$.view.result.reason")).isEqualTo("RESIGNED");
+		}
+		assertThat((String) resigner.read("$.view.result.winner")).as("poddajacy sie przegrywa").isEqualTo("OPPONENT");
+		assertThat((String) winner.read("$.view.result.winner")).as("drugi gracz wygrywa").isEqualTo("PLAYER");
+		List<String> resignerLog = resigner.read("$.view.log[*].text");
+		List<String> winnerLog = winner.read("$.view.log[*].text");
+		assertThat(resignerLog).as("powod porazki po polsku").contains("Przegrywasz: poddajesz partię");
+		assertThat(winnerLog).as("powod wygranej po angielsku").contains("You win: your opponent resigned");
+	}
+
+	@Test
+	void abandonmentBySweepReachesBothPlayers() throws Exception {
+		Table table = table();
+		ChannelStompClient abandoner = table.active();
+		ChannelStompClient other = table.waiting();
+		UUID matchId = table.started().match().id();
+		// Off-turn frames, rejected: they only set each player's language (other en, abandoner pl).
+		other.send("/app/match.end-turn", endTurn(stored(matchId), "off-turn"), "en");
+		assertThat((String) other.payload("/user/queue/errors").read("$.code")).isEqualTo(MatchError.REJECTED);
+
+		activeTimesOutBySweep(matchId, abandoner, other);
+		abandoner.send("/app/match.end-turn", endTurn(stored(matchId), "off-turn"), "pl");
+		assertThat((String) abandoner.payload("/user/queue/errors").read("$.code")).isEqualTo(MatchError.REJECTED);
+		endsTurn(matchId, other, abandoner, "en");
+		activeTimesOutBySweep(matchId, abandoner, other);
+		endsTurn(matchId, other, abandoner, "en");
+		advancePastTheStoredDeadline(matchId);
+		sweeper.sweep();
+
+		DocumentContext loser = abandoner.payload("/user/queue/match");
+		DocumentContext winner = other.payload("/user/queue/match");
+		for (DocumentContext push : List.of(loser, winner)) {
+			assertThat((Object) push.read("$.requestId")).isNull();
+			assertThat((String) push.read("$.view.status")).as("trzecie przekroczenie z rzedu konczy partie")
+				.isEqualTo("FINISHED");
+			assertThat((String) push.read("$.view.result.reason")).isEqualTo("ABANDONED");
+		}
+		assertThat((String) loser.read("$.view.result.winner")).as("porzucajacy przegrywa").isEqualTo("OPPONENT");
+		assertThat((String) winner.read("$.view.result.winner")).as("drugi gracz wygrywa").isEqualTo("PLAYER");
+		List<String> loserLog = loser.read("$.view.log[*].text");
+		List<String> winnerLog = winner.read("$.view.log[*].text");
+		assertThat(loserLog).as("powod porazki po polsku")
+			.contains("Przegrywasz: opuszczasz partię — czas tury minął 3 razy z rzędu");
+		assertThat(winnerLog).as("powod wygranej po angielsku")
+			.contains("You win: your opponent abandoned the match — 3 turns in a row timed out");
+	}
+
+	@Test
+	void abandonmentNoticedByALateMoveReachesBothPlayers() throws Exception {
+		Table table = table();
+		ChannelStompClient abandoner = table.active();
+		ChannelStompClient other = table.waiting();
+		UUID matchId = table.started().match().id();
+
+		activeTimesOutBySweep(matchId, abandoner, other);
+		endsTurn(matchId, other, abandoner, "pl");
+		activeTimesOutBySweep(matchId, abandoner, other);
+		endsTurn(matchId, other, abandoner, "pl");
+		Match late = stored(matchId);
+		advancePastTheStoredDeadline(matchId);
+
+		abandoner.send("/app/match.end-turn", endTurn(late, "late"), "en");
+
+		DocumentContext error = abandoner.payload("/user/queue/errors");
+		assertThat((String) error.read("$.code")).as("spozniony ruch").isEqualTo(MatchError.STALE);
+		assertThat((String) error.read("$.requestId")).isEqualTo("late");
+		DocumentContext winner = other.payload("/user/queue/match");
+		assertThat((Object) winner.read("$.requestId")).isNull();
+		assertThat((String) winner.read("$.view.status")).isEqualTo("FINISHED");
+		assertThat((String) winner.read("$.view.result.reason")).isEqualTo("ABANDONED");
+		assertThat((String) winner.read("$.view.result.winner")).as("drugi gracz wygrywa").isEqualTo("PLAYER");
+		List<String> winnerLog = winner.read("$.view.log[*].text");
+		assertThat(winnerLog).as("powod wygranej po polsku")
+			.contains("Wygrywasz: przeciwnik opuścił partię — czas tury minął 3 razy z rzędu");
+		assertThat(abandoner.nothingReceived("/user/queue/match")).as("spozniony gracz nie dostaje pushu partii")
+			.isTrue();
+
+		// The abandoner learns the ending on its next read, as a resync after STALE would.
+		DocumentContext read = JsonPath.parse(jsonMapper.writeValueAsString(
+				renderer.render(matchService.current(abandoner.playerKey()).orElseThrow(), Language.EN)));
+		assertThat((String) read.read("$.status")).as("kolejny odczyt porzucajacego").isEqualTo("FINISHED");
+		assertThat((String) read.read("$.result.reason")).isEqualTo("ABANDONED");
+		assertThat((String) read.read("$.result.winner")).as("porzucajacy przegrywa").isEqualTo("OPPONENT");
+		List<String> loserLog = read.read("$.log[*].text");
+		assertThat(loserLog).as("powod porazki po angielsku")
+			.contains("You lose: you abandoned the match — 3 turns in a row timed out");
+	}
+
+	private Match stored(UUID matchId) {
+		return store.find(matchId).orElseThrow().match();
+	}
+
+	// Just past the stored deadline of the current turn, whatever extended it (playback, card-play bonus).
+	private void advancePastTheStoredDeadline(UUID matchId) {
+		clock.advance(Duration.between(clock.instant(), store.find(matchId).orElseThrow().turnDeadline())
+			.plusMillis(1));
+	}
+
+	// The active player lets its turn run out and the sweep ends it: both players get the push, the match goes on.
+	private void activeTimesOutBySweep(UUID matchId, ChannelStompClient active, ChannelStompClient waiting)
+			throws InterruptedException {
+		advancePastTheStoredDeadline(matchId);
+		sweeper.sweep();
+		for (ChannelStompClient client : List.of(active, waiting)) {
+			DocumentContext push = client.payload("/user/queue/match");
+			assertThat((String) push.read("$.view.status")).as("przekroczenie czasu przed trzecim nie konczy partii")
+				.isEqualTo("IN_PROGRESS");
+		}
+	}
+
+	// The active player ends its turn over STOMP; both players' pushes are taken off their queues.
+	private void endsTurn(UUID matchId, ChannelStompClient active, ChannelStompClient waiting, String language)
+			throws InterruptedException {
+		active.send("/app/match.end-turn", endTurn(stored(matchId), "end"), language);
+		assertThat((String) active.payload("/user/queue/match").read("$.requestId")).isEqualTo("end");
+		assertThat((Object) waiting.payload("/user/queue/match").read("$.requestId")).isNull();
 	}
 
 	@Test
 	void resignAgainstTheComputerEndsTheMatch() throws Exception {
-		Client client = connected();
-		MatchOutcome started = matchService.start(client.playerKey, "developers");
+		ChannelStompClient client = connected();
+		MatchOutcome started = matchService.start(client.playerKey(), "developers");
 
 		client.send("/app/match.resign", "{\"matchId\":\"" + started.match().id() + "\",\"requestId\":\"r\"}", "pl");
 
@@ -352,104 +471,14 @@ class PvpMessagingTests {
 				+ "}";
 	}
 
-	private Client connected() throws Exception {
-		Client client = new Client();
-		client.connect();
-		assertThat(client.next(SimpMessageType.CONNECT_ACK, null, RECEIVE_TIMEOUT)).isNotNull();
+	/** A fresh player's STOMP session, connected and subscribed to its match and error queues. */
+	private ChannelStompClient connected() throws Exception {
+		ChannelStompClient client = new ChannelStompClient(inbound, outbound, events);
+		clients.add(client);
+		client.connect("github", "player-" + UUID.randomUUID(), "Gracz");
 		client.subscribe("/user/queue/match");
 		client.subscribe("/user/queue/errors");
 		return client;
-	}
-
-	/** One STOMP session of a fresh player, as the handshake would have set it up (see MatchMessagingTests). */
-	private final class Client {
-
-		final String sessionId = UUID.randomUUID().toString();
-
-		final String csrfToken = UUID.randomUUID().toString();
-
-		final PlayerAuthenticationToken user;
-
-		final String playerKey;
-
-		final Map<String, Object> sessionAttributes = new ConcurrentHashMap<>();
-
-		private int subscriptions;
-
-		Client() {
-			String name = "player-" + UUID.randomUUID();
-			DefaultOAuth2User principal = new DefaultOAuth2User(AuthorityUtils.createAuthorityList("OAUTH2_USER"),
-					Map.of("sub", name), "sub");
-			user = new PlayerAuthenticationToken(
-					new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "github"));
-			playerKey = "github:" + name;
-			sessionAttributes.put(CsrfToken.class.getName(), new DefaultCsrfToken("X-XSRF-TOKEN", "_csrf", csrfToken));
-		}
-
-		void connect() {
-			StompHeaderAccessor accessor = accessor(StompCommand.CONNECT);
-			accessor.setNativeHeader("X-XSRF-TOKEN", csrfToken);
-			Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
-			inbound.send(message);
-			events.publishEvent(new SessionConnectedEvent(this, message, user));
-		}
-
-		void subscribe(String destination) {
-			StompHeaderAccessor accessor = accessor(StompCommand.SUBSCRIBE);
-			accessor.setDestination(destination);
-			accessor.setSubscriptionId("sub-" + subscriptions++);
-			inbound.send(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
-		}
-
-		void send(String destination, String json, String acceptLanguage) {
-			StompHeaderAccessor accessor = accessor(StompCommand.SEND);
-			accessor.setDestination(destination);
-			accessor.setContentType(MimeTypeUtils.APPLICATION_JSON);
-			if (acceptLanguage != null) {
-				accessor.setNativeHeader(HttpHeaders.ACCEPT_LANGUAGE, acceptLanguage);
-			}
-			inbound.send(MessageBuilder.createMessage(json.getBytes(StandardCharsets.UTF_8),
-					accessor.getMessageHeaders()));
-		}
-
-		DocumentContext payload(String destination) throws InterruptedException {
-			Message<?> message = next(SimpMessageType.MESSAGE, destination, RECEIVE_TIMEOUT);
-			assertThat(message).as("wiadomosc na " + destination).isNotNull();
-			return JsonPath.parse(new String((byte[]) message.getPayload(), StandardCharsets.UTF_8));
-		}
-
-		Message<?> next(SimpMessageType type, String destination, Duration timeout) throws InterruptedException {
-			long deadline = System.nanoTime() + timeout.toNanos();
-			while (true) {
-				for (Message<?> message : sent) {
-					if (matches(message, type, destination) && sent.remove(message)) {
-						return message;
-					}
-				}
-				long left = deadline - System.nanoTime();
-				if (left <= 0) {
-					return null;
-				}
-				TimeUnit.MILLISECONDS.sleep(Math.min(20, TimeUnit.NANOSECONDS.toMillis(left) + 1));
-			}
-		}
-
-		private boolean matches(Message<?> message, SimpMessageType type, String destination) {
-			SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.wrap(message);
-			return sessionId.equals(headers.getSessionId()) && type == headers.getMessageType()
-					&& (destination == null || destination.equals(
-							headers.getFirstNativeHeader(SimpMessageHeaderAccessor.ORIGINAL_DESTINATION)));
-		}
-
-		private StompHeaderAccessor accessor(StompCommand command) {
-			StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
-			accessor.setSessionId(sessionId);
-			accessor.setUser(user);
-			accessor.setSessionAttributes(sessionAttributes);
-			accessor.setLeaveMutable(true);
-			return accessor;
-		}
-
 	}
 
 }

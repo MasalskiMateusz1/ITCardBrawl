@@ -38,7 +38,9 @@ public class TurnDeadlineSweeper {
 
 	@Scheduled(fixedDelay = DELAY_MS)
 	public void sweep() {
-		for (UUID matchId : store.matchIds()) {
+		// Only matches with a running player turn; expire re-checks the deadline atomically, so a match that changed
+		// since the snapshot is left as it is.
+		for (UUID matchId : store.timedMatchIds()) {
 			try {
 				matchService.expire(matchId);
 			}
