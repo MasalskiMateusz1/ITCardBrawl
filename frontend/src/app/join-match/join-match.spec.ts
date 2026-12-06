@@ -257,11 +257,14 @@ describe('JoinMatch', () => {
         message: 'Talia',
         problems: [],
       });
+      // The list reloads quietly, without the refused deck.
+      httpTesting
+        .expectOne({ method: 'GET', url: '/api/decks' })
+        .flush(DECKS.filter((summary) => summary.id !== 'deck-dev'));
+      await harness.fixture.whenStable();
 
-      expect(text(notice(element))).toBe(
-        'Tej talii nie można już użyć — odśwież stronę i wybierz inną.',
-      );
-      expect(decks(element)).toHaveLength(3);
+      expect(text(notice(element))).toBe('Tej talii nie można już użyć — wybierz inną.');
+      expect(decks(element)).toHaveLength(2);
       expect(navigateByUrl).not.toHaveBeenCalled();
     },
   );

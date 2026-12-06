@@ -101,11 +101,23 @@ export class Rematch {
         this.sendingDeckId.set(null);
         if (isDeckUnavailable(error)) {
           this.deckUnavailable.set(true);
+          this.refreshDecks();
         } else {
           this.failed.set(true);
         }
       },
     });
+  }
+
+  /**
+   * After the server refused the picked deck (deleted or broken meanwhile, e.g. in another tab), a
+   * quiet reload of the list: the notice stays, and a failed reload keeps the list as it was.
+   */
+  private refreshDecks(): void {
+    this.deckService
+      .list()
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe({ next: (decks) => this.decks.set(decks), error: () => undefined });
   }
 
   cancel(leave: boolean): void {

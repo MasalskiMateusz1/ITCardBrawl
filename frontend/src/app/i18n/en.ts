@@ -205,7 +205,7 @@ export const en: Messages = {
     empty: 'You have no decks yet.',
     loading: 'Loading decks…',
     loadFailed: 'Could not load your decks — refresh the page.',
-    unavailable: 'This deck can no longer be used — refresh the page and pick another.',
+    unavailable: 'This deck can no longer be used — pick another.',
   },
   deckEditor: {
     back: 'My decks',
@@ -237,7 +237,8 @@ export const en: Messages = {
     invalidDeck: 'This deck no longer meets the rules. Fix it and save.',
     nameTaken: 'You already have a deck with this name.',
     deckLimit: 'You have reached the deck limit — delete a deck to add a new one.',
-    nameInvalid: (maxLength) => `A deck name must have 1 to ${maxLength} characters.`,
+    nameInvalid: (maxLength) =>
+      `A deck name must have 1 to ${maxLength} characters, none of them invisible.`,
     saveFailed: 'Could not save the deck — please try again.',
     problem: {
       UNKNOWN_FACTION: 'This faction is no longer available.',

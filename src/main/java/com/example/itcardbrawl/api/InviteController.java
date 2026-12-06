@@ -37,8 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>Errors: an unknown, used, cancelled or expired code → 404; an unknown or foreign deck → 404
  * {@code DECK_NOT_FOUND} and a deck that no longer fits the rules → 409 {@code DECK_INVALID} (both from
- * {@link DeckExceptionHandler}); joining your own code → 422; the host or the guest already in a PvP match in
- * progress → 409.
+ * {@link DeckExceptionHandler}); joining your own code → 422; a match the rules refuse (a player against themselves,
+ * a guard behind the 422) → 400; the host or the guest already in a PvP match in progress → 409.
  */
 @RestController
 @RequestMapping(path = "/api/invites", produces = MediaType.APPLICATION_JSON_VALUE)

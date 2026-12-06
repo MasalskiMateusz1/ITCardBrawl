@@ -8,6 +8,7 @@ import com.example.itcardbrawl.api.MatchView.CardFaceView;
 import com.example.itcardbrawl.config.PlayerAuthenticationToken;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.DeckEntry;
+import com.example.itcardbrawl.game.DeckNotFoundException;
 import com.example.itcardbrawl.game.DeckProblem;
 import com.example.itcardbrawl.game.DeckRejectedException;
 import com.example.itcardbrawl.game.DeckRules;
@@ -74,8 +75,8 @@ public class DeckController {
 	}
 
 	@GetMapping("/{id}")
-	public ResponseEntity<DeckView> get(@PathVariable UUID id, OAuth2AuthenticationToken authentication) {
-		return ResponseEntity.of(decks.get(playerKey(authentication), id).map(DeckView::of));
+	public DeckView get(@PathVariable UUID id, OAuth2AuthenticationToken authentication) {
+		return decks.get(playerKey(authentication), id).map(DeckView::of).orElseThrow(DeckNotFoundException::new);
 	}
 
 	/** Renames the deck and replaces its cards; the faction cannot change. */

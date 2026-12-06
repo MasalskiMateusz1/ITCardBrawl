@@ -262,7 +262,11 @@ describe('DeckEditor', () => {
   it.each([
     [409, { code: 'DECK_NAME_TAKEN' }, 'Masz już talię o tej nazwie.'],
     [409, { code: 'DECK_LIMIT' }, 'Masz już najwięcej talii, ile można'],
-    [400, { code: 'DECK_NAME_INVALID', problems: [] }, 'Nazwa talii musi mieć od 1 do 40 znaków.'],
+    [
+      400,
+      { code: 'DECK_NAME_INVALID', problems: [] },
+      'Nazwa talii musi mieć od 1 do 40 znaków, bez znaków niewidocznych.',
+    ],
     [
       400,
       { code: 'DECK_REJECTED', problems: [{ code: 'FOREIGN_CARD', cardId: 'dev-card-4' }] },

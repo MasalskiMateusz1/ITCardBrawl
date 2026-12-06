@@ -133,6 +133,7 @@ export class PlayFriend {
         error: (error: unknown) => {
           if (isDeckUnavailable(error)) {
             this.error.set('deckUnavailable');
+            this.refreshDecks();
           } else if (isStatus(error, 409)) {
             this.error.set('busy');
           } else if (!isStatus(error, 401)) {
@@ -221,6 +222,17 @@ export class PlayFriend {
       clearTimeout(this.expiryTimer);
       this.expiryTimer = null;
     }
+  }
+
+  /**
+   * After the server refused the picked deck (deleted or broken meanwhile, e.g. in another tab), a
+   * quiet reload of the list: the notice stays, and a failed reload keeps the list as it was.
+   */
+  private refreshDecks(): void {
+    this.deckService
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (decks) => this.decks.set(decks), error: () => undefined });
   }
 
   private loadDecks(): void {

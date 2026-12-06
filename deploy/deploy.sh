@@ -109,6 +109,10 @@ preflight() {
 	[[ -f app.env ]] || die "brak app.env w $(pwd) (zob. deploy/README.md)"
 	[[ -f db.env ]] || die "brak db.env w $(pwd) (zob. deploy/README.md)"
 	grep -q '^APP_DOMAIN=.' "$ENV_FILE" 2>/dev/null || die "brak APP_DOMAIN w $(pwd)/${ENV_FILE}"
+	# Fail here rather than after the health wait and a rollback: an empty password keeps postgres from initialising,
+	# a missing datasource URL keeps the app from starting.
+	grep -q '^POSTGRES_PASSWORD=.' db.env || die "brak POSTGRES_PASSWORD w $(pwd)/db.env"
+	grep -q '^SPRING_DATASOURCE_URL=.' app.env || die "brak SPRING_DATASOURCE_URL w $(pwd)/app.env"
 }
 
 deploy() {

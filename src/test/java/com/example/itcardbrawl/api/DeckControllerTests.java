@@ -231,7 +231,8 @@ class DeckControllerTests {
 		list(b);
 
 		mockMvc.perform(get("/api/decks/" + id).with(login(b)))
-			.andExpect(status().isNotFound());
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
 		mockMvc.perform(update(b, id, "Przejęta", starter()))
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
@@ -239,7 +240,8 @@ class DeckControllerTests {
 			.andExpect(status().isNotFound())
 			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
 		mockMvc.perform(get("/api/decks/" + UUID.randomUUID()).with(login(a)))
-			.andExpect(status().isNotFound());
+			.andExpect(status().isNotFound())
+			.andExpect(jsonPath("$.code").value("DECK_NOT_FOUND"));
 
 		List<String> aIds = list(a).read("$[*].id");
 		assertThat(list(b).<List<String>>read("$[*].id")).as("lista B nie zawiera talii A")
@@ -281,9 +283,11 @@ class DeckControllerTests {
 	}
 
 	@Test
-	void blankOrTooLongNameIsRejected() throws Exception {
+	void blankTooLongOrInvisibleNameIsRejected() throws Exception {
 		Player a = Player.fresh();
-		for (String name : List.of("   ", "x".repeat(DeckService.MAX_NAME_LENGTH + 1))) {
+		// A zero-width space and a line break are invisible in a name.
+		for (String name : List.of("   ", "x".repeat(DeckService.MAX_NAME_LENGTH + 1), Character.toString(0x200B),
+				"Moja\ntalia")) {
 			mockMvc.perform(create(a, name, "developers", starter()))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("DECK_NAME_INVALID"))
@@ -313,6 +317,18 @@ class DeckControllerTests {
 
 		Player b = Player.fresh();
 		created(b, "Moja talia", starter());
+	}
+
+	// The Kelvin sign upper-cases to itself but lower-cases to "k": the service's upper() pre-check lets the name
+	// through, and the lower(name) unique index is what refuses it, still as a 409.
+	@Test
+	void nameOnlyTheUniqueIndexCatchesIsStillAConflict() throws Exception {
+		Player a = Player.fresh();
+		created(a, "k deck", starter());
+
+		mockMvc.perform(create(a, Character.toString(0x212A) + " deck", "developers", starter()))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("DECK_NAME_TAKEN"));
 	}
 
 	@Test
