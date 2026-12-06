@@ -30,12 +30,10 @@
 
   @if (invite(); as current) {
     <section class="invite">
-      @if (inviteFaction(); as faction) {
-        <p class="faction" [attr.data-faction]="faction.id">
-          {{ texts().playFriend.yourFaction }}:
-          <span class="faction-name">{{ faction.name }}</span>
-        </p>
-      }
+      <p class="invite-deck" [attr.data-faction]="current.factionId">
+        {{ texts().playFriend.yourDeck }}: <span class="deck-name">{{ current.deckName }}</span> ·
+        <span class="faction-name">{{ inviteFactionName() }}</span>
+      </p>
       <dl class="invite-code">
         <dt>{{ texts().playFriend.code }}</dt>
         <dd class="code">{{ current.code }}</dd>
@@ -65,22 +63,17 @@
         {{ texts().playFriend.cancel }}
       </button>
     </section>
-  } @else if (restoring() || loadingFactions()) {
-    <p class="loading" role="status">{{ texts().playFriend.loadingFactions }}</p>
-  } @else {
-    <nav class="tile-grid" [attr.aria-label]="texts().playFriend.factionsLabel">
-      @for (faction of factions(); track faction.id) {
-        <button
-          appFactionTile
-          [faction]="faction"
-          [pillLabel]="texts().playFriend.invite"
-          [accessibleName]="texts().playFriend.inviteAs(faction.name)"
-          [disabled]="creating()"
-          [busyLabel]="creatingFactionId() === faction.id ? texts().playFriend.creating : null"
-          (click)="create(faction.id)"
-        ></button>
-      }
-    </nav>
+  } @else if (restoring() || loadingDecks()) {
+    <p class="loading" role="status">{{ texts().deckList.loading }}</p>
+  } @else if (error() !== 'loadDecks') {
+    <app-deck-list
+      class="decks"
+      [decks]="decks()"
+      [busyDeckId]="creatingDeckId()"
+      [action]="texts().playFriend.invite"
+      [busyLabel]="texts().playFriend.creating"
+      (picked)="create($event)"
+    />
   }
 
   <footer class="faction-screen-footer">

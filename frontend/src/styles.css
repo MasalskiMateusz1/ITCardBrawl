@@ -14,10 +14,8 @@
   --color-scrim: rgba(11, 13, 17, 0.45);
   /* Floating panels over a background (lobby menu, rules panels). */
   --color-panel-glass: rgba(18, 22, 28, 0.92);
-  /* Faction tiles (new match): the ground under the art, the shade over it and the chips on it. */
+  /* A dark field on a screen's ground (inputs, the sign-in art) and the chips over art. */
   --color-tile-ground: #0e1116;
-  --color-tile-shade-top: rgba(14, 17, 22, 0.55);
-  --color-tile-shade-bottom: rgba(14, 17, 22, 0.9);
   --color-chip: rgba(14, 17, 22, 0.8);
   --color-overlay: rgba(11, 13, 17, 0.97);
   --color-panel: #12161c;
@@ -172,7 +170,6 @@
   --shadow-card: 0 8px 20px rgba(0, 0, 0, 0.45);
   --shadow-card-selected: 0 0 0 3px var(--color-focus), 0 12px 28px rgba(0, 0, 0, 0.55);
   --shadow-panel: 0 30px 80px rgba(0, 0, 0, 0.5);
-  --shadow-tile: 0 16px 40px rgba(0, 0, 0, 0.4);
 
   /* Cursors: the viewfinder while aiming (hotspot in the centre, crosshair as fallback). */
   --cursor-target: url('./assets-media/cursor-target.svg') 32 32, crosshair;
@@ -426,9 +423,10 @@ body {
 
 /* ==== Faction screen layout: /new-match, /play-friend, /join/:code, /decks, the deck editor ====
  * FactionSelect.dc.html F:18-73. The neutral ground, a header (the Menu back .btn, eyebrow + h1,
- * the language switch at the end), the faction-tile grid and a footer hint. The screen's root
- * carries data-faction="neutral" (the deck editor: the deck's faction) for --faction-bg. Prefixed so it never meets a screen's own
- * .screen / .header classes (lobby, rules). Only tokens.
+ * the language switch at the end), the screen's content (the match starts: ui/deck-list) and a
+ * footer hint. The screen's root carries data-faction="neutral" (the deck editor: the deck's
+ * faction) for --faction-bg. Prefixed so it never meets a screen's own .screen / .header classes
+ * (lobby, rules). Only tokens.
  */
 .faction-screen {
   display: flex;
@@ -484,14 +482,6 @@ body {
   font-size: var(--text-display-sm);
   font-weight: 700;
   letter-spacing: var(--tracking-snug);
-}
-
-/* The nav of button[appFactionTile]s. */
-.tile-grid {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-9);
 }
 
 .faction-screen-footer {

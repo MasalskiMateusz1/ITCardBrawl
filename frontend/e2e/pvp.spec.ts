@@ -1,31 +1,15 @@
 // Risk: a match between two players (context/changes/pvp/plan.md, Phase 6). The host's invite must
 // open the table when the friend's join is pushed, the join link must show who invites and start
 // the match, the other player's move must arrive as a push, play out and hand the turn back, and a
-// resign must end the match with the backend's wording. The API and the socket are mocked.
+// resign must end the match with the backend's wording. Every start picks one of the player's decks
+// (deck-builder Phase 5). The API and the socket are mocked.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { DeckSummary } from '../src/app/game/deck';
-import type { BoardCharacter, FactionSummary, MatchView } from '../src/app/game/match';
+import type { BoardCharacter, MatchView } from '../src/app/game/match';
 import { midGame } from './fixtures/mid-game';
 import { mockMatch } from './mock-match';
 
-const FACTIONS: FactionSummary[] = [
-  {
-    id: 'developers',
-    name: 'Developerzy',
-    description: 'Szybki kod, szybkie poprawki',
-    keywords: [],
-    showcase: [],
-  },
-  {
-    id: 'testers',
-    name: 'Testerzy',
-    description: 'Jakość ponad wszystko',
-    keywords: [],
-    showcase: [],
-  },
-];
-
-/** The player's decks: a match start sends the id of the first valid one of the chosen faction. */
+/** The player's decks: a match start sends the id of the picked one. */
 const DECKS: DeckSummary[] = [
   { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
   { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: true },
@@ -150,7 +134,6 @@ test('the host creates an invite, and the pushed match of the friend opens the t
   const socket = await mockMatch(page, pvp);
   // Before the friend joins the host has no match yet (registered later: it wins over mockMatch's).
   await page.route('**/api/matches/current', (route) => route.fulfill({ status: 404 }));
-  await page.route('**/api/factions', (route) => route.fulfill({ json: FACTIONS }));
   await page.route('**/api/invites/current', (route) => route.fulfill({ status: 404 }));
   await page.route('**/api/decks', (route) => route.fulfill({ json: DECKS }));
   let created: unknown = null;
@@ -169,8 +152,8 @@ test('the host creates an invite, and the pushed match of the friend opens the t
 
   await page.goto('/');
   await page.getByRole('link', { name: 'Zagraj ze znajomym' }).click();
-  // Clicking a faction tile creates the invite straight away.
-  await page.getByRole('button', { name: 'Utwórz zaproszenie jako Developerzy' }).click();
+  // Picking a deck creates the invite straight away.
+  await page.getByRole('button', { name: 'Zaproś: Developerzy' }).click();
 
   await expect(page.getByText('ABC234')).toBeVisible();
   expect(created).toEqual({ deckId: 'deck-dev' });
@@ -190,11 +173,10 @@ test('the host creates an invite, and the pushed match of the friend opens the t
   // Nothing to clean up: the API and the socket are mocked per test and the test creates no data.
 });
 
-test('the join link shows who invites and starts the match with the chosen faction', async ({
+test('the join link shows who invites and starts the match with the picked deck', async ({
   page,
 }) => {
   await mockMatch(page, pvp);
-  await page.route('**/api/factions', (route) => route.fulfill({ json: FACTIONS }));
   await page.route('**/api/invites/ABC234', (route) =>
     route.fulfill({
       json: {
@@ -217,7 +199,7 @@ test('the join link shows who invites and starts the match with the chosen facti
 
   await expect(page.getByText('Zaprasza Cię: Ada Lovelace')).toBeVisible();
   await expect(page.getByText('Frakcja zapraszającego: Testerzy')).toBeVisible();
-  await page.getByRole('button', { name: 'Dołącz jako Testerzy' }).click();
+  await page.getByRole('button', { name: 'Dołącz: Testerzy' }).click();
 
   await expect(page).toHaveURL(/\/match$/);
   expect(joined).toEqual({ deckId: 'deck-tst' });
@@ -264,7 +246,6 @@ test("the other player's move is pushed, played out, and hands the turn back", a
 
 test('accepts a pushed rematch offer on the result screen', async ({ page }) => {
   const socket = await mockMatch(page, resigned);
-  await page.route('**/api/factions', (route) => route.fulfill({ json: FACTIONS }));
   await page.route('**/api/decks', (route) => route.fulfill({ json: DECKS }));
   await page.route('**/api/matches/e2e-pvp/rematch/accept', (route) => {
     expect(route.request().postDataJSON()).toEqual({ deckId: 'deck-tst' });
@@ -291,8 +272,8 @@ test('accepts a pushed rematch offer on the result screen', async ({ page }) => 
     socket.push(offered);
     await expect(dialog.getByText(/Ada Lovelace chce rewanżu/)).toBeVisible({ timeout: 500 });
   }).toPass();
-  await dialog.getByRole('radio', { name: /Testerzy/ }).check();
-  await dialog.getByRole('button', { name: 'Przyjmij' }).click();
+  // Picking a deck accepts with it.
+  await dialog.getByRole('button', { name: 'Przyjmij: Testerzy' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Zakończ turę' })).toBeEnabled();
 });

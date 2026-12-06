@@ -27,31 +27,28 @@
   }
 }
 @if (picking() && !(offer()?.state === 'OFFERED' && offer()?.byMe)) {
-  <app-faction-picker
-    [legend]="texts().newMatch.chooseFaction"
-    [factions]="factions()"
-    [selected]="selected()"
-    (selectedChange)="selected.set($event)"
-  />
-  <button
-    type="button"
-    class="btn btn-primary"
-    [disabled]="busy() || !selected()"
-    (click)="submit()"
-  >
-    {{ incoming() ? t.acceptRematch : t.rematch }}
-  </button>
+  @if (decks(); as list) {
+    <app-deck-list
+      [decks]="list"
+      [busyDeckId]="sendingDeckId()"
+      [action]="incoming() ? t.acceptRematch : t.rematch"
+      [busyLabel]="t.rematchSending"
+      (picked)="submit($event)"
+    />
+  } @else if (!failed()) {
+    <p class="loading" role="status">{{ texts().deckList.loading }}</p>
+  }
 } @else if (!closed() && offer()?.state !== 'OFFERED') {
   <button type="button" class="btn btn-primary" (click)="choosing.set(true)">
     {{ t.rematch }}
   </button>
 }
-@if (noDeck()) {
-  <p role="alert">{{ texts().decks.noValidDeck }}</p>
+@if (deckUnavailable()) {
+  <p role="alert">{{ texts().deckList.unavailable }}</p>
 }
 @if (failed()) {
   <p role="alert">{{ t.rematchFailed }}</p>
-  @if (picking() && !factions().length) {
+  @if (picking() && decks() === null) {
     <button type="button" class="btn" (click)="retry.set(retry() + 1)">{{ t.rematch }}</button>
   }
 }

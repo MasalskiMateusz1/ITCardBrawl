@@ -6,27 +6,17 @@ import { FakeMatchTransport } from '../game/fake-match-transport';
 import { DeckSummary } from '../game/deck';
 import { GameService } from '../game/game.service';
 import { Invite } from '../game/invite.service';
-import { FactionSummary, MatchView } from '../game/match';
+import { MatchView } from '../game/match';
 import { MatchTransport } from '../game/match-transport';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
 import { PlayFriend } from './play-friend';
-
-const FACTIONS: FactionSummary[] = [
-  { id: 'developers', name: 'Developerzy', description: 'Szybki kod', keywords: [], showcase: [] },
-  { id: 'testers', name: 'Testerzy', description: 'Pewna jakość', keywords: [], showcase: [] },
-];
-
-const FACTIONS_EN: FactionSummary[] = [
-  { id: 'developers', name: 'Developers', description: 'Fast code', keywords: [], showcase: [] },
-  { id: 'testers', name: 'Testers', description: 'Sure quality', keywords: [], showcase: [] },
-];
 
 /** Only what the screen reads of a pushed view. */
 function view(mode: MatchView['mode'], status: MatchView['status']): MatchView {
   return { matchId: 'pvp-1', mode, status } as MatchView;
 }
 
-/** The player's decks: an invalid testers deck listed before the valid one, which is picked. */
+/** The player's decks: two valid ones and one the catalog broke. */
 const DECKS: DeckSummary[] = [
   { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
   { id: 'deck-tst-broken', name: 'Stara', factionId: 'testers', cardCount: 30, valid: false },
@@ -70,7 +60,7 @@ describe('PlayFriend', () => {
     return new Date(Date.now() + minutes * 60_000).toISOString();
   }
 
-  /** Renders the screen and answers its entry requests: the live invite (or 404) and factions. */
+  /** Renders the screen and answers its entry requests: the live invite (or 404) and the decks. */
   async function render(current: Invite | null = null): Promise<ComponentFixture<PlayFriend>> {
     const fixture = TestBed.createComponent(PlayFriend);
     fixture.detectChanges();
@@ -80,33 +70,39 @@ describe('PlayFriend', () => {
     } else {
       restore.flush(current);
     }
-    httpTesting.expectOne('/api/factions').flush(FACTIONS);
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(DECKS);
     await fixture.whenStable();
     return fixture;
-  }
-
-  /** Answers the deck list a tile click asks for. */
-  function flushDecks(decks: DeckSummary[] = DECKS): void {
-    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(decks);
   }
 
   function text(element: Element | null): string {
     return element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   }
 
-  function tiles(element: HTMLElement): HTMLButtonElement[] {
-    return Array.from(element.querySelectorAll<HTMLButtonElement>('nav button.faction-tile'));
+  function decks(element: HTMLElement): HTMLButtonElement[] {
+    return Array.from(element.querySelectorAll<HTMLButtonElement>('app-deck-list button.deck'));
   }
 
-  /** A faction tile by its accessible name ("Utwórz zaproszenie jako …"). */
-  function tile(element: HTMLElement, name: string): HTMLButtonElement {
-    const found = tiles(element).find((candidate) => candidate.getAttribute('aria-label') === name);
-    expect(found, `tile "${name}"`).toBeDefined();
+  /** A deck button by its accessible name ("Zaproś: …"). */
+  function deck(element: HTMLElement, name: string): HTMLButtonElement {
+    const found = decks(element).find((candidate) => candidate.getAttribute('aria-label') === name);
+    expect(found, `deck "${name}"`).toBeDefined();
     return found!;
   }
 
   function notice(element: HTMLElement): Element | null {
     return element.querySelector('app-notice');
+  }
+
+  const INVITE: Invite = {
+    code: 'XYZ789',
+    expiresAt: '',
+    factionId: 'developers',
+    deckName: 'Moja talia',
+  };
+
+  function invite(minutes = 10, factionId = 'developers'): Invite {
+    return { ...INVITE, expiresAt: inMinutes(minutes), factionId };
   }
 
   it('has its own header with the Menu link, the eyebrow, the heading and the language switch', async () => {
@@ -119,31 +115,25 @@ describe('PlayFriend', () => {
     expect(back?.classList).toContain('btn');
     expect(text(back)).toBe('Menu');
     expect(text(header.querySelector('.faction-screen-eyebrow'))).toBe('Gra ze znajomym');
-    expect(text(header.querySelector('h1'))).toBe('Wybierz frakcję');
-    expect(element.querySelectorAll('a')).toHaveLength(1);
-    expect(text(element.querySelector('footer'))).toContain('Kliknij frakcję');
+    expect(text(header.querySelector('h1'))).toBe('Wybierz talię');
+    expect(text(element.querySelector('footer'))).toContain('Kliknij talię');
   });
 
-  it('shows a tile per faction in a labelled nav, with no radio picker and no create button', async () => {
+  it('lists the player decks to invite with, and a link to manage them', async () => {
     const element = (await render()).nativeElement as HTMLElement;
 
-    expect(element.querySelector('nav')?.getAttribute('aria-label')).toBe(
-      'Wybierz frakcję, aby utworzyć zaproszenie',
-    );
-    expect(tiles(element).map((candidate) => candidate.getAttribute('aria-label'))).toEqual([
-      'Utwórz zaproszenie jako Developerzy',
-      'Utwórz zaproszenie jako Testerzy',
+    expect(decks(element).map((candidate) => candidate.getAttribute('aria-label'))).toEqual([
+      'Zaproś: Developerzy',
+      'Zaproś: Stara',
+      'Zaproś: Testerzy',
     ]);
-    expect(text(tile(element, 'Utwórz zaproszenie jako Testerzy').querySelector('.play'))).toBe(
-      'Zaproś',
-    );
-    expect(element.querySelector('input[type="radio"], app-faction-picker')).toBeNull();
-    expect(element.querySelectorAll('button:not(.faction-tile):not([aria-pressed])')).toHaveLength(
-      0,
-    );
+    expect(deck(element, 'Zaproś: Stara').disabled).toBe(true);
+    expect(text(deck(element, 'Zaproś: Testerzy').querySelector('.pill'))).toBe('Zaproś');
+    expect(element.querySelector('app-deck-list a')?.getAttribute('href')).toBe('/decks');
+    expect(element.querySelector('.faction-tile, app-faction-picker')).toBeNull();
   });
 
-  it('shows a loading status until the factions arrive', async () => {
+  it('shows a loading status until the decks arrive', async () => {
     const fixture = TestBed.createComponent(PlayFriend);
     fixture.detectChanges();
     httpTesting
@@ -152,33 +142,32 @@ describe('PlayFriend', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(text(element.querySelector('.loading[role="status"]'))).toBe('Wczytywanie frakcji…');
-    expect(element.querySelector('nav')).toBeNull();
+    expect(text(element.querySelector('.loading[role="status"]'))).toBe('Wczytywanie talii…');
+    expect(element.querySelector('app-deck-list')).toBeNull();
 
-    httpTesting.expectOne('/api/factions').flush(FACTIONS);
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(DECKS);
     await fixture.whenStable();
 
     expect(element.querySelector('.loading')).toBeNull();
-    expect(tiles(element)).toHaveLength(2);
+    expect(decks(element)).toHaveLength(3);
   });
 
-  it('creates the invite with the clicked faction and shows its code, link, copy and cancel', async () => {
+  it('creates the invite with the picked deck and shows its deck, code, link, copy and cancel', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
 
-    tile(element, 'Utwórz zaproszenie jako Testerzy').click();
-    flushDecks();
+    deck(element, 'Zaproś: Testerzy').click();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
     expect(request.request.body).toEqual({ deckId: 'deck-tst' });
     request.flush(
-      { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'testers', deckName: 'Moja talia' },
+      { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'testers', deckName: 'Testerzy' },
       { status: 201, statusText: 'Created' },
     );
     await fixture.whenStable();
 
     const panel = element.querySelector('.invite')!;
-    expect(text(panel.querySelector('.faction'))).toBe('Twoja frakcja: Testerzy');
-    expect(panel.querySelector('.faction')?.getAttribute('data-faction')).toBe('testers');
+    expect(text(panel.querySelector('.invite-deck'))).toBe('Twoja talia: Testerzy · Testerzy');
+    expect(panel.querySelector('.invite-deck')?.getAttribute('data-faction')).toBe('testers');
     expect(text(panel.querySelector('.code'))).toBe('ABC234');
     const link = panel.querySelector<HTMLInputElement>('.link input')!;
     expect(link.value).toBe(`${location.origin}/join/ABC234`);
@@ -191,19 +180,14 @@ describe('PlayFriend', () => {
     );
     expect(text(panel.querySelector('.valid-until'))).toContain('Zaproszenie ważne do');
     expect(text(element.querySelector('h1'))).toBe('Zaproś znajomego');
-    expect(element.querySelector('nav')).toBeNull();
+    expect(element.querySelector('app-deck-list')).toBeNull();
   });
 
   it('offers a primary copy button that copies the link and says so', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     try {
-      const fixture = await render({
-        code: 'XYZ789',
-        expiresAt: inMinutes(10),
-        factionId: 'developers',
-        deckName: 'Moja talia',
-      });
+      const fixture = await render(invite());
       const element = fixture.nativeElement as HTMLElement;
 
       const copy = element.querySelector<HTMLButtonElement>('.invite button.copy')!;
@@ -219,103 +203,69 @@ describe('PlayFriend', () => {
     }
   });
 
-  it('disables every tile and labels the clicked one while the invite is being created', async () => {
+  it('disables every deck and labels the picked one while the invite is being created', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
 
-    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
+    deck(element, 'Zaproś: Developerzy').click();
     await fixture.whenStable();
 
-    expect(tiles(element).every((candidate) => candidate.disabled)).toBe(true);
-    expect(text(tile(element, 'Utwórz zaproszenie jako Developerzy').querySelector('.play'))).toBe(
+    expect(decks(element).every((candidate) => candidate.disabled)).toBe(true);
+    expect(text(deck(element, 'Tworzenie…: Developerzy').querySelector('.pill'))).toBe(
       'Tworzenie…',
     );
-    expect(text(tile(element, 'Utwórz zaproszenie jako Testerzy').querySelector('.play'))).toBe(
-      'Zaproś',
-    );
-    // A second click on a disabled tile sends nothing (verify() fails on a second POST).
-    tile(element, 'Utwórz zaproszenie jako Testerzy').click();
+    // A second click on a disabled deck sends nothing (verify() fails on a second POST).
+    deck(element, 'Zaproś: Testerzy').click();
 
-    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush(
-        {
-          code: 'ABC234',
-          expiresAt: inMinutes(15),
-          factionId: 'developers',
-          deckName: 'Moja talia',
-        },
+        { code: 'ABC234', expiresAt: inMinutes(15), factionId: 'developers', deckName: 'Dev' },
         { status: 201, statusText: 'Created' },
       );
   });
 
-  it('restores the live invite on reload, without the faction tiles', async () => {
-    const element = (
-      await render({
-        code: 'XYZ789',
-        expiresAt: inMinutes(10),
-        factionId: 'developers',
-        deckName: 'Moja talia',
-      })
-    ).nativeElement as HTMLElement;
+  it('restores the live invite on reload, without the deck list', async () => {
+    const element = (await render(invite())).nativeElement as HTMLElement;
 
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
-    expect(element.querySelector('nav')).toBeNull();
-    expect(tiles(element)).toHaveLength(0);
-    // The restored invite carries its faction: the panel names it in the faction's accent.
-    const faction = element.querySelector('.invite .faction');
-    expect(text(faction)).toBe('Twoja frakcja: Developerzy');
-    expect(faction?.getAttribute('data-faction')).toBe('developers');
+    expect(element.querySelector('app-deck-list')).toBeNull();
+    // The restored invite carries its deck: the panel names it with the faction in its accent.
+    const restored = element.querySelector('.invite .invite-deck');
+    expect(text(restored)).toBe('Twoja talia: Moja talia · Developerzy');
+    expect(restored?.getAttribute('data-faction')).toBe('developers');
   });
 
-  it("names the restored invite's faction in the current language", async () => {
-    const fixture = await render({
-      code: 'XYZ789',
-      expiresAt: inMinutes(10),
-      factionId: 'testers',
-      deckName: 'Moja talia',
-    });
+  it("names the invite deck's faction in the current language", async () => {
+    const fixture = await render(invite(10, 'testers'));
     const element = fixture.nativeElement as HTMLElement;
 
     TestBed.inject(LanguageService).setLanguage('en');
     await fixture.whenStable();
-    httpTesting.expectOne('/api/factions').flush(FACTIONS_EN);
-    await fixture.whenStable();
 
-    expect(text(element.querySelector('.invite .faction'))).toBe('Your faction: Testers');
+    expect(text(element.querySelector('.invite .invite-deck'))).toBe(
+      'Your deck: Moja talia · Testers',
+    );
   });
 
-  it('shows a loading status, not the tiles, while the live invite is looked up', async () => {
+  it('shows a loading status, not the decks, while the live invite is looked up', async () => {
     const fixture = TestBed.createComponent(PlayFriend);
     fixture.detectChanges();
-    httpTesting.expectOne('/api/factions').flush(FACTIONS);
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(DECKS);
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(tiles(element)).toHaveLength(0);
+    expect(decks(element)).toHaveLength(0);
     expect(element.querySelector('.loading[role="status"]')).not.toBeNull();
 
-    httpTesting
-      .expectOne({ method: 'GET', url: '/api/invites/current' })
-      .flush({
-        code: 'XYZ789',
-        expiresAt: inMinutes(10),
-        factionId: 'developers',
-        deckName: 'Moja talia',
-      });
+    httpTesting.expectOne({ method: 'GET', url: '/api/invites/current' }).flush(invite());
     await fixture.whenStable();
     expect(text(element.querySelector('.code'))).toBe('XYZ789');
-    expect(tiles(element)).toHaveLength(0);
+    expect(decks(element)).toHaveLength(0);
   });
 
   it('cancels the invite and returns to the lobby with a message', async () => {
-    const fixture = await render({
-      code: 'XYZ789',
-      expiresAt: inMinutes(10),
-      factionId: 'developers',
-      deckName: 'Moja talia',
-    });
+    const fixture = await render(invite());
     const element = fixture.nativeElement as HTMLElement;
 
     element.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -327,12 +277,7 @@ describe('PlayFriend', () => {
   });
 
   it('shows an alert and keeps waiting when cancelling fails', async () => {
-    const fixture = await render({
-      code: 'XYZ789',
-      expiresAt: inMinutes(10),
-      factionId: 'developers',
-      deckName: 'Moja talia',
-    });
+    const fixture = await render(invite());
     const element = fixture.nativeElement as HTMLElement;
 
     element.querySelector<HTMLButtonElement>('button.cancel')!.click();
@@ -349,12 +294,7 @@ describe('PlayFriend', () => {
 
   it('returns to the lobby when the invite expires', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    await render({
-      code: 'XYZ789',
-      expiresAt: inMinutes(2),
-      factionId: 'developers',
-      deckName: 'Moja talia',
-    });
+    await render(invite(2));
 
     vi.advanceTimersByTime(2 * 60_000 - 1);
     expect(navigate).not.toHaveBeenCalled();
@@ -367,8 +307,7 @@ describe('PlayFriend', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     const fixture = await render();
 
-    tile(fixture.nativeElement as HTMLElement, 'Utwórz zaproszenie jako Testerzy').click();
-    flushDecks();
+    deck(fixture.nativeElement as HTMLElement, 'Zaproś: Testerzy').click();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/invites' });
     fixture.destroy();
 
@@ -377,24 +316,19 @@ describe('PlayFriend', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('cancels the live-invite lookup when the player leaves before it answers', () => {
+  it('cancels the entry requests when the player leaves before they answer', () => {
     const fixture = TestBed.createComponent(PlayFriend);
     fixture.detectChanges();
     const restore = httpTesting.expectOne({ method: 'GET', url: '/api/invites/current' });
-    const factions = httpTesting.expectOne('/api/factions');
+    const deckList = httpTesting.expectOne({ method: 'GET', url: '/api/decks' });
     fixture.destroy();
 
     expect(restore.cancelled).toBe(true);
-    expect(factions.cancelled).toBe(true);
+    expect(deckList.cancelled).toBe(true);
   });
 
   it('opens the table with the pushed match once the friend joins', async () => {
-    await render({
-      code: 'XYZ789',
-      expiresAt: inMinutes(10),
-      factionId: 'developers',
-      deckName: 'Moja talia',
-    });
+    await render(invite());
 
     // A computer match or a finished one (e.g. the resync after the socket connects) is no join.
     transport.emit(view('COMPUTER', 'IN_PROGRESS'));
@@ -408,12 +342,11 @@ describe('PlayFriend', () => {
     expect(TestBed.inject(GameService).takeStartedMatch()).toBe(joined);
   });
 
-  it('says so and re-enables the tiles when the host is already playing another player', async () => {
+  it('says so and re-enables the decks when the host is already playing another player', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
 
-    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
-    flushDecks();
+    deck(element, 'Zaproś: Developerzy').click();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush({ message: 'W trakcie partii' }, { status: 409, statusText: 'Conflict' });
@@ -422,48 +355,36 @@ describe('PlayFriend', () => {
     expect(notice(element)?.getAttribute('role')).toBe('alert');
     expect(text(notice(element))).toBe('Grasz już partię z innym graczem.');
     expect(element.querySelector('.code')).toBeNull();
-    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
+    expect(deck(element, 'Zaproś: Developerzy').disabled).toBe(false);
   });
 
-  it('shows a notice and creates no invite without a valid deck of the faction', async () => {
-    const fixture = await render();
-    const element = fixture.nativeElement as HTMLElement;
+  it.each([
+    ['DECK_INVALID', 409, 'Conflict'],
+    ['DECK_NOT_FOUND', 404, 'Not Found'],
+  ] as const)(
+    'says the deck is unavailable, not that the host is busy, on %s',
+    async (code, status, statusText) => {
+      const fixture = await render();
+      const element = fixture.nativeElement as HTMLElement;
 
-    tile(element, 'Utwórz zaproszenie jako Testerzy').click();
-    flushDecks(DECKS.filter((deck) => deck.id !== 'deck-tst'));
-    await fixture.whenStable();
+      deck(element, 'Zaproś: Developerzy').click();
+      httpTesting
+        .expectOne({ method: 'POST', url: '/api/invites' })
+        .flush({ code, message: 'Talia', problems: [] }, { status, statusText });
+      await fixture.whenStable();
 
-    expect(notice(element)?.getAttribute('role')).toBe('alert');
-    expect(text(notice(element))).toBe(
-      'Nie masz poprawnej talii tej frakcji — utwórz ją lub popraw w „Moje talie”.',
-    );
-    expect(element.querySelector('.code')).toBeNull();
-    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
-  });
-
-  it('shows the no-deck notice, not the busy one, when the server refuses the deck as invalid', async () => {
-    const fixture = await render();
-    const element = fixture.nativeElement as HTMLElement;
-
-    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
-    flushDecks();
-    httpTesting
-      .expectOne({ method: 'POST', url: '/api/invites' })
-      .flush(
-        { code: 'DECK_INVALID', message: 'Talia nie spełnia już zasad gry', problems: [] },
-        { status: 409, statusText: 'Conflict' },
+      expect(text(notice(element))).toBe(
+        'Tej talii nie można już użyć — odśwież stronę i wybierz inną.',
       );
-    await fixture.whenStable();
+      expect(element.querySelector('.code')).toBeNull();
+    },
+  );
 
-    expect(text(notice(element))).toContain('Nie masz poprawnej talii tej frakcji');
-  });
-
-  it('shows an alert and re-enables the tiles when creating fails otherwise', async () => {
+  it('shows an alert and re-enables the decks when creating fails otherwise', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
 
-    tile(element, 'Utwórz zaproszenie jako Developerzy').click();
-    flushDecks();
+    deck(element, 'Zaproś: Developerzy').click();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/invites' })
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
@@ -472,63 +393,44 @@ describe('PlayFriend', () => {
     expect(notice(element)?.getAttribute('role')).toBe('alert');
     expect(notice(element)?.classList).toContain('danger');
     expect(text(notice(element))).toBe('Nie udało się utworzyć zaproszenia — spróbuj ponownie.');
-    expect(tiles(element)).toHaveLength(2);
-    expect(tiles(element).every((candidate) => !candidate.disabled)).toBe(true);
-    expect(text(tile(element, 'Utwórz zaproszenie jako Developerzy').querySelector('.play'))).toBe(
-      'Zaproś',
-    );
+    expect(decks(element)).toHaveLength(3);
+    expect(text(deck(element, 'Zaproś: Developerzy').querySelector('.pill'))).toBe('Zaproś');
   });
 
-  it('shows an alert when the factions fail to load', async () => {
+  it('shows an alert, and no list, when the decks fail to load', async () => {
     const fixture = TestBed.createComponent(PlayFriend);
     fixture.detectChanges();
     httpTesting
       .expectOne({ method: 'GET', url: '/api/invites/current' })
       .flush(null, { status: 404, statusText: 'Not Found' });
     httpTesting
-      .expectOne('/api/factions')
+      .expectOne({ method: 'GET', url: '/api/decks' })
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
 
     expect(notice(element)?.getAttribute('role')).toBe('alert');
-    expect(text(notice(element))).toBe('Nie udało się wczytać frakcji — odśwież stronę.');
+    expect(text(notice(element))).toBe('Nie udało się wczytać talii — odśwież stronę.');
     expect(element.querySelector('.loading')).toBeNull();
-    expect(tiles(element)).toHaveLength(0);
+    expect(element.querySelector('app-deck-list')).toBeNull();
   });
 
-  it('refetches the factions on a language change, cancelling a request still in flight', async () => {
+  it('switches the language without fetching the decks again', async () => {
     const fixture = await render();
     const element = fixture.nativeElement as HTMLElement;
-    const language = TestBed.inject(LanguageService);
 
-    language.setLanguage('en');
-    await fixture.whenStable();
-    language.setLanguage('pl');
-    await fixture.whenStable();
-    language.setLanguage('en');
+    TestBed.inject(LanguageService).setLanguage('en');
     await fixture.whenStable();
 
-    const requests = httpTesting.match('/api/factions');
-    expect(requests.map((request) => request.cancelled)).toEqual([true, true, false]);
-    requests[2].flush(FACTIONS_EN);
-    await fixture.whenStable();
-
-    expect(tile(element, 'Invite a friend as Testers')).toBeDefined();
-    expect(element.textContent).not.toContain('Testerzy');
+    expect(text(element.querySelector('h1'))).toBe('Choose your deck');
+    expect(deck(element, 'Invite: Testerzy')).toBeDefined();
+    // verify() in afterEach fails on a second GET /api/decks.
   });
 
   it('renders in English when English is chosen', async () => {
     TestBed.inject(LanguageService).setLanguage('en');
 
-    const element = (
-      await render({
-        code: 'XYZ789',
-        expiresAt: inMinutes(10),
-        factionId: 'developers',
-        deckName: 'Moja talia',
-      })
-    ).nativeElement as HTMLElement;
+    const element = (await render(invite())).nativeElement as HTMLElement;
 
     expect(text(element.querySelector('.faction-screen-eyebrow'))).toBe('Play a friend');
     expect(text(element.querySelector('h1'))).toBe('Invite your friend');

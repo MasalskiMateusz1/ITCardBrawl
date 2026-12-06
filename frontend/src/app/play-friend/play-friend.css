@@ -1,13 +1,14 @@
 /*
- * Play a friend, on the shared faction screen layout (styles.css: header, tile grid, footer). Once
- * the invite exists a glass panel replaces the grid. Only tokens.
+ * Play a friend, on the shared faction screen layout (styles.css: header, footer). Once the invite
+ * exists a glass panel replaces the deck list. Only tokens.
  */
 /* Type and pulse come from the shared .loading (styles.css). */
-.loading {
+.loading,
+.decks {
   flex: 1;
 }
 
-/* The invite panel: glass like the lobby menu, centred in the space the grid had. */
+/* The invite panel: glass like the lobby menu, centred in the space the list had. */
 .invite {
   display: flex;
   flex-direction: column;
@@ -29,17 +30,26 @@
   margin: 0;
 }
 
-.faction {
+.invite-deck {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
   color: var(--color-text-secondary);
   font-size: var(--text-md-plus);
 }
 
-.faction-name {
-  color: var(--faction-accent);
+.deck-name {
+  color: var(--color-text);
   font-family: var(--font-display);
   font-size: var(--text-2xl);
   font-weight: 700;
   letter-spacing: var(--tracking-snug);
+}
+
+.faction-name {
+  color: var(--faction-accent);
+  font-weight: 600;
 }
 
 .invite-code dt {

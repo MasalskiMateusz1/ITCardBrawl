@@ -73,53 +73,36 @@ export interface Messages {
     gotIt: string;
   };
   newMatch: {
-    /** Also the legend of the rematch faction picker. */
-    chooseFaction: string;
-    loadFactionsFailed: string;
     startFailed: string;
-    // Faction select screen (FactionSelect.dc.html): header, tiles and footer.
+    // The deck select screen (on the FactionSelect.dc.html layout): header, deck list and footer.
     /** The back link to the lobby. */
     menu: string;
     eyebrow: string;
     heading: string;
-    /** Accessible name of the tiles' nav. */
-    factionsLabel: string;
-    /** The tile's accessible name (the tile has no idle pill: a click starts the match). */
-    playAs: (factionName: string) => string;
-    /** The clicked tile's pill while the match is starting. */
+    /** The pill on a deck: a click starts the match. */
+    play: string;
+    /** The picked deck's pill while the match is starting. */
     starting: string;
-    /** The deck size comes from game/rules.ts (a mirror of MatchRules). */
-    deckLine: (deckSize: number) => string;
     footerHint: string;
-    /** The status line while the factions load. */
-    loading: string;
-    /** Shown in the grid's place when the server lists no factions. */
-    empty: string;
   };
-  /** The host's screen: a faction tile creates the invite, then share it and wait. */
+  /** The host's screen: a deck creates the invite, then share it and wait. */
   playFriend: {
     /** The back link to the lobby. */
     menu: string;
     eyebrow: string;
-    /** The h1 while the host picks a faction. */
+    /** The h1 while the host picks a deck. */
     heading: string;
     /** The h1 once the invite exists. */
     inviteHeading: string;
-    /** Accessible name of the tiles' nav. */
-    factionsLabel: string;
-    /** The pill on a tile. */
+    /** The pill on a deck. */
     invite: string;
-    /** A tile's accessible name. */
-    inviteAs: (factionName: string) => string;
-    /** The clicked tile's pill while the invite is being created. */
+    /** The picked deck's pill while the invite is being created. */
     creating: string;
-    /** Status shown while the factions load. */
-    loadingFactions: string;
     footerHint: string;
     /** The footer once the invite exists. */
     footerWaiting: string;
-    /** Label of the chosen faction in the invite panel. */
-    yourFaction: string;
+    /** Label of the chosen deck in the invite panel. */
+    yourDeck: string;
     code: string;
     link: string;
     copyLink: string;
@@ -128,13 +111,12 @@ export interface Messages {
     /** When the invite stops working (a local time, e.g. 14:05). */
     validUntil: (time: string) => string;
     cancel: string;
-    loadFactionsFailed: string;
     createFailed: string;
     cancelFailed: string;
     /** 409: the host is already playing a match against another player. */
     busy: string;
   };
-  /** The joining player's screen: who invites, pick a faction, join. */
+  /** The joining player's screen: who invites, pick a deck, join. */
   joinMatch: {
     /** The back link to the lobby. */
     menu: string;
@@ -143,22 +125,17 @@ export interface Messages {
     invitedBy: (name: string) => string;
     /** Label before the host's faction name (shown in the faction's accent). */
     hostFaction: string;
-    /** Accessible name of the tiles' nav. */
-    factionsLabel: string;
-    /** The pill on a tile. */
+    /** The pill on a deck. */
     join: string;
-    /** A tile's accessible name. */
-    joinAs: (factionName: string) => string;
-    /** The clicked tile's pill while joining. */
+    /** The picked deck's pill while joining. */
     joining: string;
-    /** Status shown while the invite and the factions load. */
+    /** Status shown while the invite and the decks load. */
     loading: string;
     footerHint: string;
     /** The footer once the code is known to be gone. */
     footerGone: string;
     /** The invite lookup failed for a reason other than a gone code (server, network). */
     loadInviteFailed: string;
-    loadFactionsFailed: string;
     /** 404: the code is unknown, used, cancelled or expired. */
     notFound: string;
     /** 422: the player opened their own invite. */
@@ -205,11 +182,26 @@ export interface Messages {
     /** Opens the editor for a new deck of the chosen faction. */
     createDeck: string;
     cancelNewDeck: string;
-    /**
-     * A match start (vs computer, invite, join or rematch) for a faction the player has no valid
-     * deck of. Shown by the match-start screens until they get their own deck pick.
-     */
-    noValidDeck: string;
+  };
+  /**
+   * The deck pick of every match start (ui/deck-list on new match, play a friend, join and the
+   * rematch panel), and the screens' shared deck-list states.
+   */
+  deckList: {
+    /** Accessible name of the list. */
+    label: string;
+    /** A deck button's accessible name: the screen's action and the deck. */
+    pick: (action: string, deckName: string) => string;
+    /** Why an invalid deck cannot be picked. */
+    invalidHint: string;
+    /** The link to My decks under the list. */
+    manage: string;
+    /** Shown in the list's place when the player has no decks. */
+    empty: string;
+    loading: string;
+    loadFailed: string;
+    /** 404 `DECK_NOT_FOUND` / 409 `DECK_INVALID`: the deck went away or broke since the list. */
+    unavailable: string;
   };
   /** The two-column deck editor: the faction's card pool and the deck being built. */
   deckEditor: {
@@ -358,6 +350,8 @@ export interface Messages {
     rematchWITHDRAWN: string;
     rematchEXPIRED: string;
     rematchFailed: string;
+    /** The picked deck's pill while the rematch offer or accept is being sent. */
+    rematchSending: string;
     incomingRematch: (name: string) => string;
     /** Leaves the result overlay for the lobby. */
     resultBackToLobby: string;

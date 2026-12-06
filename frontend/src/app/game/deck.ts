@@ -1,5 +1,4 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { OperatorFunction, map } from 'rxjs';
 import { CardFaceView } from './match';
 
 /**
@@ -19,36 +18,11 @@ export type DeckSummary = {
   valid: boolean;
 };
 
-/** The player has no valid deck of the faction they picked to start a match with. */
-export class NoValidDeckError extends Error {
-  constructor(readonly factionId: string) {
-    super(`No valid deck of faction ${factionId}`);
-  }
-}
-
 /**
- * The match-start screens' bridge until they get their own deck pick: maps the player's deck list
- * (`DeckService.list`) to the id of their first valid deck of the faction, in list order, or fails
- * with `NoValidDeckError` when there is none.
- */
-export function firstValidDeckOf(factionId: string): OperatorFunction<DeckSummary[], string> {
-  return map((decks) => {
-    const deck = decks.find((candidate) => candidate.factionId === factionId && candidate.valid);
-    if (deck === undefined) {
-      throw new NoValidDeckError(factionId);
-    }
-    return deck.id;
-  });
-}
-
-/**
- * A match start refused for the deck: none valid of the faction, or the server's 404
- * `DECK_NOT_FOUND` / 409 `DECK_INVALID` (the deck went away or broke after the list was read).
+ * A match start refused for the picked deck: the server's 404 `DECK_NOT_FOUND` / 409
+ * `DECK_INVALID` (the deck went away or broke after the list was read).
  */
 export function isDeckUnavailable(error: unknown): boolean {
-  if (error instanceof NoValidDeckError) {
-    return true;
-  }
   if (!(error instanceof HttpErrorResponse)) {
     return false;
   }

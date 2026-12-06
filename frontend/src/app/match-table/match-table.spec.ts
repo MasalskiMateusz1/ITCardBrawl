@@ -4239,7 +4239,7 @@ describe('MatchTable', () => {
     expect(buttons.every((candidate) => candidate.disabled)).toBe(true);
   });
 
-  it.each(['computer', 'offer', 'accept'] as const)('picks a faction for %s', async (flow) => {
+  it.each(['computer', 'offer', 'accept'] as const)('picks a deck for %s', async (flow) => {
     const offer = {
       state: 'OFFERED' as const,
       byMe: false,
@@ -4262,17 +4262,16 @@ describe('MatchTable', () => {
       button('Rewanż').click();
       await fixture.whenStable();
     }
-    httpTesting
-      .expectOne('/api/factions')
-      .flush([{ id: 'testers', name: 'Testerzy', description: '' }]);
-    await fixture.whenStable();
-    root.querySelector<HTMLInputElement>('app-faction-picker input')!.click();
-    await fixture.whenStable();
-    button(flow === 'accept' ? 'Przyjmij' : 'Rewanż').click();
     httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush([
       { id: 'deck-tst-broken', name: 'Stara', factionId: 'testers', cardCount: 30, valid: false },
       { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: true },
     ]);
+    await fixture.whenStable();
+    root
+      .querySelector<HTMLButtonElement>(
+        `app-deck-list button[aria-label="${flow === 'accept' ? 'Przyjmij' : 'Rewanż'}: Testerzy"]`,
+      )!
+      .click();
     const url = '/api/matches/' + game.matchId + '/rematch';
     const request = httpTesting.expectOne(
       flow === 'computer' ? '/api/matches' : flow === 'accept' ? url + '/accept' : url,
