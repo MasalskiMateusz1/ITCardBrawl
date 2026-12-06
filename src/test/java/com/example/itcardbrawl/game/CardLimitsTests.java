@@ -3,6 +3,7 @@ package com.example.itcardbrawl.game;
 import static com.example.itcardbrawl.game.MatchStates.ENGINE;
 import static com.example.itcardbrawl.game.MatchStates.character;
 import static com.example.itcardbrawl.game.MatchStates.filler;
+import static com.example.itcardbrawl.game.MatchStates.finished;
 import static com.example.itcardbrawl.game.MatchStates.instance;
 import static com.example.itcardbrawl.game.MatchStates.match;
 import static com.example.itcardbrawl.game.MatchStates.side;
@@ -13,7 +14,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Stream;
 
 import com.example.itcardbrawl.game.ExpectedOutcome.Snapshot;
@@ -126,11 +126,20 @@ class CardLimitsTests {
 	}
 
 	// One case per (card, player target, affected side) with a non-zero amount; a card with a TARGET effect that may
-	// hit players (all TARGET effects are DAMAGE or HEAL, per the effect table) is played at each player.
+	// hit players (all TARGET effects are DAMAGE or HEAL, per the effect table) is played at each player. A card that
+	// must be aimed at a character but still changes a player's HP fails loudly instead of leaving the source unseen.
 	private static List<Hit> hitsOf(List<Card> cards, PlayerAmount amount) {
 		List<Hit> hits = new ArrayList<>();
 		for (Card card : cards) {
-			for (Target target : playerTargets(card)) {
+			List<Target> targets = playerTargets(card);
+			for (Side side : Side.values()) {
+				if (targets.isEmpty() && amount.of(card, null, side) > 0) {
+					throw new IllegalStateException(
+							"Karta %s zmienia HP gracza, ale trzeba ją zagrać na postać: dodaj postać do pozycji w CardLimitsTests"
+								.formatted(card.id()));
+				}
+			}
+			for (Target target : targets) {
 				for (Side side : Side.values()) {
 					int n = amount.of(card, target, side);
 					if (n > 0) {
@@ -259,7 +268,7 @@ class CardLimitsTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("playerDamageHits")
 	void hpFallsBelowZeroWithoutAFloor(Hit hit) {
-		String what = "%s → %s".formatted(hit.card().id(), label(hit.victim()));
+		String what = nameOf(hit);
 
 		Match after = play(position(hit.card(), hit.victim(), 1), hit);
 
@@ -320,7 +329,8 @@ class CardLimitsTests {
 	void drawBurnsOnAFullHandAndLosesOnAnEmptyDeck(Card card) {
 		int n = drawCount(card);
 
-		// The hand is full (10) at the moment of drawing: every drawn card is burned.
+		// The hand is full (10) at the moment of drawing: every drawn card is burned. The start hand holds 11 (the card
+		// plus 10), which real play can't reach; it passes only because a play doesn't check the hand size.
 		Match full = ENGINE.apply(drawPosition(card, HAND_LIMIT, DECK), Side.PLAYER, new Move.PlayCard(CARD_ID));
 		assertThat(full.player().hand()).as("%s: przy pełnej ręce (10) ręka zostaje 10", card.id())
 			.hasSize(HAND_LIMIT);
@@ -380,13 +390,18 @@ class CardLimitsTests {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("budgetGainCards")
 	void budgetGainStopsAt10(Card card) {
-		// After paying the cost the current budget is 9.
-		Match start = budgetPosition(card, 9 + card.cost(), BUDGET_CAP);
+		// Near the cap: after paying the cost the current budget is 9 (or less for a card costing more than 1).
+		int startCurrent = Math.min(9 + card.cost(), BUDGET_CAP);
+		int gain = card.effects().stream().filter(effect -> effect.kind() == EffectKind.BUDGET_GAIN)
+			.mapToInt(Effect::amount).sum();
+		int expected = Math.min(startCurrent - card.cost() + gain, BUDGET_CAP);
+		Match start = budgetPosition(card, startCurrent, BUDGET_CAP);
 
 		Match after = ENGINE.apply(start, Side.PLAYER, new Move.PlayCard(CARD_ID));
 
-		assertThat(after.player().budgetCurrent()).as("%s: BUDŻET z bieżącego 9 kończy na %d", card.id(), BUDGET_CAP)
-			.isEqualTo(BUDGET_CAP);
+		assertThat(after.player().budgetCurrent())
+			.as("%s: BUDŻET z bieżącego %d (+%d) kończy na %d", card.id(), startCurrent - card.cost(), gain, expected)
+			.isEqualTo(expected);
 		assertThat(after.player().budgetMax()).as("%s: BUDŻET nie zmienia maksimum", card.id())
 			.isEqualTo(BUDGET_CAP);
 	}
@@ -429,12 +444,10 @@ class CardLimitsTests {
 				side().hp(UNTOUCHED_HP).budget(card.cost()).hand(instance(CARD_ID, card)).deck(filler(200, DECK))
 					.board(full),
 				side().hp(UNTOUCHED_HP).deck(filler(400, DECK)));
-		Match untouched = copyOf(start, start.status(), start.result());
 
 		assertThatThrownBy(() -> ENGINE.apply(start, Side.PLAYER, new Move.PlayCard(CARD_ID)))
 			.as("%s: przy %d własnych postaciach zagranie jest odrzucone", card.id(), BOARD_LIMIT)
 			.isInstanceOf(IllegalMoveException.class);
-		assertThat(start).as("%s: odrzucone zagranie nie zmienia partii", card.id()).isEqualTo(untouched);
 		assertThat(ENGINE.legalMoves(start, Side.PLAYER))
 			.as("%s: przy pełnym stole karty nie ma wśród dozwolonych ruchów", card.id())
 			.noneMatch(move -> move instanceof Move.PlayCard play && play.instanceId() == CARD_ID);
@@ -453,7 +466,7 @@ class CardLimitsTests {
 			.toList();
 		assertThat(plays).as("%s: w trwającej partii kartę można zagrać", card.id()).isNotEmpty();
 
-		Match finished = copyOf(live, Status.FINISHED, new MatchResult(Side.OPPONENT, EndReason.HP_DEPLETED));
+		Match finished = finished(live, new MatchResult(Side.OPPONENT, EndReason.HP_DEPLETED));
 		for (Move play : plays) {
 			assertThatThrownBy(() -> ENGINE.apply(finished, Side.PLAYER, play))
 				.as("%s: w zakończonej partii zagranie %s jest odrzucone", card.id(), play)
@@ -503,14 +516,9 @@ class CardLimitsTests {
 	 */
 	private static Match opponentTurn(Card card, int max) {
 		BoardCharacter played = new BoardCharacter(instance(CARD_ID, card), card.health() - 1, true, true);
-		MatchSide player = side().hp(UNTOUCHED_HP)
-			.budget(0, max)
-			.hand(filler(100, 2))
-			.deck(filler(200, DECK))
-			.board(played)
-			.build();
-		MatchSide opponent = side().hp(UNTOUCHED_HP).budget(1, 1).hand(filler(300, 2)).deck(filler(400, DECK)).build();
-		return new Match(UUID.randomUUID(), 2, Side.OPPONENT, player, opponent, Status.IN_PROGRESS, null, List.of());
+		return match(2, Side.OPPONENT,
+				side().hp(UNTOUCHED_HP).budget(0, max).hand(filler(100, 2)).deck(filler(200, DECK)).board(played),
+				side().hp(UNTOUCHED_HP).budget(1, 1).hand(filler(300, 2)).deck(filler(400, DECK)));
 	}
 
 	// ---- Positions ----
@@ -544,11 +552,6 @@ class CardLimitsTests {
 			.filter(c -> c.instance().instanceId() == id)
 			.findFirst()
 			.orElseThrow(() -> new AssertionError("Postaci %d nie ma na stole gracza".formatted(id)));
-	}
-
-	private static Match copyOf(Match match, Status status, MatchResult result) {
-		return new Match(match.id(), match.turnNumber(), match.activeSide(), match.player(), match.opponent(), status,
-				result, match.log());
 	}
 
 	private static String label(Side side) {

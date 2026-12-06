@@ -12,8 +12,9 @@ import com.example.itcardbrawl.game.Match.Status;
 import com.example.itcardbrawl.game.MatchEvent.TurnStarted;
 
 /**
- * Shared builders of match states for the rule tests: a match on the player's turn 1, sides built field by field,
- * and test cards (made up or real catalog cards wrapped in an instance).
+ * Shared builders of match states for the rule tests: a match on the player's turn 1 (or any turn and side to move),
+ * sides built field by field, a board or result swapped into an existing match, and test cards (made up or real
+ * catalog cards wrapped in an instance).
  */
 final class MatchStates {
 
@@ -38,8 +39,36 @@ final class MatchStates {
 
 	// A match on the player's turn 1, with a log as produced by the factory.
 	static Match match(SideBuilder player, SideBuilder opponent) {
-		return new Match(UUID.randomUUID(), 1, Side.PLAYER, player.build(), opponent.build(), Status.IN_PROGRESS, null,
-				List.of(new TurnStarted(Side.PLAYER, 1)));
+		return match(1, Side.PLAYER, player, opponent);
+	}
+
+	// A match on the given turn with the given side to move; the log holds only that turn's start.
+	static Match match(int turn, Side active, SideBuilder player, SideBuilder opponent) {
+		return new Match(UUID.randomUUID(), turn, active, player.build(), opponent.build(), Status.IN_PROGRESS, null,
+				List.of(new TurnStarted(active, turn)));
+	}
+
+	// The same match with one side's board replaced.
+	static Match withBoard(Match match, Side side, List<BoardCharacter> board) {
+		MatchSide current = match.side(side);
+		MatchSide changed = new MatchSide(current.faction(), current.deck(), current.hand(), current.hp(),
+				current.budgetCurrent(), current.budgetMax(), board, current.graveyard(), current.activeEvents());
+		return new Match(match.id(), match.turnNumber(), match.activeSide(),
+				side == Side.PLAYER ? changed : match.player(), side == Side.OPPONENT ? changed : match.opponent(),
+				match.status(), match.result(), match.log());
+	}
+
+	// The same match with one more character at the end of one side's board.
+	static Match withCharacter(Match match, Side side, BoardCharacter character) {
+		List<BoardCharacter> board = new ArrayList<>(match.side(side).board());
+		board.add(character);
+		return withBoard(match, side, board);
+	}
+
+	// The same position, finished with the given result.
+	static Match finished(Match match, MatchResult result) {
+		return new Match(match.id(), match.turnNumber(), match.activeSide(), match.player(), match.opponent(),
+				Status.FINISHED, result, match.log());
 	}
 
 	static SideBuilder side() {

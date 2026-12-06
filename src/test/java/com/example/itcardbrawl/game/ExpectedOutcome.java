@@ -120,7 +120,7 @@ final class ExpectedOutcome {
 						Working owner = player.characters.containsKey(chosen.instanceId()) ? player : opponent;
 						owner.changeCharacter(chosen.instanceId(), delta);
 					}
-					case null -> throw new IllegalArgumentException("A TARGET effect needs a target");
+					case null -> throw new IllegalArgumentException("Efekt TARGET wymaga celu");
 				}
 			}
 			case ENEMY_ALL -> {
@@ -137,7 +137,7 @@ final class ExpectedOutcome {
 				enemy.changeBoard(delta);
 				own.changeBoard(delta);
 			}
-			case OPPONENT, SELF -> throw new IllegalArgumentException("DAMAGE/HEAL do not use scope " + scope);
+			case OPPONENT, SELF -> throw new IllegalArgumentException("DAMAGE/HEAL nie używają zasięgu " + scope);
 		}
 	}
 

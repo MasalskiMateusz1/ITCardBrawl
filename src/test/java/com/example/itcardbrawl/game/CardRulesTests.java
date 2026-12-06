@@ -7,6 +7,8 @@ import static com.example.itcardbrawl.game.MatchStates.filler;
 import static com.example.itcardbrawl.game.MatchStates.instance;
 import static com.example.itcardbrawl.game.MatchStates.match;
 import static com.example.itcardbrawl.game.MatchStates.side;
+import static com.example.itcardbrawl.game.MatchStates.withBoard;
+import static com.example.itcardbrawl.game.MatchStates.withCharacter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -122,15 +124,12 @@ class CardRulesTests {
 			assertCardsConserved(card, start, after, where);
 		}
 
-		// Unaffordable: one short of the cost, the play is rejected and nothing changes.
+		// Unaffordable: one short of the cost, the play is rejected (Match is immutable, so a rejection leaves no state).
 		Match poor = reference(card, card.cost() - 1);
-		Match untouched = new Match(poor.id(), poor.turnNumber(), poor.activeSide(), poor.player(), poor.opponent(),
-				poor.status(), poor.result(), poor.log());
 		Target target = targets.getFirst();
 		assertThatThrownBy(() -> ENGINE.apply(poor, Side.PLAYER, new Move.PlayCard(CARD_ID, target)))
 			.as("%s: przy budżecie o 1 mniejszym niż koszt zagranie jest odrzucone", card.id())
 			.isInstanceOf(IllegalMoveException.class);
-		assertThat(poor).as("%s: odrzucone zagranie nie zmienia partii", card.id()).isEqualTo(untouched);
 		assertThat(ENGINE.legalMoves(poor, Side.PLAYER))
 			.as("%s: karty bez wystarczającego budżetu nie ma wśród dozwolonych ruchów", card.id())
 			.noneMatch(move -> move instanceof Move.PlayCard play && play.instanceId() == CARD_ID);
@@ -195,6 +194,12 @@ class CardRulesTests {
 			.isEqualTo(BOARD_ATTACK);
 	}
 
+	// Damage left on a reference character when turnOf(afterPlay, side.opponent()) is reached: the end of a turn clears
+	// damage on both boards, so the wound survives only when no turn ended (an OPPONENT character during PLAYER's turn).
+	private static int woundOnTurnOf(Side side) {
+		return side == Side.OPPONENT ? WOUND : 0;
+	}
+
 	// HEALTH n > 0: the affected character survives exactly health - 1 + n damage and falls to health + n; after expiry
 	// the same health - 1 + n damage defeats it.
 	private static void healthModifier(Card card, Effect effect, Affected affected, Match afterPlay) {
@@ -206,7 +211,7 @@ class CardRulesTests {
 		Side side = affected.side();
 		int id = affected.characterId();
 		Match active = turnOf(afterPlay, side.opponent());
-		int lethal = BOARD_HEALTH + n - boardCharacter(active, side, id).damage();
+		int lethal = BOARD_HEALTH + n - woundOnTurnOf(side);
 
 		assertThat(survives(active, side, id, lethal - 1))
 			.as("%s: ZDROWIE %+d — postać przeżywa %d obrażeń", card.id(), n, BOARD_HEALTH - 1 + n)
@@ -216,7 +221,8 @@ class CardRulesTests {
 			.isFalse();
 
 		Match expired = turnOf(expired(card, afterPlay), side.opponent());
-		int baseHit = BOARD_HEALTH + n - 1 - boardCharacter(expired, side, id).damage();
+		// By expiry at least one turn has ended, and the end of a turn clears damage on both boards.
+		int baseHit = BOARD_HEALTH + n - 1;
 		assertThat(survives(expired, side, id, baseHit))
 			.as("%s: po wygaśnięciu postać pada od %d obrażeń (bazowe zdrowie %d)", card.id(), BOARD_HEALTH - 1 + n,
 					BOARD_HEALTH)
@@ -250,7 +256,7 @@ class CardRulesTests {
 
 		int id = affected.characterId();
 		Match active = turnOf(afterPlay, side.opponent());
-		int lethal = BOARD_HEALTH + n - boardCharacter(active, side, id).damage();
+		int lethal = BOARD_HEALTH + n - woundOnTurnOf(side);
 		assertThat(survives(active, side, id, lethal - 1))
 			.as("%s: ZDROWIE %d — postać przeżywa %d obrażeń", card.id(), n, BOARD_HEALTH - 1 + n)
 			.isTrue();
@@ -259,12 +265,12 @@ class CardRulesTests {
 			.isFalse();
 
 		Match expired = turnOf(expired(card, afterPlay), side.opponent());
-		int damage = boardCharacter(expired, side, id).damage();
-		assertThat(survives(expired, side, id, BOARD_HEALTH + n - damage))
+		// By expiry at least one turn has ended, and the end of a turn clears damage on both boards.
+		assertThat(survives(expired, side, id, BOARD_HEALTH + n))
 			.as("%s: po wygaśnięciu postać przeżywa %d obrażeń (bazowe zdrowie %d)", card.id(), BOARD_HEALTH + n,
 					BOARD_HEALTH)
 			.isTrue();
-		assertThat(survives(expired, side, id, BOARD_HEALTH - damage))
+		assertThat(survives(expired, side, id, BOARD_HEALTH))
 			.as("%s: po wygaśnięciu postać pada od %d obrażeń", card.id(), BOARD_HEALTH)
 			.isFalse();
 	}
@@ -359,11 +365,10 @@ class CardRulesTests {
 	// OVERTIME: after the owner's end of turn the opponent loses 1 HP per OVERTIME character.
 	private static void overtimeKeyword(Card card) {
 		Match afterPlay = ENGINE.apply(reference(card, card.cost()), Side.PLAYER, new Move.PlayCard(CARD_ID));
-		int hpBefore = afterPlay.opponent().hp();
 
 		assertThat(endTurns(afterPlay, 1).opponent().hp())
 			.as("%s: NADGODZINY — po końcu tury właściciela przeciwnik traci 1 HP", card.id())
-			.isEqualTo(hpBefore - 1);
+			.isEqualTo(START_HP - 1);
 		assertThat(endTurns(reference(card, card.cost()), 1).opponent().hp())
 			.as("%s: bez postaci z Nadgodzinami koniec tury nie zmienia HP przeciwnika", card.id())
 			.isEqualTo(START_HP);
@@ -523,7 +528,7 @@ class CardRulesTests {
 				assertThat(result).as("%s: postać każdej strony jest dozwolonym celem", card.id()).hasSize(2);
 				yield result;
 			}
-			default -> throw new IllegalArgumentException("A modifier does not use scope " + effect.scope());
+			default -> throw new IllegalArgumentException("Modyfikator nie używa zasięgu " + effect.scope());
 		};
 	}
 
@@ -595,21 +600,6 @@ class CardRulesTests {
 
 	private static int freshId(Affected affected) {
 		return affected.playTarget() == null ? FRESH_ID : affected.characterId();
-	}
-
-	private static Match withCharacter(Match match, Side side, BoardCharacter character) {
-		List<BoardCharacter> board = new ArrayList<>(match.side(side).board());
-		board.add(character);
-		return withBoard(match, side, board);
-	}
-
-	private static Match withBoard(Match match, Side side, List<BoardCharacter> board) {
-		MatchSide current = match.side(side);
-		MatchSide changed = new MatchSide(current.faction(), current.deck(), current.hand(), current.hp(),
-				current.budgetCurrent(), current.budgetMax(), board, current.graveyard(), current.activeEvents());
-		return new Match(match.id(), match.turnNumber(), match.activeSide(),
-				side == Side.PLAYER ? changed : match.player(), side == Side.OPPONENT ? changed : match.opponent(),
-				match.status(), match.result(), match.log());
 	}
 
 	private static void assertRejected(Match match, Side side, Move move, String description) {

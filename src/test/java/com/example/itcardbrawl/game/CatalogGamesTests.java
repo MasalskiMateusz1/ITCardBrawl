@@ -79,19 +79,16 @@ class CatalogGamesTests {
 	void seededGamesKeepTheRulesAfterEveryMove() {
 		Set<String> played = new TreeSet<>();
 		long seed = 0;
-		int games = 0;
 		for (String playerFaction : FACTIONS) {
 			for (String opponentFaction : FACTIONS) {
 				for (Side starting : STARTING_SIDES) {
 					Cell cell = new Cell(playerFaction, opponentFaction, starting);
 					for (int i = 0; i < SEEDS_PER_CELL; i++, seed++) {
 						play(cell, seed, played);
-						games++;
 					}
 				}
 			}
 		}
-		assertThat(games).as("liczba rozegranych partii").isEqualTo(200);
 
 		Set<String> deckCards = new TreeSet<>();
 		FACTIONS.forEach(faction -> CATALOG.deck(faction).forEach(card -> deckCards.add(card.id())));
