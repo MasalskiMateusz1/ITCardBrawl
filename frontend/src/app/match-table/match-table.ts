@@ -1927,8 +1927,9 @@ export class MatchTable {
 
   /**
    * Sends the end of turn owed by an expired countdown once nothing is in flight. Not while a
-   * tutorial step blocks End turn: the server would reject it, and its deadline sweep ends the turn
-   * and pushes the new state instead (as for the other player's turn in PvP).
+   * tutorial step blocks End turn, which the server would reject: a safety net, since the server
+   * sends the scripted turns without a time limit (and the farewell, the only timed step, allows
+   * ending the turn).
    */
   private endTurnIfTimeUp(): void {
     if (this.endTurnWhenIdle && this.countdownTurn !== null && !this.busy()) {

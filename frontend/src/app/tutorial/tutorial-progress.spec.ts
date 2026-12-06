@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TUTORIAL_STORAGE_KEY, TutorialProgress } from './tutorial-progress';
 
@@ -16,6 +17,16 @@ describe('TutorialProgress', () => {
     expect(progress.done()).toBe(true);
     expect(localStorage.getItem(TUTORIAL_STORAGE_KEY)).toBe('done');
     expect(TUTORIAL_STORAGE_KEY).toBe('itcardbrawl.tutorial');
+  });
+
+  it('is a signal: a computed over it follows markDone', () => {
+    const progress = TestBed.inject(TutorialProgress);
+    const offer = computed(() => !progress.done());
+    expect(offer()).toBe(true);
+
+    progress.markDone();
+
+    expect(offer()).toBe(false);
   });
 
   it('ignores any other stored value', () => {

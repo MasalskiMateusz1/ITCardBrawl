@@ -532,6 +532,22 @@ None. The store is in memory, so existing matches disappear on deploy. `MatchVie
 - localStorage pattern: `frontend/src/app/i18n/language.service.ts:31-48`
 - Rule numbers from the server only: `context/archive/2026-11-23-ui-remaining-screens/plan.md:507`
 
+## Addendum (2026-12-06): untimed scripted turns
+
+Recorded after the implementation review (`reviews/impl-review.md`, F1/F2/F4). The phase blocks above are kept as planned; this addendum takes precedence where they disagree.
+
+- **Decision (user, during Phase 4):** the scripted turns have no turn limit. With the timer, a player who let turns run out could lose the lesson: each timed-out turn gave the opponent a passing turn whose OVERTIME hit the player's hero, and 3 timeouts in a row abandoned the match. This replaces "No change to the turn timer or abandonment" (What We're NOT Doing) for the scripted part only.
+- **How:** `TutorialScript.timed(progress)` is false while the script runs, except on `FAREWELL`. `MatchService.deadline` returns null then, and `MatchViewRenderer` sends `turn.timeLimitSeconds: null` (`MatchView.withoutTimeLimit`), so the SPA shows no countdown. From `FAREWELL` on, the usual 45 s limit, bonuses and abandonment apply.
+- **Timeout carry-over (Phase 2 §3, Critical Implementation Details):** kept as a safety net, now unreachable. This covers the incomplete-round pass in `opponentRound`, the "other step" branch of `TutorialScript.endTurn` and the SPA's countdown-zero guard in `endTurnIfTimeUp`. They take effect again if a tutorial timer ever returns.
+- **Tests:** the planned timeout tests (Progress 2.3) were replaced in dad37c7 by `scriptedTurnsHaveNoDeadlineSoTheLessonCannotBeLostByWaiting` and `turnLimitReturnsWithTheFarewell`. Manual check 4.8 was verified as "no countdown during the scripted rounds; waiting doesn't end the turn; the countdown appears at the farewell".
+- **Idle tutorials:** an untimed tutorial left alone stays `IN_PROGRESS` until the player replaces it (New match, Tutorial, PvP) or resigns. Meanwhile the lobby offers Resume, not the first-time prompt. Accepted as intended.
+- **Step key naming:** the SPA's i18n keys are the backend enum names (`BUDGET_AND_RUSH`, …), as Phase 4 §5 says; Phase 2 §1's "lower camel case" was not followed. `TutorialScriptTests.spaStepIdsEqualTheEnum` keeps `TUTORIAL_STEPS` in `frontend/src/app/game/match.ts` equal to `TutorialStep`.
+- **Small additions beyond the plan:**
+  - the bubble's heading with the round number (`coachHeading`, from a `round` param);
+  - a pulsing glow on `.tutorial-highlight` (`--color-highlight-glow`), still under reduced motion;
+  - an in-flight flag that disables the lobby's Tutorial entry;
+  - `frontend/src/app/testing/dialog-test-helper.ts`, created new (the plan assumed it existed).
+
 ## Progress
 
 > Convention: `- [ ]` pending, `- [x]` done. Append ` — <commit sha>` when a step lands. Do not rename step titles. See `references/progress-format.md`.

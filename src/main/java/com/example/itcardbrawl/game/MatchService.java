@@ -114,7 +114,7 @@ public class MatchService {
 	/**
 	 * Starts the tutorial ({@link MatchMode#TUTORIAL}) from the staged position of {@link TutorialScript#start()},
 	 * replacing the player's previous computer match or tutorial; the player controls {@link Side#PLAYER} and is to
-	 * move, so there is no replay and the turn limit starts now.
+	 * move, so there is no replay. The scripted turns have no turn limit ({@link TutorialScript#timed}).
 	 *
 	 * @throws PvpMatchInProgressException when the player is in a PvP match in progress
 	 */

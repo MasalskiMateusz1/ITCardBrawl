@@ -3,11 +3,17 @@ package com.example.itcardbrawl.game;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import com.example.itcardbrawl.game.Match.Side;
@@ -149,6 +155,21 @@ class TutorialScriptTests {
 					TutorialScript.OPPONENT_STAGE, TutorialScript.ROUNDS))
 			.withMessageContaining("tst-intern")
 			.withMessageContaining("dev-junior");
+	}
+
+	// The SPA's step ids (the keys of its step texts) are kept by hand in game/match.ts; a step added here
+	// without them would show no mentor text on the board.
+	@Test
+	void spaStepIdsEqualTheEnum() throws IOException {
+		String source = Files.readString(Path.of("frontend/src/app/game/match.ts"));
+		Matcher list = Pattern.compile("TUTORIAL_STEPS = \\[(.*?)\\] as const", Pattern.DOTALL).matcher(source);
+		assertThat(list.find()).as("TUTORIAL_STEPS w frontend/src/app/game/match.ts").isTrue();
+		List<String> spaSteps = Pattern.compile("'([A-Z_]+)'").matcher(list.group(1)).results()
+			.map(match -> match.group(1))
+			.toList();
+
+		assertThat(spaSteps).as("kroki SPA odpowiadają TutorialStep, w tej samej kolejności")
+			.containsExactlyElementsOf(Arrays.stream(TutorialStep.values()).map(Enum::name).toList());
 	}
 
 }

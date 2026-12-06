@@ -86,9 +86,16 @@ export const pl: Messages = {
       ATTACK_HERO: (p) =>
         'Ochrona padła, droga wolna. ' +
         `Zaatakuj przeciwnika bezpośrednio postacią ${quoted(p, 'card', 'gotową do ataku')}: postać z Szarżą atakuje już w turze zagrania.`,
-      END_TURN: (p) =>
-        'To wszystko w tej rundzie. Zakończ turę: przeciwnik wykona ruch, a potem dobierzesz ' +
-        `${cards(num(p, 'draw') ?? 1)}, a Twój budżet urośnie o ${num(p, 'budgetGrowth') ?? 1}.`,
+      END_TURN: (p) => {
+        const draw = num(p, 'draw');
+        const growth = num(p, 'budgetGrowth');
+        return (
+          'To wszystko w tej rundzie. Zakończ turę: przeciwnik wykona ruch' +
+          (draw === undefined ? '' : `, a potem dobierzesz ${cards(draw)}`) +
+          (growth === undefined ? '' : `, a Twój budżet urośnie o ${growth}`) +
+          '.'
+        );
+      },
       OPPONENT_KEYWORDS: (p) =>
         (p['onPlayCard'] === undefined
           ? ''

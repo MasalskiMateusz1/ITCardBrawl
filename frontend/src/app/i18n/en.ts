@@ -73,9 +73,16 @@ export const en: Messages = {
       ATTACK_HERO: (p) =>
         'The Guard is gone and the way is clear. ' +
         `Attack the opponent directly with ${param(p, 'card', 'a ready character')}: a character with Rush attacks in the turn it is played.`,
-      END_TURN: (p) =>
-        "That's it for this round. End your turn: the opponent moves, then you draw " +
-        `${cardsEn(num(p, 'draw') ?? 1)} and your budget grows by ${num(p, 'budgetGrowth') ?? 1}.`,
+      END_TURN: (p) => {
+        const draw = num(p, 'draw');
+        const growth = num(p, 'budgetGrowth');
+        return (
+          "That's it for this round. End your turn: the opponent moves" +
+          (draw === undefined ? '' : `, then you draw ${cardsEn(draw)}`) +
+          (growth === undefined ? '' : ` and your budget grows by ${growth}`) +
+          '.'
+        );
+      },
       OPPONENT_KEYWORDS: (p) =>
         (p['onPlayCard'] === undefined
           ? ''

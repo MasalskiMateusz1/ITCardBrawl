@@ -31,8 +31,9 @@ import org.springframework.stereotype.Component;
  * step stays;</li>
  * <li>a step with no allowed move is skipped ({@link #settle}), so the player never faces a dead end; an end-turn step
  * is never skipped, so End turn is always reachable;</li>
- * <li>the end of the turn on an end-turn step completes the round ({@link #endTurn}); any other end of the turn (by
- * the deadline) leaves the step as it is, and the opponent only passes ({@link #opponentRound});</li>
+ * <li>the end of the turn on an end-turn step completes the round ({@link #endTurn}); the scripted turns have no
+ * turn limit ({@link #timed}), so no other end of the turn happens while the script runs. As a safety net, should
+ * one happen, the step stays as it is and the opponent only passes ({@link #opponentRound});</li>
  * <li>after the last round the normal computer plays and the farewell step lifts every restriction; the end of the
  * turn after it finishes the script.</li>
  * </ul>
@@ -265,9 +266,10 @@ public class TutorialScript {
 	}
 
 	/**
-	 * The progress after the player's turn ended (by the player or by the deadline): on an end-turn step the round is
-	 * complete and the next round's first step is current; on the farewell step the script is done; on any other step
-	 * nothing changes (the step continues next turn).
+	 * The progress after the player's turn ended: on an end-turn step the round is complete and the next round's first
+	 * step is current; on the farewell step the script is done. On any other step nothing changes (the step continues
+	 * next turn): a safety net only, since the move gate and the untimed scripted turns ({@link #timed}) leave no
+	 * other way to end the turn.
 	 */
 	public TurnEnd endTurn(TutorialProgress progress) {
 		if (!progress.running()) {
@@ -293,9 +295,10 @@ public class TutorialScript {
 	}
 
 	/**
-	 * Skips the steps that have no allowed move in {@code match} (the board drifted, e.g. after turns ended by the
-	 * deadline), so the current step always has a move to make. An end-turn step is never skipped. Only on the
-	 * player's turn of a match in progress; otherwise the progress is returned as it is.
+	 * Skips the steps that have no allowed move in {@code match} (the board drifted: a goal-based step allows several
+	 * moves, and the one picked may spoil a later step), so the current step always has a move to make. An end-turn
+	 * step is never skipped. Only on the player's turn of a match in progress; otherwise the progress is returned as it
+	 * is.
 	 */
 	public TutorialProgress settle(Match match, TutorialProgress progress) {
 		// The tutorial's player always controls Side.PLAYER (MatchStore.Entry.tutorial).
@@ -315,8 +318,8 @@ public class TutorialScript {
 	 * The opponent's turn in a running script, as the state after each of its moves (the last one ends the turn), like
 	 * {@link ComputerOpponent#playTurnSteps}: each move's reason ({@link MatchEvent.MoveExplained}) is logged before
 	 * its events. When the player has just completed round {@code completedRounds} ({@code roundComplete}), the
-	 * opponent plays that round's scripted moves, skipping any that is no longer legal; otherwise (the turn ended by
-	 * the deadline) it only ends its turn ({@link MoveReason#END_NO_GAIN}). When it is not the opponent's turn, the
+	 * opponent plays that round's scripted moves, skipping any that is no longer legal; otherwise (a safety net: the
+	 * untimed scripted turns, see {@link #timed}, leave no way to end an incomplete round) it only ends its turn ({@link MoveReason#END_NO_GAIN}). When it is not the opponent's turn, the
 	 * list is empty.
 	 */
 	public List<Match> opponentRound(Match match, int completedRounds, boolean roundComplete) {

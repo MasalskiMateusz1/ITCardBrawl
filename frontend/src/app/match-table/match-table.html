@@ -395,7 +395,7 @@
       <app-side-cards class="side-cards opponent-cards" [deckCount]="m.opponent.deckCount" />
       <!-- The mentor at the screen's left edge, clear of the hand and End turn. -->
       @if (tutorialStep(); as coach) {
-        <app-talking-head class="coach" placement="board" [heading]="coach.heading">
+        <app-talking-head placement="board" [heading]="coach.heading">
           {{ coach.text }}
           @if (coach.farewell) {
             <button

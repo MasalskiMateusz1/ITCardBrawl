@@ -1,7 +1,7 @@
 ---
 change_id: tutorial-mode
 title: Guided tutorial match for new players
-status: implemented
+status: impl_reviewed
 created: 2026-12-06
 updated: 2026-12-06
 archived_at: null
