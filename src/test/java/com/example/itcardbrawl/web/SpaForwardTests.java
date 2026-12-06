@@ -53,6 +53,17 @@ class SpaForwardTests {
 			.andExpect(status().isOk());
 	}
 
+	// The privacy policy (linked from the Google OAuth consent screen) must open without sign-in.
+	// The SPA build is not on the test classpath, so the file itself is missing here: 404, not 401.
+	@Test
+	void privacyPolicyIsPublic() throws Exception {
+		MvcResult result = mockMvc.perform(get("/privacy.html")).andReturn();
+
+		assertThat(result.getResponse().getStatus())
+			.as("polityka prywatności nie może wymagać logowania")
+			.isNotEqualTo(HttpStatus.UNAUTHORIZED.value());
+	}
+
 	@Test
 	void apiStaysProtected() throws Exception {
 		mockMvc.perform(get("/api/me"))

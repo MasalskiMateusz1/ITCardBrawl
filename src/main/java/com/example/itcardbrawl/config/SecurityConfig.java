@@ -24,7 +24,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.dispatcherTypeMatchers(DispatcherType.FORWARD, DispatcherType.ERROR).permitAll()
 				.requestMatchers("/api/ping").permitAll()
-				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico", "/*.js", "/*.css", "/media/**").permitAll()
+				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.ico", "/privacy.html", "/*.js", "/*.css", "/media/**").permitAll()
 				.requestMatchers(spaRoutes()).permitAll()
 				.anyRequest().authenticated())
 			.formLogin(AbstractHttpConfigurer::disable)
