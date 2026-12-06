@@ -548,7 +548,7 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Manual
 
-- [x] 3.4 Locally: start a match vs computer and a PvP invite/join between two browsers; both use the player's own decks
+- [x] 3.4 Locally: start a match vs computer and a PvP invite/join between two browsers; both use the player's own decks — 775940d
 
 ### Phase 4: SPA deck screens
 
@@ -566,10 +566,10 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [x] 5.1 `cd frontend && npx ng test --watch=false` passes
-- [x] 5.2 `cd frontend && npm run build` passes
-- [x] 5.3 `npm run e2e:linux` passes (new `decks.spec.ts`, updated `screens.spec.ts` and `pvp.spec.ts`)
-- [x] 5.4 `./mvnw -B verify` passes
+- [x] 5.1 `cd frontend && npx ng test --watch=false` passes — 775940d
+- [x] 5.2 `cd frontend && npm run build` passes — 775940d
+- [x] 5.3 `npm run e2e:linux` passes (new `decks.spec.ts`, updated `screens.spec.ts` and `pvp.spec.ts`) — 775940d
+- [x] 5.4 `./mvnw -B verify` passes — 775940d
 
 #### Manual
 
