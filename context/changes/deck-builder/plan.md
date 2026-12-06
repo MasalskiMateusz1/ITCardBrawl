@@ -519,11 +519,11 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 - [x] 1.1 `./mvnw -B verify` passes with all existing tests running against Testcontainers PostgreSQL 19 — 89e105b
 - [x] 1.2 Flyway applies `V1__decks.sql` and Hibernate `validate` passes (app context starts in tests) — 89e105b
-- [ ] 1.3 CI `test` job passes on the PR (Docker available on `ubuntu-latest`)
+- [x] 1.3 CI `test` job passes on the PR (Docker available on `ubuntu-latest`)
 
 #### Manual
 
-- [ ] 1.4 `./mvnw spring-boot:run` starts Postgres from the root `compose.yaml` and the app connects
+- [x] 1.4 `./mvnw spring-boot:run` starts Postgres from the root `compose.yaml` and the app connects
 - [ ] 1.5 After deploy, `docker compose ps` on the server shows `postgres` healthy, `/api/ping` is OK and free memory is acceptable
 - [ ] 1.6 A second app deploy (and one rollback) leaves the `pgdata` volume and its tables intact
 
@@ -542,9 +542,9 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [x] 3.1 `./mvnw -B verify` passes (includes the new chosen-deck tests and the unchanged balance, catalog and tutorial tests)
-- [x] 3.2 `cd frontend && npx ng test --watch=false` passes
-- [x] 3.3 `cd frontend && npm run build` passes
+- [x] 3.1 `./mvnw -B verify` passes (includes the new chosen-deck tests and the unchanged balance, catalog and tutorial tests) — 65e7e47
+- [x] 3.2 `cd frontend && npx ng test --watch=false` passes — 65e7e47
+- [x] 3.3 `cd frontend && npm run build` passes — 65e7e47
 
 #### Manual
 
