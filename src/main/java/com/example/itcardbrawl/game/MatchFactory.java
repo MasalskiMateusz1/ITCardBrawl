@@ -25,39 +25,25 @@ public class MatchFactory {
 	}
 
 	/**
-	 * A match against the computer, which plays the first other playable faction.
-	 *
-	 * @throws IllegalArgumentException when the faction does not exist or is not playable
+	 * A match against the computer: the player plays their chosen deck, the computer the catalog starter deck of the
+	 * first other playable faction.
 	 */
-	public Match create(String playerFactionId) {
-		Faction playerFaction = playable(playerFactionId);
+	public Match create(ChosenDeck player) {
 		Faction opponentFaction = catalog.playableFactions().stream()
-			.filter(f -> !f.id().equals(playerFaction.id()))
+			.filter(f -> !f.id().equals(player.faction().id()))
 			.findFirst()
 			.orElseThrow(() -> new IllegalStateException("Brak drugiej grywalnej frakcji dla komputera"));
-		return create(playerFaction, opponentFaction);
+		return create(player, ChosenDeck.starter(catalog, opponentFaction.id()));
 	}
 
 	/**
-	 * A match between two chosen factions (the same one is allowed): {@code playerFactionId} plays
-	 * {@link Match.Side#PLAYER}, {@code opponentFactionId} {@link Match.Side#OPPONENT}.
-	 *
-	 * @throws IllegalArgumentException when a faction does not exist or is not playable
+	 * A match between two chosen decks (the same faction on both sides is allowed): {@code player} plays
+	 * {@link Match.Side#PLAYER}, {@code opponent} {@link Match.Side#OPPONENT}.
 	 */
-	public Match create(String playerFactionId, String opponentFactionId) {
-		return create(playable(playerFactionId), playable(opponentFactionId));
-	}
-
-	private Faction playable(String factionId) {
-		return catalog.faction(factionId)
-			.filter(Faction::playable)
-			.orElseThrow(() -> new IllegalArgumentException("Nieznana lub niegrywalna frakcja: " + factionId));
-	}
-
-	private Match create(Faction playerFaction, Faction opponentFaction) {
+	public Match create(ChosenDeck player, ChosenDeck opponent) {
 		int[] nextInstanceId = { 1 };
-		List<CardInstance> playerDeck = shuffledDeck(playerFaction, nextInstanceId);
-		List<CardInstance> opponentDeck = shuffledDeck(opponentFaction, nextInstanceId);
+		List<CardInstance> playerDeck = shuffledDeck(player.cards(), nextInstanceId);
+		List<CardInstance> opponentDeck = shuffledDeck(opponent.cards(), nextInstanceId);
 		Match.Side activeSide = random.nextBoolean() ? Match.Side.PLAYER : Match.Side.OPPONENT;
 		// The bonus card is numbered after both decks, so deck instanceIds still reveal only the deck position.
 		CardInstance bonus = catalog.secondPlayerBonus().map(card -> new CardInstance(nextInstanceId[0]++, card))
@@ -66,16 +52,16 @@ public class MatchFactory {
 		// The starting state is already the start of turn 1: the starting side does not draw,
 		// so the log has only TurnStarted.
 		return new Match(UUID.randomUUID(), 1, activeSide,
-				deal(playerFaction, playerDeck, activeSide == Match.Side.PLAYER, bonus),
-				deal(opponentFaction, opponentDeck, activeSide == Match.Side.OPPONENT, bonus),
+				deal(player.faction(), playerDeck, activeSide == Match.Side.PLAYER, bonus),
+				deal(opponent.faction(), opponentDeck, activeSide == Match.Side.OPPONENT, bonus),
 				Match.Status.IN_PROGRESS, null, List.of(new MatchEvent.TurnStarted(activeSide, 1)));
 	}
 
-	private List<CardInstance> shuffledDeck(Faction faction, int[] nextInstanceId) {
+	private List<CardInstance> shuffledDeck(List<Card> deckCards, int[] nextInstanceId) {
 		// Shuffle first, then number: instanceId reveals only the position in the deck, not the card.
-		List<Card> cards = new ArrayList<>(catalog.deck(faction.id()));
+		List<Card> cards = new ArrayList<>(deckCards);
 		Collections.shuffle(cards, random);
-		List<CardInstance> deck = new ArrayList<>(MatchRules.DECK_SIZE);
+		List<CardInstance> deck = new ArrayList<>(cards.size());
 		for (Card card : cards) {
 			deck.add(new CardInstance(nextInstanceId[0]++, card));
 		}

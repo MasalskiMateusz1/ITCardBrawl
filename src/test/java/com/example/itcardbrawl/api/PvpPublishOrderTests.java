@@ -14,6 +14,8 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import com.example.itcardbrawl.game.CardCatalog;
+import com.example.itcardbrawl.game.ChosenDeck;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.Match.Side;
 import com.example.itcardbrawl.game.MatchEngine;
@@ -93,6 +95,9 @@ class PvpPublishOrderTests {
 	@Autowired
 	private SeededRandom random;
 
+	@Autowired
+	private CardCatalog catalog;
+
 	@MockitoSpyBean
 	private MatchUpdates updates;
 
@@ -144,7 +149,7 @@ class PvpPublishOrderTests {
 		ChannelStompClient guest = connected("player-" + UUID.randomUUID());
 		random.reseed(SEED);
 		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null),
-				"developers", new Participant.Human(guest.playerKey(), "Bartek", null), "testers");
+				starter("developers"), new Participant.Human(guest.playerKey(), "Bartek", null), starter("testers"));
 		UUID matchId = started.match().id();
 		Map<Side, ChannelStompClient> members = Map.of(Side.PLAYER, host, Side.OPPONENT, guest);
 
@@ -266,6 +271,11 @@ class PvpPublishOrderTests {
 			case Target.Player player -> ",\"target\":{\"kind\":\"PLAYER\",\"side\":\""
 					+ player.side().relativeTo(mover) + "\"}";
 		};
+	}
+
+	// The catalog starter deck of the faction.
+	private ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(catalog, factionId);
 	}
 
 }

@@ -1,0 +1,14 @@
+# Local development database. `./mvnw spring-boot:run` starts this file through Spring Boot's
+# docker-compose support (spring-boot-docker-compose) and supplies the connection details itself,
+# so application.properties holds no datasource for dev. Docker must be running.
+# Tests do not use it (Testcontainers), and production has its own deploy/compose.yaml.
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_DB: itcardbrawl
+      POSTGRES_USER: itcardbrawl
+      POSTGRES_PASSWORD: itcardbrawl
+    # Random host port: Spring Boot reads the mapped port from Docker.
+    ports:
+      - "5432"

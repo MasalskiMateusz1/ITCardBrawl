@@ -18,8 +18,10 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.example.itcardbrawl.game.BoardCharacter;
+import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardInstance;
 import com.example.itcardbrawl.game.CardType;
+import com.example.itcardbrawl.game.ChosenDeck;
 import com.example.itcardbrawl.game.FxTimings;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.Match.Side;
@@ -119,6 +121,9 @@ class PvpSyncContractTests {
 
 	@Autowired
 	private SeededRandom random;
+
+	@Autowired
+	private CardCatalog catalog;
 
 	private final List<ChannelStompClient> clients = new ArrayList<>();
 
@@ -325,8 +330,8 @@ class PvpSyncContractTests {
 		ChannelStompClient host = connected(hostName);
 		ChannelStompClient guest = connected(guestName);
 		random.reseed(seed);
-		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null), "developers",
-				new Participant.Human(guest.playerKey(), "Bartek", null), "testers");
+		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null),
+				starter("developers"), new Participant.Human(guest.playerKey(), "Bartek", null), starter("testers"));
 		Duel duel = new Duel(seed, host, hostName, guest, guestName, started.match().id());
 		Entry entry = stored(duel);
 		duel.turn = entry.match().turnNumber();
@@ -663,6 +668,11 @@ class PvpSyncContractTests {
 			return side == Side.PLAYER ? hostName : guestName;
 		}
 
+	}
+
+	// The catalog starter deck of the faction.
+	private ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(catalog, factionId);
 	}
 
 }

@@ -435,7 +435,9 @@ export type ReplayStep = {
 export type RematchOffer = {
   state: 'OFFERED' | 'CANCELLED' | 'EXPIRED';
   byMe: boolean;
+  /** The faction and name of the offering player's deck; null in a LEFT view without an offer. */
   factionId: string | null;
+  deckName: string | null;
   reason: 'LEFT' | 'WITHDRAWN' | 'EXPIRED' | null;
 };
 

@@ -25,7 +25,13 @@ describe('Rematch', () => {
     fixture.componentRef.setInput('match', {
       matchId: 'old',
       mode: 'PVP',
-      rematch: { state: 'OFFERED', byMe: true, reason: null, factionId: 'testers' },
+      rematch: {
+        state: 'OFFERED',
+        byMe: true,
+        reason: null,
+        factionId: 'testers',
+        deckName: 'Testerzy',
+      },
     });
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
@@ -52,7 +58,13 @@ describe('Rematch', () => {
         profile: { displayName: 'Ada' },
         faction: { id: 'developers', name: 'Developerzy' },
       },
-      rematch: { state: 'OFFERED', byMe: false, reason: null, factionId: 'developers' },
+      rematch: {
+        state: 'OFFERED',
+        byMe: false,
+        reason: null,
+        factionId: 'developers',
+        deckName: 'Developerzy',
+      },
     });
     await fixture.whenStable();
     httpTesting
@@ -75,5 +87,46 @@ describe('Rematch', () => {
 
     expect(root.textContent).toContain('Developers');
     expect(root.textContent).not.toContain('Developerzy');
+  });
+
+  it('says so, and sends nothing, when the player has no valid deck of the chosen faction', async () => {
+    const httpTesting = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(Rematch);
+    fixture.componentRef.setInput('match', {
+      matchId: 'old',
+      mode: 'PVP',
+      opponent: {
+        profile: { displayName: 'Ada' },
+        faction: { id: 'developers', name: 'Developerzy' },
+      },
+      rematch: {
+        state: 'OFFERED',
+        byMe: false,
+        reason: null,
+        factionId: 'developers',
+        deckName: 'Developerzy',
+      },
+    });
+    await fixture.whenStable();
+    httpTesting
+      .expectOne('/api/factions')
+      .flush([{ id: 'testers', name: 'Testerzy', description: '', keywords: [], showcase: [] }]);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLInputElement>('app-faction-picker input')!.click();
+    await fixture.whenStable();
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent.trim() === 'Przyjmij')!
+      .click();
+
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush([
+      { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
+      { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: false },
+    ]);
+    await fixture.whenStable();
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      'Nie masz poprawnej talii tej frakcji',
+    );
   });
 });

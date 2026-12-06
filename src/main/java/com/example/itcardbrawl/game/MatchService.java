@@ -86,17 +86,16 @@ public class MatchService {
 	 * {@link Side#PLAYER}. When the computer starts, its turn is played right away; {@code replay} is then the starting
 	 * state and the state after each computer move, otherwise it is empty.
 	 *
-	 * @throws IllegalArgumentException when the faction does not exist or is not playable
 	 * @throws PvpMatchInProgressException when the player is in a PvP match in progress
 	 */
-	public MatchOutcome start(String playerKey, String factionId) {
-		return start(new Participant.Human(playerKey, null, null), factionId);
+	public MatchOutcome start(String playerKey, ChosenDeck deck) {
+		return start(new Participant.Human(playerKey, null, null), deck);
 	}
 
-	/** {@link #start(String, String)} with the player's name and avatar. */
-	public synchronized MatchOutcome start(Participant.Human player, String factionId) {
+	/** {@link #start(String, ChosenDeck)} with the player's name and avatar. */
+	public synchronized MatchOutcome start(Participant.Human player, ChosenDeck deck) {
 		requireNotInPvp(player.playerKey());
-		Match match = factory.create(factionId);
+		Match match = factory.create(deck);
 		Entry entry = Entry.computer(match, player, null);
 		List<Match> replay = List.of();
 		if (!entry.isHuman(match.activeSide())) {
@@ -131,21 +130,21 @@ public class MatchService {
 
 	/**
 	 * Creates a match between two players, replacing their previous (computer) matches: {@code host} controls
-	 * {@link Side#PLAYER} with {@code hostFactionId}, {@code guest} {@link Side#OPPONENT} with {@code guestFactionId}.
+	 * {@link Side#PLAYER} with {@code hostDeck}, {@code guest} {@link Side#OPPONENT} with {@code guestDeck}.
 	 * The starting side is random, as against the computer, and its turn limit starts now.
 	 *
 	 * @return the new match, seen by the guest
-	 * @throws IllegalArgumentException when a faction does not exist or is not playable, or both players are the same
+	 * @throws IllegalArgumentException when both players are the same
 	 * @throws PvpMatchInProgressException when either player is in a PvP match in progress
 	 */
-	public synchronized MatchOutcome startPvp(Participant.Human host, String hostFactionId, Participant.Human guest,
-			String guestFactionId) {
+	public synchronized MatchOutcome startPvp(Participant.Human host, ChosenDeck hostDeck, Participant.Human guest,
+			ChosenDeck guestDeck) {
 		if (host.playerKey().equals(guest.playerKey())) {
 			throw new IllegalArgumentException("Gracz nie może grać sam ze sobą");
 		}
 		requireNotInPvp(host.playerKey());
 		requireNotInPvp(guest.playerKey());
-		Match match = factory.create(hostFactionId, guestFactionId);
+		Match match = factory.create(hostDeck, guestDeck);
 		Entry entry = Entry.pvp(match, host, guest, null);
 		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()));
 		store.save(entry);

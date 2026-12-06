@@ -6,6 +6,6 @@
 export const RULES = {
   /** `MatchRules.MAX_HP`: a player's starting and maximum HP. */
   maxHp: 30,
-  /** `MatchRules.DECK_SIZE`: cards in a ready-made deck. */
+  /** `MatchRules.DECK_SIZE`: cards in every deck. */
   deckSize: 30,
 } as const;

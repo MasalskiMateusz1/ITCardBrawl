@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { DeckSummary } from '../game/deck';
 import { GameService } from '../game/game.service';
 import { RULES } from '../game/rules';
 import { CardFaceView, FactionSummary, MatchView } from '../game/match';
@@ -123,6 +124,13 @@ const MATCH: MatchView = {
   tutorial: null,
 };
 
+/** The player's decks: an invalid testers deck listed before the valid one, which is picked. */
+const DECKS: DeckSummary[] = [
+  { id: 'deck-dev', name: 'Developerzy', factionId: 'developers', cardCount: 30, valid: true },
+  { id: 'deck-tst-broken', name: 'Stara', factionId: 'testers', cardCount: 30, valid: false },
+  { id: 'deck-tst', name: 'Testerzy', factionId: 'testers', cardCount: 30, valid: true },
+];
+
 describe('NewMatch', () => {
   let httpTesting: HttpTestingController;
 
@@ -153,6 +161,11 @@ describe('NewMatch', () => {
     httpTesting.expectOne({ method: 'GET', url: '/api/factions' }).flush(FACTIONS);
     await fixture.whenStable();
     return fixture;
+  }
+
+  /** Answers the deck list a tile click asks for. */
+  function flushDecks(decks: DeckSummary[] = DECKS): void {
+    httpTesting.expectOne({ method: 'GET', url: '/api/decks' }).flush(decks);
   }
 
   function tiles(fixture: ComponentFixture<NewMatch>): HTMLButtonElement[] {
@@ -213,13 +226,14 @@ describe('NewMatch', () => {
     }
   });
 
-  it('starts the match with the clicked faction and navigates to /match', async () => {
+  it('starts the match with the first valid deck of the clicked faction and navigates to /match', async () => {
     const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = await renderWithFactions();
 
     tile(fixture, 'Zagraj jako Testerzy').click();
+    flushDecks();
     const request = httpTesting.expectOne({ method: 'POST', url: '/api/matches' });
-    expect(request.request.body).toEqual({ factionId: 'testers' });
+    expect(request.request.body).toEqual({ deckId: 'deck-tst' });
     request.flush(MATCH, { status: 201, statusText: 'Created' });
 
     expect(navigateByUrl).toHaveBeenCalledWith('/match');
@@ -231,6 +245,7 @@ describe('NewMatch', () => {
     const fixture = await renderWithFactions();
 
     tile(fixture, 'Zagraj jako Developerzy').click();
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/matches' })
       .flush(MATCH, { status: 201, statusText: 'Created' });
@@ -255,9 +270,10 @@ describe('NewMatch', () => {
     );
     // The other tiles show no pill: there is no idle "Zagraj" label.
     expect(tile(fixture, 'Zagraj jako Testerzy').querySelector('.play')).toBeNull();
-    // A second click on a disabled tile sends nothing (verify() fails on a second POST).
+    // A second click on a disabled tile sends nothing (verify() fails on a second request).
     tile(fixture, 'Zagraj jako Testerzy').click();
 
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/matches' })
       .flush(MATCH, { status: 201, statusText: 'Created' });
@@ -269,6 +285,7 @@ describe('NewMatch', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     tile(fixture, 'Zagraj jako Developerzy').click();
+    flushDecks();
     httpTesting
       .expectOne({ method: 'POST', url: '/api/matches' })
       .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
@@ -280,6 +297,58 @@ describe('NewMatch', () => {
     expect(notice?.textContent).toContain('Nie udało się rozpocząć partii — spróbuj ponownie.');
     expect(tiles(fixture).every((candidate) => !candidate.disabled)).toBe(true);
     expect(tile(fixture, 'Zagraj jako Developerzy').querySelector('.play')).toBeNull();
+  });
+
+  it('shows a notice and starts nothing when the player has no valid deck of the faction', async () => {
+    const navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
+
+    tile(fixture, 'Zagraj jako Testerzy').click();
+    flushDecks(DECKS.filter((deck) => deck.id !== 'deck-tst'));
+    await fixture.whenStable();
+
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    const notice = element.querySelector('app-notice');
+    expect(notice?.getAttribute('role')).toBe('alert');
+    expect(notice?.textContent).toContain(
+      'Nie masz poprawnej talii tej frakcji — utwórz ją lub popraw w „Moje talie”.',
+    );
+    expect(tiles(fixture).every((candidate) => !candidate.disabled)).toBe(true);
+  });
+
+  it('shows the no-deck notice when the server refuses the deck as invalid', async () => {
+    const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
+
+    tile(fixture, 'Zagraj jako Developerzy').click();
+    flushDecks();
+    httpTesting
+      .expectOne({ method: 'POST', url: '/api/matches' })
+      .flush(
+        { code: 'DECK_INVALID', message: 'Talia nie spełnia już zasad gry', problems: [] },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await fixture.whenStable();
+
+    expect(element.querySelector('app-notice')?.textContent).toContain(
+      'Nie masz poprawnej talii tej frakcji',
+    );
+  });
+
+  it('shows the start error when the deck list fails to load', async () => {
+    const fixture = await renderWithFactions();
+    const element = fixture.nativeElement as HTMLElement;
+
+    tile(fixture, 'Zagraj jako Developerzy').click();
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/decks' })
+      .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    await fixture.whenStable();
+
+    expect(element.querySelector('app-notice')?.textContent).toContain(
+      'Nie udało się rozpocząć partii — spróbuj ponownie.',
+    );
   });
 
   it('shows an error when the factions fail to load with 500', async () => {
@@ -356,7 +425,7 @@ describe('NewMatch', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.querySelector('.deck')?.textContent).toContain(
-      `Gotowa talia ${RULES.deckSize} kart`,
+      `Twoja talia ${RULES.deckSize} kart`,
     );
   });
 

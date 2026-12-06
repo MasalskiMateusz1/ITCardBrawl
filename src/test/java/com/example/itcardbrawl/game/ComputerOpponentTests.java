@@ -58,7 +58,7 @@ class ComputerOpponentTests {
 		for (long seed = 0; seed < SIMULATED_MATCHES; seed++) {
 			String faction = seed % 2 == 0 ? "developers" : "testers";
 			boolean playerStarts = (seed / 2) % 2 == 0;
-			Match match = new MatchFactory(CATALOG, factoryRandom(seed, playerStarts)).create(faction);
+			Match match = new MatchFactory(CATALOG, factoryRandom(seed, playerStarts)).create(starter(faction));
 			assertThat(match.activeSide()).isEqualTo(playerStarts ? Side.PLAYER : Side.OPPONENT);
 			ComputerOpponent opponent = computer(seed + 1_000);
 			RandomPlayer player = new RandomPlayer(ENGINE, new SplittableRandom(seed + 2_000));
@@ -86,7 +86,7 @@ class ComputerOpponentTests {
 	@Test
 	void playsThePlayerSideWhenConstructedForIt() {
 		for (long seed = 0; seed < SEEDS; seed++) {
-			Match match = new MatchFactory(CATALOG, factoryRandom(seed, true)).create("developers");
+			Match match = new MatchFactory(CATALOG, factoryRandom(seed, true)).create(starter("developers"));
 			assertThat(match.activeSide()).isEqualTo(Side.PLAYER);
 			ComputerOpponent player = new ComputerOpponent(ENGINE, EVALUATOR, new SplittableRandom(seed), Side.PLAYER);
 
@@ -415,7 +415,7 @@ class ComputerOpponentTests {
 
 	// A match from the catalog in which the computer starts (if the factory draws the player, the player ends turn 1).
 	private static Match computerStarts(long seed) {
-		Match match = new MatchFactory(CATALOG, new SplittableRandom(seed)).create("developers");
+		Match match = new MatchFactory(CATALOG, new SplittableRandom(seed)).create(starter("developers"));
 		return match.activeSide() == Side.OPPONENT ? match : ENGINE.apply(match, Side.PLAYER, new Move.EndTurn());
 	}
 
@@ -423,7 +423,7 @@ class ComputerOpponentTests {
 	// not empty).
 	private static Match midgame(long seed) {
 		Match match = new MatchFactory(CATALOG, new SplittableRandom(seed))
-			.create(seed % 2 == 0 ? "developers" : "testers");
+			.create(starter(seed % 2 == 0 ? "developers" : "testers"));
 		ComputerOpponent opponent = computer(seed + 3_000);
 		RandomPlayer player = new RandomPlayer(ENGINE, new SplittableRandom(seed + 4_000));
 		while (match.activeSide() == Side.PLAYER || match.turnNumber() < 7) {
@@ -527,6 +527,11 @@ class ComputerOpponentTests {
 
 	private static LocalizedText text(String value) {
 		return new LocalizedText(value, value);
+	}
+
+	// The catalog starter deck of the faction.
+	private static ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(CATALOG, factionId);
 	}
 
 }

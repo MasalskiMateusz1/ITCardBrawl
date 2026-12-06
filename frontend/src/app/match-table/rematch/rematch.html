@@ -46,6 +46,9 @@
     {{ t.rematch }}
   </button>
 }
+@if (noDeck()) {
+  <p role="alert">{{ texts().decks.noValidDeck }}</p>
+}
 @if (failed()) {
   <p role="alert">{{ t.rematchFailed }}</p>
   @if (picking() && !factions().length) {

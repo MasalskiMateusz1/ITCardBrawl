@@ -1,0 +1,108 @@
+/*
+ * My decks. The header and ground are the shared faction screen layout (styles.css); this file
+ * styles the one glass panel: New deck, its faction choice and the deck rows. Only tokens.
+ */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--layout-deck-panel);
+  padding: var(--space-7);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-panel-glass);
+  box-shadow: var(--shadow-panel);
+}
+
+.new {
+  align-self: flex-start;
+}
+
+.new-deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: var(--border-thin) solid var(--color-border-strong);
+  border-radius: var(--radius-row);
+  background-color: var(--color-surface);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A deck row: the faction accent as the leading line. */
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-thin) solid var(--color-border);
+  border-inline-start: var(--border-accent) solid var(--faction-accent);
+  border-radius: var(--radius-row);
+  background-color: var(--color-raised);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faction {
+  color: var(--faction-accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.count {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.count.short {
+  color: var(--color-warning-text);
+}
+
+.confirm-text {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}

@@ -39,6 +39,8 @@ export interface Messages {
     newMatch: string;
     /** The link to the invite screen (a match against a friend). */
     playFriend: string;
+    /** The link to the player's deck list. */
+    decks: string;
     /** The link to the rules screen. */
     rules: string;
     resumeMatch: string;
@@ -164,6 +166,109 @@ export interface Messages {
     /** 409: one of the players is already in a match against another player. */
     busy: string;
     joinFailed: string;
+  };
+  /** The "My decks" screen: the player's decks, a new deck by faction, edit and delete. */
+  decks: {
+    /** The back link to the lobby. */
+    menu: string;
+    eyebrow: string;
+    heading: string;
+    /** Accessible name of the deck list. */
+    listLabel: string;
+    loading: string;
+    loadFailed: string;
+    /** Shown in the list's place when the player has no decks. */
+    empty: string;
+    /** A deck's card count against the deck size, e.g. "30/30", and its accessible name. */
+    cardCount: (count: number, deckSize: number) => string;
+    cardCountLabel: (count: number, deckSize: number) => string;
+    /** The warning on a deck that no longer meets the rules (the catalog changed). */
+    invalid: string;
+    edit: string;
+    editLabel: (name: string) => string;
+    delete: string;
+    deleteLabel: (name: string) => string;
+    /** The delete confirm step on a deck's row. */
+    confirmDelete: (name: string) => string;
+    confirmDeleteAction: string;
+    cancelDelete: string;
+    deleting: string;
+    /** 409 `LAST_DECK`. */
+    lastDeck: string;
+    deleteFailed: string;
+    /** Opens the faction choice for a new deck. */
+    newDeck: string;
+    /** Legend of the faction picker. */
+    chooseFaction: string;
+    loadingFactions: string;
+    loadFactionsFailed: string;
+    /** Opens the editor for a new deck of the chosen faction. */
+    createDeck: string;
+    cancelNewDeck: string;
+    /**
+     * A match start (vs computer, invite, join or rematch) for a faction the player has no valid
+     * deck of. Shown by the match-start screens until they get their own deck pick.
+     */
+    noValidDeck: string;
+  };
+  /** The two-column deck editor: the faction's card pool and the deck being built. */
+  deckEditor: {
+    /** The back link to the deck list. */
+    back: string;
+    newHeading: string;
+    editHeading: string;
+    /** Label before the deck's faction name. */
+    factionLabel: string;
+    nameLabel: string;
+    poolHeading: string;
+    /** Accessible name of the pool's card grid. */
+    poolLabel: string;
+    poolHint: (maxCopies: number) => string;
+    /** A pool card button's accessible name: the action, the card and its copies in the deck. */
+    addCard: (name: string, copies: number, maxCopies: number) => string;
+    /** The badge on a pool card: copies in the deck against the copy limit, e.g. "1/2". */
+    copies: (copies: number, maxCopies: number) => string;
+    deckHeading: string;
+    /** Accessible name of the deck's entry list. */
+    deckLabel: string;
+    /** The live counter, e.g. "28/30", and its accessible name. */
+    counter: (count: number, deckSize: number) => string;
+    counterLabel: (count: number, deckSize: number) => string;
+    emptyDeck: string;
+    /** A deck entry's copies, e.g. "×2". */
+    entryCopies: (copies: number) => string;
+    /** A deck entry button's accessible name. */
+    removeCard: (name: string, copies: number) => string;
+    /** A card of the deck that the catalog no longer has. */
+    unknownCard: (cardId: string) => string;
+    save: string;
+    saving: string;
+    cancel: string;
+    /** Why Save is still disabled. */
+    saveHint: (deckSize: number) => string;
+    loading: string;
+    loadFailed: string;
+    /** 404: a foreign or unknown deck id. */
+    notFound: string;
+    /** 400 on the pool: the faction of a new deck is unknown or missing. */
+    unknownFaction: string;
+    /** The warning on an opened deck that no longer meets the rules; its problems follow. */
+    invalidDeck: string;
+    /** 409 `DECK_NAME_TAKEN`. */
+    nameTaken: string;
+    /** 409 `DECK_LIMIT`. */
+    deckLimit: string;
+    /** 400 without problems: a blank or too long name. */
+    nameInvalid: (maxLength: number) => string;
+    saveFailed: string;
+    /** One line per `DeckProblem` code; `card` is the card's name (or its id when unknown). */
+    problem: {
+      UNKNOWN_FACTION: string;
+      UNKNOWN_CARD: (card: string) => string;
+      FOREIGN_CARD: (card: string) => string;
+      COPIES_OUT_OF_RANGE: (card: string, maxCopies: number) => string;
+      WRONG_SIZE: (deckSize: number) => string;
+    };
   };
   matchTable: {
     opponentZone: string;

@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 import com.example.itcardbrawl.api.MatchView.CardFaceView;
 import com.example.itcardbrawl.config.PlayerAuthenticationToken;
@@ -11,6 +12,8 @@ import com.example.itcardbrawl.game.Ability;
 import com.example.itcardbrawl.game.AbilityKeyword;
 import com.example.itcardbrawl.game.Card;
 import com.example.itcardbrawl.game.CardCatalog;
+import com.example.itcardbrawl.game.ChosenDeck;
+import com.example.itcardbrawl.game.DeckService;
 import com.example.itcardbrawl.game.Faction;
 import com.example.itcardbrawl.game.IllegalMoveException;
 import com.example.itcardbrawl.game.Language;
@@ -42,10 +45,14 @@ public class MatchController {
 
 	private final MatchViewRenderer renderer;
 
-	public MatchController(CardCatalog catalog, MatchService matchService, MatchViewRenderer renderer) {
+	private final DeckService decks;
+
+	public MatchController(CardCatalog catalog, MatchService matchService, MatchViewRenderer renderer,
+			DeckService decks) {
 		this.catalog = catalog;
 		this.matchService = matchService;
 		this.renderer = renderer;
+		this.decks = decks;
 	}
 
 	@GetMapping("/factions")
@@ -70,12 +77,11 @@ public class MatchController {
 	@ResponseStatus(HttpStatus.CREATED)
 	public MatchView start(@RequestBody StartMatchRequest request, OAuth2AuthenticationToken authentication,
 			Locale locale) {
+		// An unknown or foreign deck (404) and a deck that no longer fits the rules (409) go to DeckExceptionHandler.
+		ChosenDeck deck = decks.choose(playerKey(authentication), request.deckId());
 		MatchOutcome outcome;
 		try {
-			outcome = matchService.start(PlayerProfile.participant(authentication), request.factionId());
-		}
-		catch (IllegalArgumentException ex) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nieznana lub niegrywalna frakcja", ex);
+			outcome = matchService.start(PlayerProfile.participant(authentication), deck);
 		}
 		catch (PvpMatchInProgressException ex) {
 			// A match against another player is not replaced by a computer one; it ends by its own rules or resign.
@@ -134,7 +140,8 @@ public class MatchController {
 			List<CardFaceView> showcase) {
 	}
 
-	public record StartMatchRequest(String factionId) {
+	/** The id of one of the caller's own decks; also the body of a rematch offer and its acceptance. */
+	public record StartMatchRequest(UUID deckId) {
 	}
 
 	/** {@code side} is relative to the caller: {@code PLAYER} is their own side. */

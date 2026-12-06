@@ -22,7 +22,10 @@
 #   forward" to the version that was rolled back. When the previous version does not become healthy,
 #   the script restores the tag from before the rollback and exits with code 1.
 #
-# Requires in the script's directory: compose.yaml, Caddyfile, app.env and .env with APP_DOMAIN.
+#   The postgres service is not touched by a rollback (its data lives in the pgdata volume), so
+#   database migrations must be expand-only: the previous image must still work with the new schema.
+#
+# Requires in the script's directory: compose.yaml, Caddyfile, app.env, db.env and .env with APP_DOMAIN.
 set -euo pipefail
 
 # A dropped SSH session (cancelled CI job, network) must not stop the script between swapping the tag
@@ -104,6 +107,7 @@ prune_images() {
 preflight() {
 	[[ -f compose.yaml ]] || die "brak compose.yaml w $(pwd)"
 	[[ -f app.env ]] || die "brak app.env w $(pwd) (zob. deploy/README.md)"
+	[[ -f db.env ]] || die "brak db.env w $(pwd) (zob. deploy/README.md)"
 	grep -q '^APP_DOMAIN=.' "$ENV_FILE" 2>/dev/null || die "brak APP_DOMAIN w $(pwd)/${ENV_FILE}"
 }
 

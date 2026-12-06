@@ -13,6 +13,7 @@ import java.util.UUID;
 import com.example.itcardbrawl.game.BoardCharacter;
 import com.example.itcardbrawl.game.CardCatalog;
 import com.example.itcardbrawl.game.CardInstance;
+import com.example.itcardbrawl.game.ChosenDeck;
 import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEngine;
@@ -129,8 +130,8 @@ class PvpMessagingTests {
 	private Table table() throws Exception {
 		ChannelStompClient host = connected();
 		ChannelStompClient guest = connected();
-		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null), "developers",
-				new Participant.Human(guest.playerKey(), "Bartek", null), "testers");
+		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null),
+				starter("developers"), new Participant.Human(guest.playerKey(), "Bartek", null), starter("testers"));
 		return new Table(host, guest, started);
 	}
 
@@ -459,7 +460,7 @@ class PvpMessagingTests {
 	@Test
 	void resignAgainstTheComputerEndsTheMatch() throws Exception {
 		ChannelStompClient client = connected();
-		MatchOutcome started = matchService.start(client.playerKey(), "developers");
+		MatchOutcome started = matchService.start(client.playerKey(), starter("developers"));
 
 		client.send("/app/match.resign", "{\"matchId\":\"" + started.match().id() + "\",\"requestId\":\"r\"}", "pl");
 
@@ -486,6 +487,11 @@ class PvpMessagingTests {
 		client.awaitSubscribed(broker, "/user/queue/match");
 		client.awaitSubscribed(broker, "/user/queue/errors");
 		return client;
+	}
+
+	// The catalog starter deck of the faction.
+	private ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(catalog, factionId);
 	}
 
 }

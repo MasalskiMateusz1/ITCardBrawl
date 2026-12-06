@@ -54,7 +54,7 @@ class TutorialWalkthroughTests {
 			new ComputerOpponent(engine, new PositionEvaluator(), new SplittableRandom(13)), script, store, clock);
 
 	private final MatchViewRenderer renderer = new MatchViewRenderer(CATALOG, new MatchLogFormatter(), engine,
-			new RematchService(service, store, CATALOG, clock, event -> {
+			new RematchService(service, store, clock, event -> {
 			}), script);
 
 	// The moves the view offers: every playable card with each of its targets, every attack with each target.
@@ -306,10 +306,10 @@ class TutorialWalkthroughTests {
 
 	@Test
 	void tutorialIsNullForComputerAndPvpViews() {
-		MatchOutcome computer = service.start(PLAYER, "developers");
+		MatchOutcome computer = service.start(PLAYER, starter("developers"));
 		assertThat(view(computer).tutorial()).as("partia z komputerem").isNull();
 
-		MatchOutcome pvp = service.startPvp(PLAYER, "developers", GUEST, "testers");
+		MatchOutcome pvp = service.startPvp(PLAYER, starter("developers"), GUEST, starter("testers"));
 		assertThat(view(pvp).tutorial()).as("partia PvP").isNull();
 		assertThat(view(pvp.seenBy(Side.PLAYER)).tutorial()).isNull();
 	}
@@ -340,6 +340,11 @@ class TutorialWalkthroughTests {
 
 	private MatchStore.Entry tutorialEntry(Match match) {
 		return MatchStore.Entry.tutorial(match, PLAYER, clock.instant().plus(MatchRules.TURN_LIMIT));
+	}
+
+	// The catalog starter deck of the faction.
+	private static ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(CATALOG, factionId);
 	}
 
 }

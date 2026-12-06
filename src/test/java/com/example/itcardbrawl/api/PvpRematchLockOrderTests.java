@@ -15,6 +15,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import com.example.itcardbrawl.game.CardCatalog;
+import com.example.itcardbrawl.game.ChosenDeck;
 import com.example.itcardbrawl.game.MatchOutcome;
 import com.example.itcardbrawl.game.MatchService;
 import com.example.itcardbrawl.game.MutableClock;
@@ -71,6 +73,9 @@ class PvpRematchLockOrderTests {
 
 	@Autowired
 	private SeededRandom random;
+
+	@Autowired
+	private CardCatalog catalog;
 
 	@MockitoSpyBean
 	private MatchUpdates updates;
@@ -134,7 +139,7 @@ class PvpRematchLockOrderTests {
 		random.reseed(SEED);
 		Participant.Human guestPlayer = new Participant.Human(guest.playerKey(), "Bartek", null);
 		MatchOutcome started = matchService.startPvp(new Participant.Human(host.playerKey(), "Ala", null),
-				"developers", guestPlayer, "testers");
+				starter("developers"), guestPlayer, starter("testers"));
 		UUID matchId = started.match().id();
 
 		host.send("/app/match.resign", "{\"matchId\":\"" + matchId + "\",\"requestId\":\"give-up\"}", "pl");
@@ -146,7 +151,7 @@ class PvpRematchLockOrderTests {
 		AtomicReference<Throwable> offerFailure = new AtomicReference<>();
 		Thread offer = new Thread(() -> {
 			try {
-				rematches.offer(matchId, guestPlayer, "testers", false);
+				rematches.offer(matchId, guestPlayer, starter("testers"), false);
 			}
 			catch (Throwable ex) {
 				offerFailure.set(ex);
@@ -178,6 +183,11 @@ class PvpRematchLockOrderTests {
 		client.connect("github", principalName, "Gracz");
 		client.subscribe("/user/queue/match");
 		return client;
+	}
+
+	// The catalog starter deck of the faction.
+	private ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(catalog, factionId);
 	}
 
 }

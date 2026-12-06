@@ -1,0 +1,243 @@
+/*
+ * Deck editor. The header and the faction's ground are the shared faction screen layout
+ * (styles.css); here the screen is exactly the viewport and two columns fill it (pool | deck),
+ * each scrolling on its own so the header and Save stay in view. Only tokens.
+ */
+.faction-screen {
+  height: 100vh;
+  gap: var(--space-5);
+  padding: var(--space-7) var(--space-9);
+}
+
+.faction-screen-eyebrow .faction {
+  color: var(--faction-accent);
+}
+
+h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl-plus);
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--layout-deck-list);
+  gap: var(--space-5);
+}
+
+.pool,
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  box-sizing: border-box;
+  padding: var(--space-6);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-zone);
+  background-color: var(--color-panel-glass);
+}
+
+.pool-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.pool-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--card-compact-width));
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+/* The pool card is the button; the card inside only draws itself. */
+.pool-card {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-card-compact);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pool-card:disabled {
+  cursor: not-allowed;
+}
+
+.copies {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  display: flex;
+  align-items: center;
+  height: var(--chip-height);
+  padding: 0 var(--space-3);
+  border: var(--border-thin) solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background-color: var(--color-chip);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.copies.some {
+  border-color: var(--faction-accent);
+  color: var(--color-text);
+}
+
+.name-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+input.name {
+  box-sizing: border-box;
+  height: var(--control-sm);
+  padding: 0 var(--space-3);
+  border: var(--border-thin) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+input.name:focus-visible {
+  outline: var(--highlight-ring) solid var(--color-focus);
+  outline-offset: var(--border-thin);
+}
+
+.deck-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.counter {
+  color: var(--color-warning-text);
+  font-family: var(--font-mono);
+  font-size: var(--text-xl-plus);
+  font-weight: 700;
+}
+
+.counter.complete {
+  color: var(--color-heal);
+}
+
+.problem {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+}
+
+.entries {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border: var(--border-thin) solid var(--color-border);
+  border-inline-start: var(--border-accent) solid var(--faction-accent);
+  border-radius: var(--radius-row);
+  background-color: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: start;
+  cursor: pointer;
+}
+
+.entry:hover {
+  border-color: var(--color-border-strong);
+  border-inline-start-color: var(--faction-accent);
+  background-color: var(--color-raised-2);
+}
+
+.entry.unknown {
+  border-color: var(--color-notice-warning-line);
+  background-color: var(--color-notice-warning);
+}
+
+.cost {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--avatar-sm);
+  height: var(--avatar-sm);
+  border-radius: 50%;
+  background-color: var(--faction-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.entry-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-copies {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.save {
+  flex: 1;
+}

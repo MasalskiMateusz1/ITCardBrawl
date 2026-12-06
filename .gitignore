@@ -49,6 +49,7 @@ HELP.md
 
 ### Production server (deploy/): secrets and deploy state live only on the server ###
 deploy/app.env
+deploy/db.env
 deploy/.env
 deploy/.previous_tag
 

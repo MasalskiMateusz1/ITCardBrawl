@@ -55,6 +55,8 @@
   --color-on-trap: #170a2e;
   /* Budget gains (amber): the glow on the budget and its +N, well above 7:1 against --color-bg. */
   --color-budget: #f5b83d;
+  /* A count that is not there yet (a deck short of its size): the warning accent as text. */
+  --color-warning-text: var(--color-accent-testers);
   --color-focus: var(--color-text);
 
   /* Notices (ui/notice): the kind's colour as the line, and at 0.12 alpha as the tint. */
@@ -145,6 +147,11 @@
   /* The play-a-friend invite panel (sized like the lobby panel) and its spaced-out invite code. */
   --layout-invite-panel: 560px;
   --tracking-code: 0.2em;
+  /* My decks: the list panel. The deck editor: the deck column beside the pool, and the pool's
+     grid track, as wide as a compact ui/card. */
+  --layout-deck-panel: 760px;
+  --layout-deck-list: 380px;
+  --card-compact-width: 150px;
 
   /* Spacing */
   --space-1: 6px;
@@ -417,10 +424,10 @@ body {
   }
 }
 
-/* ==== Faction screen layout: /new-match, /play-friend, /join/:code ===========================
+/* ==== Faction screen layout: /new-match, /play-friend, /join/:code, /decks, the deck editor ====
  * FactionSelect.dc.html F:18-73. The neutral ground, a header (the Menu back .btn, eyebrow + h1,
  * the language switch at the end), the faction-tile grid and a footer hint. The screen's root
- * carries data-faction="neutral" for --faction-bg. Prefixed so it never meets a screen's own
+ * carries data-faction="neutral" (the deck editor: the deck's faction) for --faction-bg. Prefixed so it never meets a screen's own
  * .screen / .header classes (lobby, rules). Only tokens.
  */
 .faction-screen {

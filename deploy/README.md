@@ -1,19 +1,20 @@
 # Produkcja — runbook
 
-Ręczna, odtwarzalna instrukcja postawienia serwera produkcyjnego ItCardBrawl. Architektura: jeden VPS z Docker Compose — kontener `app` (Spring Boot z SPA w jarze, obraz z GHCR) za Caddy (TLS z Let's Encrypt). Pliki w tym katalogu:
+Ręczna, odtwarzalna instrukcja postawienia serwera produkcyjnego ItCardBrawl. Architektura: jeden VPS z Docker Compose — kontener `app` (Spring Boot z SPA w jarze, obraz z GHCR) za Caddy (TLS z Let's Encrypt) oraz `postgres` (PostgreSQL 19, talie graczy). Pliki w tym katalogu:
 
 | Plik | Rola |
 | --- | --- |
-| `compose.yaml` | usługi `app` (bez publikowanych portów) i `caddy` (80/443) |
+| `compose.yaml` | usługi `app` i `postgres` (bez publikowanych portów) oraz `caddy` (80/443) |
+| `db.env.example` | wzór `db.env` (baza, użytkownik i hasło Postgresa) |
 | `Caddyfile` | `{$APP_DOMAIN}` → `reverse_proxy app:8080` |
 | `deploy.sh` | wdrożenie tagu z automatycznym powrotem do poprzedniej wersji; `rollback` |
 | `logrotate-docker` | rotacja logów kontenerów: codziennie, 30 dni (instalowany ręcznie w `/etc/logrotate.d/`) |
 
-Na serwerze leżą w `/opt/itcardbrawl` razem z plikami spoza repo: `app.env` (sekrety), `.env` (`APP_DOMAIN`, `APP_TAG`) i `.previous_tag` (stan `deploy.sh`). Te trzy są git-ignorowane i nigdy nie trafiają do repo.
+Na serwerze leżą w `/opt/itcardbrawl` razem z plikami spoza repo: `app.env` (sekrety aplikacji), `db.env` (hasło bazy), `.env` (`APP_DOMAIN`, `APP_TAG`) i `.previous_tag` (stan `deploy.sh`). Te cztery są git-ignorowane i nigdy nie trafiają do repo.
 
 ## 1. VPS
 
-1. Wybierz VPS z **Ubuntu LTS** (np. 24.04) i **co najmniej 1 GB RAM** (JVM w kontenerze; obraz nie jest budowany na serwerze). Zapisz publiczny adres IP.
+1. Wybierz VPS z **Ubuntu LTS** (np. 24.04) i **co najmniej 2 GB RAM** (JVM i PostgreSQL w kontenerach; obraz nie jest budowany na serwerze). Zapisz publiczny adres IP.
 2. Zaloguj się jako `root` (albo użytkownik z `sudo`) i zaktualizuj system:
 
    ```bash
@@ -111,13 +112,24 @@ GITHUB_CLIENT_ID=...
 GITHUB_CLIENT_SECRET=...
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
+SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/itcardbrawl
+SPRING_DATASOURCE_USERNAME=itcardbrawl
+SPRING_DATASOURCE_PASSWORD=...
 EOF
 chmod 600 app.env
+
+cat > db.env <<'EOF'
+POSTGRES_DB=itcardbrawl
+POSTGRES_USER=itcardbrawl
+POSTGRES_PASSWORD=...
+EOF
+chmod 600 db.env
 
 echo "APP_DOMAIN=gra.example.com" > .env
 ```
 
-- `app.env` — zmienne środowiskowe kontenera `app`; profil `prod` włącza obsługę `X-Forwarded-*` i cookie `Secure` (`src/main/resources/application-prod.properties`).
+- `app.env` — zmienne środowiskowe kontenera `app`; profil `prod` włącza obsługę `X-Forwarded-*` i cookie `Secure` (`src/main/resources/application-prod.properties`). `SPRING_DATASOURCE_*` wskazują bazę w usłudze `postgres` (host `postgres` w sieci compose).
+- `db.env` — zmienne kontenera `postgres` (wzór: `deploy/db.env.example`). Hasło wygeneruj (np. `openssl rand -hex 24`) i wpisz to samo w `POSTGRES_PASSWORD` i `SPRING_DATASOURCE_PASSWORD`; użytkownik i baza też muszą się zgadzać z `SPRING_DATASOURCE_*`. Postgres czyta `db.env` tylko przy pierwszym starcie, na pustym wolumenie: późniejsza zmiana hasła w pliku nie zmienia hasła w bazie (zob. sekcja 7).
 - `.env` — zmienne podstawiane w `compose.yaml`: `APP_DOMAIN` ustawiasz ręcznie, `APP_TAG` dopisuje i zmienia `deploy.sh` (nie edytuj go ręcznie poza awarią).
 
 Skopiuj pliki z repo (z katalogu głównego repozytorium na swoim komputerze; w fazie 5 robi to CI):
@@ -204,6 +216,54 @@ CD (`.github/workflows/ci.yml`) robi ten reload po każdym udanym wdrożeniu.
 
 Certyfikaty leżą w wolumenie `caddy_data`, więc odtworzenie kontenera ich nie traci.
 
-## 7. Opcjonalnie: ochrona gałęzi `main`
+## 7. Baza danych (PostgreSQL)
+
+Usługa `postgres` w `compose.yaml` (obraz `postgres:19`, domyślne ustawienia, bez publikowanych portów) trzyma dane w nazwanym wolumenie `pgdata`. Schemat zakłada i aktualizuje aplikacja przy starcie (Flyway, `src/main/resources/db/migration`); Hibernate tylko go sprawdza (`ddl-auto=validate`). Pula połączeń aplikacji to 5 (`src/main/resources/application.properties`).
+
+### Pierwsze uruchomienie
+
+1. Utwórz `db.env` i dopisz `SPRING_DATASOURCE_*` do `app.env` (sekcja 4). **Zrób to przed pierwszym wdrożeniem z bazą** (każdy push do `main` wdraża): bez `db.env` `deploy.sh` kończy się błędem już w `preflight()`.
+2. Wdrożenie (`./deploy.sh <tag>` albo CD) uruchamia `postgres`, czeka, aż będzie `healthy` (`pg_isready`), i dopiero wtedy startuje `app`, który wykonuje migracje.
+3. Sprawdź:
+
+   ```bash
+   cd /opt/itcardbrawl
+   docker compose ps                     # postgres i app: healthy
+   docker compose exec postgres psql -U itcardbrawl -d itcardbrawl -c '\dt'
+   free -h
+   ```
+
+### Czego nie robić
+
+- **Nigdy `docker compose down -v`** (ani `docker volume rm itcardbrawl_pgdata`): `-v` usuwa wolumen `pgdata`, czyli wszystkie talie graczy. Zwykłe `docker compose down`, `up -d`, deploy i rollback zostawiają dane.
+- **Migracje tylko rozszerzające (expand-only).** `./deploy.sh rollback` podmienia wyłącznie obraz `app`, a baza zostaje w nowszej wersji schematu. Migracja nie może więc usuwać ani zmieniać nazw tabel i kolumn, których używa poprzedni obraz; sprzątanie dopiero w kolejnym wydaniu, gdy żaden wdrażany obraz ich nie czyta. Nie edytuj migracji, która już trafiła na produkcję — dodaj nową (`V2__...sql`).
+
+### Kopia zapasowa i odtworzenie (ręcznie)
+
+Automatycznych kopii nie ma. Przed ryzykowną zmianą (nowa migracja, aktualizacja Postgresa) zrób zrzut:
+
+```bash
+cd /opt/itcardbrawl
+docker compose exec -T postgres pg_dump -U itcardbrawl -d itcardbrawl -Fc > backup-$(date +%F).dump
+```
+
+Odtworzenie (zastępuje bieżące dane; aplikacja jest na ten czas zatrzymana):
+
+```bash
+cd /opt/itcardbrawl
+docker compose stop app
+docker compose exec -T postgres pg_restore -U itcardbrawl -d itcardbrawl --clean --if-exists < backup-<data>.dump
+docker compose start app
+```
+
+Plików zrzutu nie trzymaj tylko na serwerze — skopiuj je na swój komputer (`scp`).
+
+### Hasło i aktualizacja Postgresa
+
+- **Zmiana hasła:** `docker compose exec postgres psql -U itcardbrawl -d itcardbrawl -c "ALTER USER itcardbrawl PASSWORD '<nowe>'"`, potem ta sama wartość w `db.env` i w `SPRING_DATASOURCE_PASSWORD` w `app.env`, na koniec `docker compose up -d app`.
+- **Poprawki w linii 19** (19.x): `deploy.sh` pobiera tylko `app`, więc `docker compose pull postgres && docker compose up -d postgres` (krótka przerwa; dane zostają w wolumenie).
+- **Nowa wersja główna** (np. 20): sama zmiana tagu nie wystarczy (inny format danych). Zrób zrzut, zmień tag w `deploy/compose.yaml`, odtwórz zrzut w nowym, pustym wolumenie.
+
+## 8. Opcjonalnie: ochrona gałęzi `main`
 
 Repo → Settings → Branches (albo Rules → Rulesets) → reguła dla `main`: „Require a pull request before merging” i „Require status checks to pass” z wymaganym checkiem **`test`** (job z `.github/workflows/ci.yml`). Dzięki temu na produkcję trafia tylko kod z zielonymi testami.

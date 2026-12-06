@@ -48,10 +48,10 @@ class TurnDeadlineSweeperTests {
 				}
 			});
 
-	private final InviteService invites = new InviteService(CATALOG, service, clock);
+	private final InviteService invites = new InviteService(service, clock);
 
 	private final TurnDeadlineSweeper sweeper = new TurnDeadlineSweeper(store, service, invites,
-			new RematchService(service, store, CATALOG, clock, event -> {}));
+			new RematchService(service, store, clock, event -> {}));
 
 	private static RandomGenerator playerStarts() {
 		SplittableRandom delegate = new SplittableRandom(11);
@@ -70,7 +70,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void turnBeforeItsDeadlineIsLeftAlone() {
-		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST, starter("testers")).match();
 		clock.advance(PAST_DEADLINE.minusSeconds(2));
 
 		sweeper.sweep();
@@ -81,7 +81,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void expiredPvpTurnIsEndedAndPublishedForBothPlayers() {
-		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST, starter("testers")).match();
 		clock.advance(PAST_DEADLINE);
 
 		sweeper.sweep();
@@ -108,7 +108,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void threeTimeoutsInARowAbandonTheMatch() {
-		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST, starter("testers")).match();
 
 		hostTimesOut();
 		guestEndsTurn();
@@ -134,7 +134,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void endingTheTurnYourselfResetsTheCount() {
-		service.startPvp(HOST, "developers", GUEST, "testers");
+		service.startPvp(HOST, starter("developers"), GUEST, starter("testers"));
 
 		hostTimesOut();
 		guestEndsTurn();
@@ -160,7 +160,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void playingCardsDoesNotResetTheCount() {
-		service.startPvp(HOST, "developers", GUEST, "testers");
+		service.startPvp(HOST, starter("developers"), GUEST, starter("testers"));
 
 		hostPlaysACardAndAttacks();
 		hostTimesOutPastTheStoredDeadline();
@@ -181,7 +181,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void readAfterTheDeadlineNoticesTheThirdTimeout() {
-		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST, starter("testers")).match();
 		hostTimesOut();
 		guestEndsTurn();
 		hostTimesOut();
@@ -203,7 +203,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void moveAfterTheDeadlineNoticesTheThirdTimeout() {
-		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST, starter("testers")).match();
 		hostTimesOut();
 		guestEndsTurn();
 		hostTimesOut();
@@ -227,7 +227,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void finishedMatchIsNotTouchedBySweep() {
-		Match match = service.startPvp(HOST, "developers", GUEST, "testers").match();
+		Match match = service.startPvp(HOST, starter("developers"), GUEST, starter("testers")).match();
 		Instant oldDeadline = entry().turnDeadline();
 		service.resign(GUEST.playerKey(), match.id()).orElseThrow();
 		MatchStore.Entry finished = entry();
@@ -243,7 +243,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void expiredTurnAgainstTheComputerIsFollowedByTheComputerTurn() {
-		Match match = service.start(HOST, "developers").match();
+		Match match = service.start(HOST, starter("developers")).match();
 		clock.advance(PAST_DEADLINE);
 
 		sweeper.sweep();
@@ -258,7 +258,7 @@ class TurnDeadlineSweeperTests {
 
 	@Test
 	void expiredInvitesAreDropped() {
-		Invite invite = invites.create(HOST, "developers").invite();
+		Invite invite = invites.create(HOST, starter("developers")).invite();
 		clock.advance(Invite.TTL.minusSeconds(1));
 		sweeper.sweep();
 		assertThat(invites.find(invite.code())).contains(invite);
@@ -325,6 +325,11 @@ class TurnDeadlineSweeperTests {
 		Match match = current();
 		assertThat(match.activeSide()).isEqualTo(Side.OPPONENT);
 		service.move(GUEST.playerKey(), match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+	}
+
+	// The catalog starter deck of the faction.
+	private static ChosenDeck starter(String factionId) {
+		return ChosenDeck.starter(CATALOG, factionId);
 	}
 
 }

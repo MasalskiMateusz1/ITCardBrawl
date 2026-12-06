@@ -1,0 +1,160 @@
+@let t = texts().deckEditor;
+<main class="faction-screen" [attr.data-faction]="factionId() ?? 'neutral'">
+  <header class="faction-screen-header">
+    <a class="btn" routerLink="/decks">
+      <svg
+        class="faction-screen-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M15 6l-6 6 6 6"></path>
+      </svg>
+      {{ t.back }}
+    </a>
+    <div class="faction-screen-titles">
+      @if (factionId() !== null) {
+        <p class="faction-screen-eyebrow">
+          {{ t.factionLabel }}: <span class="faction">{{ factionName() }}</span>
+        </p>
+      }
+      <h1 class="faction-screen-title">{{ deckId === null ? t.newHeading : t.editHeading }}</h1>
+    </div>
+    <app-language-switch class="faction-screen-language" />
+  </header>
+
+  @switch (state()) {
+    @case ('loading') {
+      <p class="loading" role="status">{{ t.loading }}</p>
+    }
+    @case ('notFound') {
+      <app-notice kind="danger">{{ t.notFound }}</app-notice>
+    }
+    @case ('unknownFaction') {
+      <app-notice kind="danger">{{ t.unknownFaction }}</app-notice>
+    }
+    @case ('failed') {
+      <app-notice kind="danger">{{ t.loadFailed }}</app-notice>
+    }
+    @case ('ready') {
+      <div class="editor">
+        <section class="pool" aria-labelledby="deck-editor-pool">
+          <div class="pool-head">
+            <h2 id="deck-editor-pool">{{ t.poolHeading }}</h2>
+            <p class="hint">{{ t.poolHint(pool()?.maxCopies ?? 0) }}</p>
+          </div>
+          <ul class="pool-grid" [attr.aria-label]="t.poolLabel">
+            @for (card of poolCards(); track card.cardId) {
+              <li>
+                <button
+                  type="button"
+                  class="pool-card"
+                  [disabled]="!card.canAdd"
+                  [attr.aria-label]="t.addCard(card.name, card.copies, pool()?.maxCopies ?? 0)"
+                  (click)="add(card.cardId)"
+                >
+                  <app-card
+                    variant="compact"
+                    [cardId]="card.cardId"
+                    [faction]="card.faction"
+                    [type]="card.type"
+                    [name]="card.name"
+                    [cost]="card.cost"
+                    [attack]="card.attack"
+                    [health]="card.health"
+                    [keyword]="card.keyword"
+                    [duration]="card.duration"
+                    [playable]="card.canAdd"
+                  />
+                  <span class="copies" [class.some]="card.copies > 0" aria-hidden="true">{{
+                    t.copies(card.copies, pool()?.maxCopies ?? 0)
+                  }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+
+        <aside class="deck" aria-labelledby="deck-editor-deck">
+          <label class="name-field">
+            <span class="label">{{ t.nameLabel }}</span>
+            <input
+              class="name"
+              type="text"
+              [value]="name()"
+              [attr.maxlength]="nameMaxLength"
+              (input)="onNameInput($event)"
+            />
+          </label>
+
+          <div class="deck-head">
+            <h2 id="deck-editor-deck">{{ t.deckHeading }}</h2>
+            <span
+              class="counter"
+              [class.complete]="total() === deckSize()"
+              role="status"
+              [attr.aria-label]="t.counterLabel(total(), deckSize())"
+              >{{ t.counter(total(), deckSize()) }}</span
+            >
+          </div>
+
+          @if (loadedProblemTexts().length > 0) {
+            <app-notice kind="warning" class="problems">
+              {{ t.invalidDeck }}
+              @for (line of loadedProblemTexts(); track $index) {
+                <span class="problem">{{ line }}</span>
+              }
+            </app-notice>
+          }
+
+          @if (deckRows().length === 0) {
+            <p class="empty">{{ t.emptyDeck }}</p>
+          } @else {
+            <ul class="entries" [attr.aria-label]="t.deckLabel">
+              @for (row of deckRows(); track row.cardId) {
+                <li>
+                  <button
+                    type="button"
+                    class="entry"
+                    [class.unknown]="!row.known"
+                    [attr.data-faction]="row.faction"
+                    [attr.aria-label]="t.removeCard(row.name, row.copies)"
+                    (click)="remove(row.cardId)"
+                  >
+                    <span class="cost" aria-hidden="true">{{ row.cost }}</span>
+                    <span class="entry-name">{{ row.name }}</span>
+                    <span class="entry-copies">{{ t.entryCopies(row.copies) }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+
+          @for (text of saveErrorTexts(); track $index) {
+            <app-notice kind="danger">{{ text }}</app-notice>
+          }
+
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-md save"
+              [attr.data-faction]="factionId()"
+              [disabled]="!canSave()"
+              (click)="save()"
+            >
+              {{ saving() ? t.saving : t.save }}
+            </button>
+            <a class="btn btn-ghost btn-md" routerLink="/decks">{{ t.cancel }}</a>
+          </div>
+          @if (!canSave() && !saving()) {
+            <p class="hint">{{ t.saveHint(deckSize()) }}</p>
+          }
+        </aside>
+      </div>
+    }
+  }
+</main>

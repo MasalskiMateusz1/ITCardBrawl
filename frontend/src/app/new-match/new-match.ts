@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { Subscription, finalize, switchMap } from 'rxjs';
+import { firstValidDeckOf, isDeckUnavailable } from '../game/deck';
+import { DeckService } from '../game/deck.service';
 import { GameService } from '../game/game.service';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { FactionSummary } from '../game/match';
@@ -9,7 +11,7 @@ import { LanguageService } from '../i18n/language.service';
 import { FactionTile } from '../ui/faction-tile/faction-tile';
 import { Notice } from '../ui/notice/notice';
 
-type NewMatchError = 'loadFactions' | 'startMatch';
+type NewMatchError = 'loadFactions' | 'startMatch' | 'noDeck';
 
 /**
  * Where the factions request stands. Explicit, because an empty list alone can't tell a request
@@ -19,7 +21,8 @@ type FactionsState = 'loading' | 'loaded' | 'failed';
 
 /**
  * The faction select screen (FactionSelect.dc.html): each faction is a tile that starts a match
- * against the computer as that faction on one click.
+ * against the computer on one click, with the player's first valid deck of that faction (until the
+ * screen gets its own deck pick).
  */
 @Component({
   imports: [RouterLink, FactionTile, LanguageSwitch, Notice],
@@ -29,6 +32,7 @@ type FactionsState = 'loading' | 'loaded' | 'failed';
 })
 export class NewMatch {
   private readonly gameService = inject(GameService);
+  private readonly deckService = inject(DeckService);
   private readonly router = inject(Router);
   private readonly languageService = inject(LanguageService);
 
@@ -50,6 +54,8 @@ export class NewMatch {
         return this.texts().newMatch.loadFactionsFailed;
       case 'startMatch':
         return this.texts().newMatch.startFailed;
+      case 'noDeck':
+        return this.texts().decks.noValidDeck;
       default:
         return null;
     }
@@ -92,9 +98,13 @@ export class NewMatch {
     }
     this.error.set(null);
     this.startingFactionId.set(factionId);
-    this.gameService
-      .startMatch(factionId)
-      .pipe(finalize(() => this.startingFactionId.set(null)))
+    this.deckService
+      .list()
+      .pipe(
+        firstValidDeckOf(factionId),
+        switchMap((deckId) => this.gameService.startMatch(deckId)),
+        finalize(() => this.startingFactionId.set(null)),
+      )
       .subscribe({
         next: (match) => {
           // The table takes this response instead of its first GET /current.
@@ -103,7 +113,9 @@ export class NewMatch {
         },
         error: (error: unknown) => {
           // A 401 is handled by authInterceptor, which redirects to /sign-in.
-          if (!(error instanceof HttpErrorResponse && error.status === 401)) {
+          if (isDeckUnavailable(error)) {
+            this.error.set('noDeck');
+          } else if (!(error instanceof HttpErrorResponse && error.status === 401)) {
             this.error.set('startMatch');
           }
         },

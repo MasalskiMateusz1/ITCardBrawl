@@ -25,8 +25,6 @@ public class InviteService {
 	// No 0/O and 1/I, so a code read aloud or copied by hand stays unambiguous.
 	static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-	private final CardCatalog catalog;
-
 	private final MatchService matchService;
 
 	private final Clock clock;
@@ -35,8 +33,7 @@ public class InviteService {
 
 	private final Map<String, Invite> invites = new HashMap<>();
 
-	public InviteService(CardCatalog catalog, MatchService matchService, Clock clock) {
-		this.catalog = catalog;
+	public InviteService(MatchService matchService, Clock clock) {
 		this.matchService = matchService;
 		this.clock = clock;
 	}
@@ -49,12 +46,9 @@ public class InviteService {
 	 * Creates the host's invite. When the host already has a live invite, that one is returned unchanged
 	 * ({@code isNew = false}).
 	 *
-	 * @throws IllegalArgumentException when the faction does not exist or is not playable
 	 * @throws PvpMatchInProgressException when the host is in a PvP match in progress
 	 */
-	public synchronized Created create(Participant.Human host, String factionId) {
-		catalog.faction(factionId).filter(Faction::playable)
-			.orElseThrow(() -> new IllegalArgumentException("Nieznana lub niegrywalna frakcja: " + factionId));
+	public synchronized Created create(Participant.Human host, ChosenDeck deck) {
 		if (matchService.inPvp(host.playerKey())) {
 			throw new PvpMatchInProgressException("Gracz jest w trakcie partii z innym graczem");
 		}
@@ -63,7 +57,7 @@ public class InviteService {
 			return new Created(existing.get(), false);
 		}
 		Instant now = clock.instant();
-		Invite invite = new Invite(newCode(now), host, factionId, now.plus(Invite.TTL));
+		Invite invite = new Invite(newCode(now), host, deck, now.plus(Invite.TTL));
 		invites.put(invite.code(), invite);
 		matchService.openedInvite(host.playerKey());
 		return new Created(invite, true);
@@ -84,21 +78,20 @@ public class InviteService {
 	}
 
 	/**
-	 * The guest joins the invite with their faction: the match is created and the code is used up. A live invite of the
+	 * The guest joins the invite with their deck: the match is created and the code is used up. A live invite of the
 	 * guest is dropped too, since they are now playing.
 	 *
 	 * @return the new match, seen by the guest
 	 * @throws InviteNotFoundException when there is no live invite with the code
 	 * @throws OwnInviteException when the guest is the host
-	 * @throws IllegalArgumentException when the faction does not exist or is not playable
 	 * @throws PvpMatchInProgressException when the host or the guest is in a PvP match in progress
 	 */
-	public synchronized MatchOutcome join(String code, Participant.Human guest, String factionId) {
+	public synchronized MatchOutcome join(String code, Participant.Human guest, ChosenDeck deck) {
 		Invite invite = find(code).orElseThrow(() -> new InviteNotFoundException("Nie ma takiego zaproszenia"));
 		if (invite.host().playerKey().equals(guest.playerKey())) {
 			throw new OwnInviteException("Nie można dołączyć do własnego zaproszenia");
 		}
-		MatchOutcome outcome = matchService.startPvp(invite.host(), invite.hostFactionId(), guest, factionId);
+		MatchOutcome outcome = matchService.startPvp(invite.host(), invite.hostDeck(), guest, deck);
 		invites.remove(invite.code());
 		invites.values().removeIf(other -> other.host().playerKey().equals(guest.playerKey()));
 		return outcome;

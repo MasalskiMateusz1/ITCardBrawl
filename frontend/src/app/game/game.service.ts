@@ -30,8 +30,9 @@ export class GameService {
     return this.http.get<RulesView>('/api/rules');
   }
 
-  startMatch(factionId: string): Observable<MatchView> {
-    return this.http.post<MatchView>('/api/matches', { factionId });
+  /** 404 `DECK_NOT_FOUND`: not the player's deck; 409 `DECK_INVALID` or a match with a friend. */
+  startMatch(deckId: string): Observable<MatchView> {
+    return this.http.post<MatchView>('/api/matches', { deckId });
   }
 
   /** Starts the guided tutorial; replaces a computer match, 409 while in a match with a friend. */
@@ -39,9 +40,9 @@ export class GameService {
     return this.http.post<MatchView>('/api/matches/tutorial', null);
   }
 
-  rematch(id: string, factionId: string, accept: boolean): Observable<MatchView> {
+  rematch(id: string, deckId: string, accept: boolean): Observable<MatchView> {
     return this.http.post<MatchView>(`/api/matches/${id}/rematch${accept ? '/accept' : ''}`, {
-      factionId,
+      deckId,
     });
   }
 

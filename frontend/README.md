@@ -4,7 +4,7 @@ SPA w Angularze. W trybie deweloperskim dev server (`localhost:4200`) przekazuje
 
 ## Uruchomienie lokalne
 
-1. Backend — w katalogu głównym repozytorium:
+1. Backend — w katalogu głównym repozytorium (Docker musi działać: Spring Boot sam uruchamia bazę PostgreSQL z `compose.yaml` w katalogu głównym i zatrzymuje ją po wyjściu; testy backendu `./mvnw -B verify` też potrzebują Dockera, bo stawiają bazę przez Testcontainers):
 
    ```bash
    ./mvnw spring-boot:run

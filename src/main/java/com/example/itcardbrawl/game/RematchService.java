@@ -16,13 +16,14 @@ import org.springframework.stereotype.Component;
 public class RematchService {
 	public enum State { OFFERED, CANCELLED, EXPIRED }
 	public enum Reason { LEFT, WITHDRAWN, EXPIRED }
-	public record View(State state, boolean byMe, String factionId, Reason reason) {}
+	/** {@code factionId} and {@code deckName} describe the requester's deck (both null in a LEFT view without an offer). */
+	public record View(State state, boolean byMe, String factionId, String deckName, Reason reason) {}
 	public record Changed(MatchOutcome outcome, String exceptKey) {}
 	public record Started(List<String> playerKeys) {}
-	private record Offer(MatchOutcome original, Participant.Human requester, String faction, Instant expires,
+	private record Offer(MatchOutcome original, Participant.Human requester, ChosenDeck deck, Instant expires,
 			State state, Reason reason) {
 		Offer end(Reason why) {
-			return new Offer(original, requester, faction, expires,
+			return new Offer(original, requester, deck, expires,
 					why == Reason.EXPIRED ? State.EXPIRED : State.CANCELLED, why);
 		}
 	}
@@ -30,15 +31,12 @@ public class RematchService {
 	private final Map<UUID, Offer> offers = new HashMap<>();
 	private final MatchService matches;
 	private final MatchStore store;
-	private final CardCatalog catalog;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 
-	public RematchService(MatchService matches, MatchStore store, CardCatalog catalog, Clock clock,
-			ApplicationEventPublisher events) {
+	public RematchService(MatchService matches, MatchStore store, Clock clock, ApplicationEventPublisher events) {
 		this.matches = matches;
 		this.store = store;
-		this.catalog = catalog;
 		this.clock = clock;
 		this.events = events;
 	}
@@ -47,12 +45,16 @@ public class RematchService {
 		synchronized (matches) {
 			live(id);
 			Offer offer = offers.get(id);
-			return offer == null ? null : new View(offer.state(), offer.requester().playerKey().equals(key),
-					offer.faction(), offer.reason());
+			if (offer == null) {
+				return null;
+			}
+			ChosenDeck deck = offer.deck();
+			return new View(offer.state(), offer.requester().playerKey().equals(key),
+					deck == null ? null : deck.faction().id(), deck == null ? null : deck.name(), offer.reason());
 		}
 	}
 
-	public MatchOutcome offer(UUID id, Participant.Human caller, String faction, boolean accept) {
+	public MatchOutcome offer(UUID id, Participant.Human caller, ChosenDeck deck, boolean accept) {
 		synchronized (matches) {
 			MatchOutcome original = finished(id, caller.playerKey());
 			if (original.playerKeys().values().stream().anyMatch(matches::inPvp)) {
@@ -67,13 +69,11 @@ public class RematchService {
 			if (accept && !incoming) {
 				throw new NoSuchElementException();
 			}
-			catalog.faction(faction).filter(Faction::playable)
-				.orElseThrow(() -> new IllegalArgumentException("Niegrywalna frakcja"));
 			if (incoming) {
 				offers.remove(id);
 				MatchOutcome next;
 				try {
-					next = matches.startPvp(existing.requester(), existing.faction(), caller, faction);
+					next = matches.startPvp(existing.requester(), existing.deck(), caller, deck);
 				}
 				catch (RuntimeException ex) {
 					if (store.find(id).isPresent()) {
@@ -85,7 +85,7 @@ public class RematchService {
 				return next;
 			}
 			if (existing == null) {
-				change(id, new Offer(original, caller, faction, clock.instant().plus(Invite.TTL), State.OFFERED, null));
+				change(id, new Offer(original, caller, deck, clock.instant().plus(Invite.TTL), State.OFFERED, null));
 			}
 			return original;
 		}
@@ -111,7 +111,7 @@ public class RematchService {
 		// In a LEFT view, byMe identifies the member who stayed and receives the departure notice.
 		Participant.Human remaining = (Participant.Human) original.participants().values().stream()
 				.filter(p -> p instanceof Participant.Human h && !h.playerKey().equals(key)).findFirst().orElseThrow();
-		change(id, new Offer(original, remaining, previous == null ? null : previous.faction(), clock.instant(),
+		change(id, new Offer(original, remaining, previous == null ? null : previous.deck(), clock.instant(),
 				State.CANCELLED, Reason.LEFT));
 	}
 
