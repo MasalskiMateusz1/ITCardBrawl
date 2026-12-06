@@ -517,8 +517,8 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [x] 1.1 `./mvnw -B verify` passes with all existing tests running against Testcontainers PostgreSQL 19
-- [x] 1.2 Flyway applies `V1__decks.sql` and Hibernate `validate` passes (app context starts in tests)
+- [x] 1.1 `./mvnw -B verify` passes with all existing tests running against Testcontainers PostgreSQL 19 — 89e105b
+- [x] 1.2 Flyway applies `V1__decks.sql` and Hibernate `validate` passes (app context starts in tests) — 89e105b
 - [ ] 1.3 CI `test` job passes on the PR (Docker available on `ubuntu-latest`)
 
 #### Manual
@@ -531,8 +531,8 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [ ] 2.1 `./mvnw -B test -Dtest=DeckRulesTests,DeckControllerTests` passes
-- [ ] 2.2 `./mvnw -B verify` passes (including `CardCatalogTests` and `BackendRoutesTests`)
+- [x] 2.1 `./mvnw -B test -Dtest=DeckRulesTests,DeckControllerTests` passes
+- [x] 2.2 `./mvnw -B verify` passes (including `CardCatalogTests` and `BackendRoutesTests`)
 
 #### Manual
 
@@ -554,8 +554,8 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Automated
 
-- [ ] 4.1 `cd frontend && npx ng test --watch=false` passes
-- [ ] 4.2 `cd frontend && npm run build` passes
+- [x] 4.1 `cd frontend && npx ng test --watch=false` passes — 6986a5e
+- [x] 4.2 `cd frontend && npm run build` passes — 6986a5e
 
 #### Manual
 

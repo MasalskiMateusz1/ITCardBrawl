@@ -29,9 +29,9 @@ public final class CardCatalog {
 
 	static final int MAX_DURATION = 5;
 
-	static final int MIN_COPIES = 1;
+	static final int MIN_COPIES = DeckRules.MIN_COPIES;
 
-	static final int MAX_COPIES = 2;
+	static final int MAX_COPIES = DeckRules.MAX_COPIES;
 
 	static final int PLAYABLE_FACTION_COUNT = 2;
 
@@ -135,6 +135,31 @@ public final class CardCatalog {
 	/** The faction's own cards (without the neutral pool) in catalog file order. */
 	public List<Card> cardsOf(String factionId) {
 		return cards.values().stream().filter(card -> card.faction().equals(factionId)).toList();
+	}
+
+	/**
+	 * The cards a deck of the faction may hold: the faction's own cards, then the neutral pool, each in catalog file
+	 * order; empty for an unknown or non-playable faction.
+	 */
+	public List<Card> pool(String factionId) {
+		if (faction(factionId).filter(Faction::playable).isEmpty()) {
+			return List.of();
+		}
+		List<Card> pool = new ArrayList<>(cardsOf(factionId));
+		cards.values().stream().filter(this::isNeutral).forEach(pool::add);
+		return List.copyOf(pool);
+	}
+
+	/**
+	 * The starter deck of a playable faction as entries (card id and copies, file order), e.g. to seed a player's
+	 * own copy of it.
+	 *
+	 * @throws IllegalArgumentException when the faction does not exist or is not playable
+	 */
+	public List<DeckEntry> deckEntries(String factionId) {
+		Map<String, Integer> copies = new LinkedHashMap<>();
+		deck(factionId).forEach(card -> copies.merge(card.id(), 1, Integer::sum));
+		return copies.entrySet().stream().map(entry -> new DeckEntry(entry.getKey(), entry.getValue())).toList();
 	}
 
 	/**
@@ -360,40 +385,48 @@ public final class CardCatalog {
 				errors.add("talia dla niegrywalnej frakcji '%s'".formatted(factionId));
 				continue;
 			}
-			List<Card> deckCards = new ArrayList<>();
-			int total = 0;
+			List<DeckEntry> entries = new ArrayList<>();
 			for (DeckEntry entry : deck.getValue() != null ? deck.getValue() : List.<DeckEntry>of()) {
 				if (entry == null) {
 					errors.add("talia '%s' ma pustą pozycję".formatted(factionId));
-					continue;
 				}
-				Card card = cards.get(entry.card());
-				if (card == null) {
-					errors.add("talia '%s' wskazuje nieistniejącą kartę '%s'".formatted(factionId, entry.card()));
+				else {
+					entries.add(entry);
 				}
-				else if (!factionId.equals(card.faction()) && !isNonPlayable(factions.get(card.faction()))) {
-					errors.add("talia '%s' zawiera kartę '%s' obcej frakcji '%s'"
-						.formatted(factionId, card.id(), card.faction()));
-				}
-				boolean copiesInRange = entry.copies() >= MIN_COPIES && entry.copies() <= MAX_COPIES;
-				if (!copiesInRange) {
-					errors.add("talia '%s': karta '%s' ma %d kopii, dozwolone %d–%d"
-						.formatted(factionId, entry.card(), entry.copies(), MIN_COPIES, MAX_COPIES));
-				}
-				total += entry.copies();
-				// Expand only valid entries — a typo in copies must not exhaust memory before errors are reported.
-				if (card != null && copiesInRange) {
-					for (int i = 0; i < entry.copies(); i++) {
-						deckCards.add(card);
+			}
+			List<DeckProblem> problems = DeckRules.check(id -> Optional.ofNullable(id).map(factions::get),
+					id -> Optional.ofNullable(id).map(cards::get), factionId, entries);
+			Map<String, Long> copies = DeckRules.copiesByCard(entries);
+			for (DeckProblem problem : problems) {
+				errors.add(describe(problem, factionId, copies, cards));
+			}
+			// Expand only a legal deck: absurd copies must not exhaust memory before the errors are reported.
+			if (problems.isEmpty()) {
+				List<Card> deckCards = new ArrayList<>();
+				copies.forEach((cardId, count) -> {
+					for (long i = 0; i < count; i++) {
+						deckCards.add(cards.get(cardId));
 					}
-				}
+				});
+				expanded.put(factionId, List.copyOf(deckCards));
 			}
-			if (total != MatchRules.DECK_SIZE) {
-				errors.add("talia '%s' ma %d kart, wymagane %d".formatted(factionId, total, MatchRules.DECK_SIZE));
-			}
-			expanded.put(factionId, List.copyOf(deckCards));
 		}
 		return expanded;
+	}
+
+	// The startup error message of a starter deck's problem.
+	private static String describe(DeckProblem problem, String factionId, Map<String, Long> copies,
+			Map<String, Card> cards) {
+		return switch (problem.code()) {
+			case UNKNOWN_FACTION -> "talia dla nieistniejącej frakcji '%s'".formatted(factionId);
+			case UNKNOWN_CARD -> "talia '%s' wskazuje nieistniejącą kartę '%s'".formatted(factionId, problem.cardId());
+			case FOREIGN_CARD -> "talia '%s' zawiera kartę '%s' obcej frakcji '%s'"
+				.formatted(factionId, problem.cardId(), cards.get(problem.cardId()).faction());
+			case COPIES_OUT_OF_RANGE -> "talia '%s': karta '%s' ma %d kopii, dozwolone %d–%d"
+				.formatted(factionId, problem.cardId(), copies.get(problem.cardId()), MIN_COPIES, MAX_COPIES);
+			case WRONG_SIZE -> "talia '%s' ma %d kart, wymagane %d".formatted(factionId,
+					copies.values().stream().mapToLong(Long::longValue).sum(), MatchRules.DECK_SIZE);
+		};
 	}
 
 	// Every text field must have a non-blank value in every supported language.
