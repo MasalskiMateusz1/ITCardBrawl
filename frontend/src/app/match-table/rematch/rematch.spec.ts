@@ -131,12 +131,16 @@ describe('Rematch', () => {
         { code: 'DECK_INVALID', message: 'Talia nie spełnia już zasad gry', problems: [] },
         { status: 409, statusText: 'Conflict' },
       );
+    // The list reloads quietly: the refused deck now comes back invalid.
+    httpTesting
+      .expectOne({ method: 'GET', url: '/api/decks' })
+      .flush(DECKS.map((summary) => ({ ...summary, valid: false })));
     await fixture.whenStable();
 
     expect(root.querySelector('[role="alert"]')?.textContent).toContain(
       'Tej talii nie można już użyć',
     );
-    expect(root.querySelector<HTMLButtonElement>('app-deck-list button')!.disabled).toBe(false);
+    expect(root.querySelector<HTMLButtonElement>('app-deck-list button')!.disabled).toBe(true);
   });
 
   it('offers a retry when the decks fail to load', async () => {

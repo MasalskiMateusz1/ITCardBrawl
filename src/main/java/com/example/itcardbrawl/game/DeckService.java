@@ -17,6 +17,7 @@ import com.example.itcardbrawl.game.deck.DeckEntity;
 import com.example.itcardbrawl.game.deck.DeckOwnerRepository;
 import com.example.itcardbrawl.game.deck.DeckRepository;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,7 +80,11 @@ public class DeckService {
 	 */
 	@Transactional
 	public List<Summary> list(String playerKey, Language language) {
-		claimOwner(playerKey, language);
+		// A seeded player's list is a plain read: the owner row and the starter decks commit together, so once the row
+		// is visible the decks are too. Only a first call claims, locks and seeds.
+		if (!owners.existsById(playerKey)) {
+			claimOwner(playerKey, language);
+		}
 		return decks.findByPlayerKeyOrderByUpdatedAtDescNameAsc(playerKey).stream().map(this::summary).toList();
 	}
 
@@ -207,11 +212,18 @@ public class DeckService {
 
 	private static String validName(String name) {
 		String trimmed = name != null ? name.strip() : "";
-		if (trimmed.isEmpty() || trimmed.codePointCount(0, trimmed.length()) > MAX_NAME_LENGTH) {
+		// Control and format characters (a line break, a zero-width space) would make a name look blank or two
+		// different names look the same.
+		if (trimmed.isEmpty() || trimmed.codePointCount(0, trimmed.length()) > MAX_NAME_LENGTH
+				|| trimmed.codePoints().anyMatch(DeckService::invisible)) {
 			throw new DeckException(DeckException.Reason.DECK_NAME_INVALID,
-					"Nazwa talii musi mieć od 1 do %d znaków".formatted(MAX_NAME_LENGTH));
+					"Nazwa talii musi mieć od 1 do %d znaków, bez znaków niewidocznych".formatted(MAX_NAME_LENGTH));
 		}
 		return trimmed;
+	}
+
+	private static boolean invisible(int codePoint) {
+		return Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.FORMAT;
 	}
 
 	private static DeckException nameTaken() {
@@ -224,7 +236,9 @@ public class DeckService {
 			write.run();
 		}
 		catch (DataIntegrityViolationException ex) {
-			if (ex.getMessage() != null && ex.getMessage().contains(NAME_INDEX)) {
+			// Hibernate's dialect reads the violated constraint's name from the SQL error.
+			if (ex.getCause() instanceof ConstraintViolationException cause
+					&& NAME_INDEX.equalsIgnoreCase(cause.getConstraintName())) {
 				throw nameTaken();
 			}
 			throw ex;

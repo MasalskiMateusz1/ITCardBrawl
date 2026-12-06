@@ -371,12 +371,17 @@ describe('PlayFriend', () => {
       httpTesting
         .expectOne({ method: 'POST', url: '/api/invites' })
         .flush({ code, message: 'Talia', problems: [] }, { status, statusText });
+      // The list reloads quietly, without the refused deck.
+      httpTesting
+        .expectOne({ method: 'GET', url: '/api/decks' })
+        .flush(DECKS.filter((summary) => summary.id !== 'deck-dev'));
       await fixture.whenStable();
 
-      expect(text(notice(element))).toBe(
-        'Tej talii nie można już użyć — odśwież stronę i wybierz inną.',
-      );
+      expect(text(notice(element))).toBe('Tej talii nie można już użyć — wybierz inną.');
       expect(element.querySelector('.code')).toBeNull();
+      expect(decks(element).map((button) => button.getAttribute('aria-label'))).not.toContain(
+        'Zaproś: Developerzy',
+      );
     },
   );
 

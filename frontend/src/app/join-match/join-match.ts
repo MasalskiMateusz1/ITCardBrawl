@@ -108,7 +108,12 @@ export class JoinMatch {
           this.gameService.setStartedMatch(match);
           void this.router.navigateByUrl('/match');
         },
-        error: (error: unknown) => this.error.set(joinError(error)),
+        error: (error: unknown) => {
+          this.error.set(joinError(error));
+          if (isDeckUnavailable(error)) {
+            this.refreshDecks();
+          }
+        },
       });
   }
 
@@ -128,6 +133,17 @@ export class JoinMatch {
           }
         },
       });
+  }
+
+  /**
+   * After the server refused the picked deck (deleted or broken meanwhile, e.g. in another tab), a
+   * quiet reload of the list: the notice stays, and a failed reload keeps the list as it was.
+   */
+  private refreshDecks(): void {
+    this.deckService.list().subscribe({
+      next: (decks) => this.decks.set(decks),
+      error: () => undefined,
+    });
   }
 
   private loadDecks(): void {

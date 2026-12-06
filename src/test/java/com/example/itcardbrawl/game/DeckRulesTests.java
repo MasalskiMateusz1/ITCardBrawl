@@ -113,6 +113,17 @@ class DeckRulesTests {
 	}
 
 	@Test
+	void moreEntriesThanCardsAreOnlyTheWrongSize() {
+		List<DeckEntry> deck = new ArrayList<>();
+		for (int i = 0; i <= MatchRules.DECK_SIZE; i++) {
+			deck.add(new DeckEntry("ghost-" + i, 1));
+		}
+
+		assertThat(DeckRules.check(CATALOG, "developers", deck)).as("31 nieznanych pozycji: bez problemu na każdą")
+			.containsExactly(DeckProblem.of(DeckProblem.Code.WRONG_SIZE));
+	}
+
+	@Test
 	void missingEntriesAreAnEmptyDeck() {
 		assertThat(DeckRules.check(CATALOG, "developers", null)).as("brak pozycji")
 			.containsExactly(DeckProblem.of(DeckProblem.Code.WRONG_SIZE));

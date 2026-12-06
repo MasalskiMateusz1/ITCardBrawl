@@ -39,6 +39,12 @@ public final class DeckRules {
 		if (factions.apply(factionId).filter(Faction::playable).isEmpty()) {
 			problems.add(DeckProblem.of(DeckProblem.Code.UNKNOWN_FACTION));
 		}
+		// Every legal entry has at least one copy, so more entries than cards can never fit: answer without looking at
+		// each one, so an oversized request does not grow a problem per entry.
+		if (entries != null && entries.size() > MatchRules.DECK_SIZE) {
+			problems.add(DeckProblem.of(DeckProblem.Code.WRONG_SIZE));
+			return List.copyOf(problems);
+		}
 		Map<String, Long> copies = copiesByCard(entries);
 		long total = 0;
 		for (Map.Entry<String, Long> entry : copies.entrySet()) {

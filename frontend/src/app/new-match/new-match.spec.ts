@@ -188,20 +188,29 @@ describe('NewMatch', () => {
   it.each([
     ['DECK_INVALID', 409, 'Conflict'],
     ['DECK_NOT_FOUND', 404, 'Not Found'],
-  ] as const)('says the deck is unavailable on %s', async (code, status, statusText) => {
-    const fixture = await renderWithDecks();
-    const element = fixture.nativeElement as HTMLElement;
+  ] as const)(
+    'says the deck is unavailable on %s and reloads the list without it',
+    async (code, status, statusText) => {
+      const fixture = await renderWithDecks();
+      const element = fixture.nativeElement as HTMLElement;
 
-    deck(fixture, 'Graj: Developerzy').click();
-    httpTesting
-      .expectOne({ method: 'POST', url: '/api/matches' })
-      .flush({ code, message: 'Talia', problems: [] }, { status, statusText });
-    await fixture.whenStable();
+      deck(fixture, 'Graj: Developerzy').click();
+      httpTesting
+        .expectOne({ method: 'POST', url: '/api/matches' })
+        .flush({ code, message: 'Talia', problems: [] }, { status, statusText });
+      httpTesting
+        .expectOne({ method: 'GET', url: '/api/decks' })
+        .flush(DECKS.filter((summary) => summary.id !== 'deck-dev'));
+      await fixture.whenStable();
 
-    expect(element.querySelector('app-notice')?.textContent).toContain(
-      'Tej talii nie można już użyć — odśwież stronę i wybierz inną.',
-    );
-  });
+      expect(element.querySelector('app-notice')?.textContent).toContain(
+        'Tej talii nie można już użyć — wybierz inną.',
+      );
+      expect(decks(fixture).map((button) => button.getAttribute('aria-label'))).not.toContain(
+        'Graj: Developerzy',
+      );
+    },
+  );
 
   it('shows a loading status, not the list, until the decks arrive', async () => {
     const fixture = await render();

@@ -220,7 +220,7 @@ export const pl: Messages = {
     empty: 'Nie masz jeszcze żadnej talii.',
     loading: 'Wczytywanie talii…',
     loadFailed: 'Nie udało się wczytać talii — odśwież stronę.',
-    unavailable: 'Tej talii nie można już użyć — odśwież stronę i wybierz inną.',
+    unavailable: 'Tej talii nie można już użyć — wybierz inną.',
   },
   deckEditor: {
     back: 'Moje talie',
@@ -253,7 +253,8 @@ export const pl: Messages = {
     invalidDeck: 'Ta talia nie spełnia już zasad. Popraw ją i zapisz.',
     nameTaken: 'Masz już talię o tej nazwie.',
     deckLimit: 'Masz już najwięcej talii, ile można — usuń którąś, aby dodać nową.',
-    nameInvalid: (maxLength) => `Nazwa talii musi mieć od 1 do ${maxLength} znaków.`,
+    nameInvalid: (maxLength) =>
+      `Nazwa talii musi mieć od 1 do ${maxLength} znaków, bez znaków niewidocznych.`,
     saveFailed: 'Nie udało się zapisać talii — spróbuj ponownie.',
     problem: {
       UNKNOWN_FACTION: 'Ta frakcja nie jest już dostępna.',

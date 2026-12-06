@@ -91,10 +91,22 @@ export class NewMatch {
           // A 401 is handled by authInterceptor, which redirects to /sign-in.
           if (isDeckUnavailable(error)) {
             this.error.set('deckUnavailable');
+            this.refreshDecks();
           } else if (!(error instanceof HttpErrorResponse && error.status === 401)) {
             this.error.set('startMatch');
           }
         },
       });
+  }
+
+  /**
+   * After the server refused the picked deck (deleted or broken meanwhile, e.g. in another tab), a
+   * quiet reload of the list: the notice stays, and a failed reload keeps the list as it was.
+   */
+  private refreshDecks(): void {
+    this.deckService.list().subscribe({
+      next: (decks) => this.decks.set(decks),
+      error: () => undefined,
+    });
   }
 }
