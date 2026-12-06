@@ -19,7 +19,7 @@
       <dt>{{ texts().matchTable.hp }}</dt>
       <dd>{{ hp() }}/{{ maxHp() }}</dd>
     </div>
-    <div class="budget">
+    <div class="budget" [class.tutorial-highlight]="highlightBudget()">
       <dt>{{ texts().matchTable.budget }}</dt>
       <dd>{{ budget().current }}/{{ budget().max }}</dd>
     </div>

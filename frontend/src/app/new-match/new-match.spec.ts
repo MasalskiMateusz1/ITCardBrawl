@@ -120,6 +120,7 @@ const MATCH: MatchView = {
   actions: [],
   fxMs: 0,
   mode: 'COMPUTER',
+  tutorial: null,
 };
 
 describe('NewMatch', () => {

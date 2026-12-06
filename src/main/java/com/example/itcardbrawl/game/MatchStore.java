@@ -30,7 +30,7 @@ public class MatchStore {
 	 * A stored match, who controls its sides and the deadline of the current turn. The deadline lives here, not in
 	 * {@link Match}, so the engine and the simulation stay free of time.
 	 *
-	 * @param mode whether the match is played against the computer or between two players
+	 * @param mode whether the match is played against the computer, between two players or as the tutorial
 	 * @param sides who controls each side; both sides are always present
 	 * @param turnDeadline the moment after which the active side's turn ends automatically; {@code null} when the
 	 * active side is not a player (or the match is finished)
@@ -41,10 +41,11 @@ public class MatchStore {
 	 * @param consecutiveTimeouts per side: how many of that side's turns in a row ended by the deadline
 	 * @param version how many changes {@link MatchStore#update} has stored for this match (0 when saved); publishers
 	 * order outcomes by it, since it follows the commit order
+	 * @param tutorial where the tutorial script is; present exactly when {@code mode} is {@link MatchMode#TUTORIAL}
 	 */
 	public record Entry(Match match, MatchMode mode, Map<Side, Participant> sides, Instant turnDeadline,
 			Map<Side, PendingReplay> pendingReplays, int bonusSeconds, Map<Side, Integer> consecutiveTimeouts,
-			long version) {
+			long version, TutorialProgress tutorial) {
 
 		public Entry {
 			Objects.requireNonNull(match, "match");
@@ -55,21 +56,41 @@ public class MatchStore {
 			}
 			pendingReplays = Map.copyOf(pendingReplays);
 			consecutiveTimeouts = Map.copyOf(consecutiveTimeouts);
+			if ((mode == MatchMode.TUTORIAL) != (tutorial != null)) {
+				throw new IllegalArgumentException(
+						"Postęp samouczka musi być podany dokładnie w partii samouczka, tryb: " + mode);
+			}
 		}
 
-		/** An entry at the start of a turn: nothing pending to replay, no bonus, no timeouts yet. */
+		/**
+		 * An entry at the start of a turn: nothing pending to replay, no bonus, no timeouts yet. Not for a tutorial
+		 * (see {@link #tutorial}).
+		 */
 		public static Entry of(Match match, MatchMode mode, Map<Side, Participant> sides, Instant turnDeadline) {
+			return of(match, mode, sides, turnDeadline, null);
+		}
+
+		private static Entry of(Match match, MatchMode mode, Map<Side, Participant> sides, Instant turnDeadline,
+				TutorialProgress tutorial) {
 			Map<Side, Integer> timeouts = new EnumMap<>(Side.class);
 			for (Side side : Side.values()) {
 				timeouts.put(side, 0);
 			}
-			return new Entry(match, mode, sides, turnDeadline, Map.of(), 0, timeouts, 0);
+			return new Entry(match, mode, sides, turnDeadline, Map.of(), 0, timeouts, 0, tutorial);
 		}
 
 		/** A computer match: the player controls {@link Side#PLAYER}, the computer {@link Side#OPPONENT}. */
 		public static Entry computer(Match match, Participant.Human player, Instant turnDeadline) {
 			return of(match, MatchMode.COMPUTER, Map.of(Side.PLAYER, player, Side.OPPONENT, new Participant.Computer()),
 					turnDeadline);
+		}
+
+		/**
+		 * A tutorial: sides as in {@link #computer}, the script at its start ({@link TutorialProgress#start()}).
+		 */
+		public static Entry tutorial(Match match, Participant.Human player, Instant turnDeadline) {
+			return of(match, MatchMode.TUTORIAL, Map.of(Side.PLAYER, player, Side.OPPONENT, new Participant.Computer()),
+					turnDeadline, TutorialProgress.start());
 		}
 
 		/**
@@ -135,12 +156,13 @@ public class MatchStore {
 		 * pending.
 		 */
 		public Entry withMatch(Match next) {
-			return new Entry(next, mode, sides, turnDeadline, Map.of(), bonusSeconds, consecutiveTimeouts, version);
+			return new Entry(next, mode, sides, turnDeadline, Map.of(), bonusSeconds, consecutiveTimeouts, version,
+					tutorial);
 		}
 
 		/** A new turn (or the end of the match): the given state and deadline, nothing pending, no bonus yet. */
 		public Entry nextTurn(Match next, Instant deadline) {
-			return new Entry(next, mode, sides, deadline, Map.of(), 0, consecutiveTimeouts, version);
+			return new Entry(next, mode, sides, deadline, Map.of(), 0, consecutiveTimeouts, version, tutorial);
 		}
 
 		/** The same state with {@code pending} kept for {@code viewer}'s next read (cleared when it is empty). */
@@ -153,7 +175,8 @@ public class MatchStore {
 			else {
 				next.put(viewer, pending);
 			}
-			return new Entry(match, mode, sides, turnDeadline, next, bonusSeconds, consecutiveTimeouts, version);
+			return new Entry(match, mode, sides, turnDeadline, next, bonusSeconds, consecutiveTimeouts, version,
+					tutorial);
 		}
 
 		/** The same state with {@code side}'s count of turns in a row ended by the deadline set to {@code count}. */
@@ -161,12 +184,19 @@ public class MatchStore {
 			Map<Side, Integer> next = new EnumMap<>(Side.class);
 			next.putAll(consecutiveTimeouts);
 			next.put(side, count);
-			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, next, version);
+			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, next, version, tutorial);
 		}
 
 		// The same entry as the next stored version.
 		private Entry withVersion(long next) {
-			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, consecutiveTimeouts, next);
+			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, consecutiveTimeouts, next,
+					tutorial);
+		}
+
+		/** The same state with the tutorial script at {@code next} (only in a tutorial). */
+		public Entry withTutorial(TutorialProgress next) {
+			return new Entry(match, mode, sides, turnDeadline, pendingReplays, bonusSeconds, consecutiveTimeouts,
+					version, next);
 		}
 
 		/** How many of {@code side}'s turns in a row ended by the deadline. */
@@ -177,7 +207,7 @@ public class MatchStore {
 		/** The deadline extended by {@code seconds}, which are added to the bonus as well. */
 		public Entry withBonus(int seconds) {
 			return new Entry(match, mode, sides, turnDeadline == null ? null : turnDeadline.plusSeconds(seconds),
-					pendingReplays, bonusSeconds + seconds, consecutiveTimeouts, version);
+					pendingReplays, bonusSeconds + seconds, consecutiveTimeouts, version, tutorial);
 		}
 
 	}

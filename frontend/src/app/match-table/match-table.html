@@ -117,6 +117,7 @@
                 class="character"
                 [attr.data-instance-id]="c.item.instanceId"
                 [appFx]="fxCue('OPPONENT', c.item.instanceId)"
+                [class.tutorial-highlight]="highlights().characters.has(c.item.instanceId)"
                 (animate.leave)="leaveCharacter($event)"
                 (mouseenter)="showPreview('OPPONENT', c.item.instanceId, $event)"
                 (mouseleave)="hidePreview()"
@@ -222,7 +223,8 @@
             <button
               type="button"
               class="btn btn-primary btn-md end-turn"
-              [disabled]="busy() || !myTurn()"
+              [class.tutorial-highlight]="highlights().kinds.has('END_TURN')"
+              [disabled]="busy() || !myTurn() || endTurnBlocked()"
               (click)="endTurn()"
             >
               {{ texts().matchTable.endTurn }}
@@ -256,6 +258,7 @@
                 class="character"
                 [attr.data-instance-id]="c.item.instanceId"
                 [appFx]="fxCue('PLAYER', c.item.instanceId)"
+                [class.tutorial-highlight]="highlights().characters.has(c.item.instanceId)"
                 (animate.leave)="leaveCharacter($event)"
                 [class.selected]="selectedAttacker() === c.item.instanceId"
                 (mouseenter)="showPreview('PLAYER', c.item.instanceId, $event)"
@@ -305,6 +308,7 @@
         </div>
         <app-zone-side
           class="side"
+          [class.tutorial-highlight]="highlights().kinds.has('EVENTS')"
           [events]="m.player.activeEvents"
           [expanded]="openOverlay() === 'events-player'"
           (toggled)="toggleEvents('PLAYER')"
@@ -322,6 +326,7 @@
               [class.revealed]="fx.revealing('PLAYER', c.item.instanceId)"
               [style.visibility]="fx.revealing('PLAYER', c.item.instanceId) ? 'hidden' : null"
               [class.drawn]="drawn().has(c.item.instanceId)"
+              [class.tutorial-highlight]="highlights().hand.has(c.item.instanceId)"
               (mouseenter)="showPreview('HAND', c.item.instanceId, $event)"
               (mouseleave)="hidePreview()"
               (focusin)="showPreview('HAND', c.item.instanceId, $event)"
@@ -366,6 +371,7 @@
     <div class="aside left">
       <app-status-panel
         class="status opponent"
+        [class.tutorial-highlight]="highlights().kinds.has('OPPONENT_HERO')"
         [label]="texts().matchTable.opponentStatus"
         [factionId]="m.opponent.faction.id"
         [factionName]="m.opponent.faction.name"
@@ -387,6 +393,22 @@
         (targetHover)="hoverTarget('target', $event)"
       />
       <app-side-cards class="side-cards opponent-cards" [deckCount]="m.opponent.deckCount" />
+      <!-- The mentor at the screen's left edge, clear of the hand and End turn. -->
+      @if (tutorialStep(); as coach) {
+        <app-talking-head placement="board" [heading]="coach.heading">
+          {{ coach.text }}
+          @if (coach.farewell) {
+            <button
+              type="button"
+              class="btn btn-ghost"
+              talkingHeadActions
+              (click)="dismissFarewell()"
+            >
+              {{ texts().tutorial.gotIt }}
+            </button>
+          }
+        </app-talking-head>
+      }
     </div>
 
     <div class="aside right">
@@ -397,7 +419,9 @@
             {{ texts().matchTable.exit }}
           </button>
         } @else {
-          <a class="btn btn-link exit" routerLink="/">{{ texts().matchTable.exit }}</a>
+          <a class="btn btn-link exit" routerLink="/" (click)="exit()">{{
+            texts().matchTable.exit
+          }}</a>
         }
       </div>
 
@@ -441,6 +465,7 @@
         [graveyardOpen]="openOverlay() === 'graveyard-player'"
         (graveyardToggle)="toggleGraveyard('PLAYER')"
         [detailed]="true"
+        [highlightBudget]="highlights().kinds.has('BUDGET')"
         [targetLabel]="playerTargetLabel()"
         [appFx]="fxCue('PLAYER', null)"
         [disabled]="busy()"

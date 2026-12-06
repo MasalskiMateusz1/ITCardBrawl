@@ -52,7 +52,8 @@ class MatchServiceTests {
 	private MatchService service(boolean playerStarts) {
 		MatchEngine engine = new MatchEngine();
 		return new MatchService(new MatchFactory(CATALOG, random(11, playerStarts)), engine,
-				new ComputerOpponent(engine, new PositionEvaluator(), new SplittableRandom(13)), store, clock);
+				new ComputerOpponent(engine, new PositionEvaluator(), new SplittableRandom(13)),
+				new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(17)), store, clock);
 	}
 
 	@Test
@@ -723,6 +724,79 @@ class MatchServiceTests {
 
 		assertThat(service.start(KEY, "developers").mode()).as("zakończona partia PvP nie blokuje")
 			.isEqualTo(MatchMode.COMPUTER);
+	}
+
+	// --- Tutorial ---
+
+	@Test
+	void tutorialReplacesTheComputerMatchAndStartsOnThePlayersTurn() {
+		MatchService service = service(false);
+		Match computer = service.start(KEY, "developers").match();
+
+		MatchOutcome outcome = service.startTutorial(HOST);
+
+		assertThat(outcome.mode()).isEqualTo(MatchMode.TUTORIAL);
+		assertThat(outcome.tutorial()).isEqualTo(TutorialProgress.start());
+		assertThat(outcome.viewer()).isEqualTo(Side.PLAYER);
+		assertThat(outcome.match().activeSide()).isEqualTo(Side.PLAYER);
+		assertThat(outcome.replay()).as("gracz zaczyna, bez tury komputera").isEmpty();
+		assertThat(outcome.turnDeadline()).as("tury ze scenariusza samouczka nie mają terminu").isNull();
+		assertThat(outcome.participants()).containsEntry(Side.PLAYER, HOST)
+			.containsEntry(Side.OPPONENT, new Participant.Computer());
+		assertThat(store.findCurrent(KEY)).containsSame(outcome.match());
+		assertThat(store.find(computer.id())).as("poprzednia partia z komputerem usunięta").isEmpty();
+		assertThat(store.findByPlayer(KEY).orElseThrow().tutorial()).isEqualTo(TutorialProgress.start());
+	}
+
+	@Test
+	void tutorialMoveAdvancesTheStepAndIsKeptInTheOutcome() {
+		MatchService service = service(true);
+		Match match = service.startTutorial(HOST).match();
+		int junior = match.player().hand().stream().filter(card -> card.card().id().equals("dev-junior")).findFirst()
+			.orElseThrow().instanceId();
+
+		MatchOutcome played = service.move(KEY, match.id(), match.turnNumber(), new Move.PlayCard(junior))
+			.orElseThrow();
+
+		assertThat(played.mode()).isEqualTo(MatchMode.TUTORIAL);
+		assertThat(played.tutorial()).as("zagranie Juniora kończy pierwszy krok")
+			.isEqualTo(TutorialProgress.start().withStep(1));
+		assertThat(played.seenBy(Side.OPPONENT).tutorial()).isEqualTo(played.tutorial());
+		assertThat(store.findByPlayer(KEY).orElseThrow().tutorial()).isEqualTo(played.tutorial());
+	}
+
+	@Test
+	void tutorialRejectsMovesOutsideTheStep() {
+		MatchService service = service(true);
+		Match match = service.startTutorial(HOST).match();
+
+		assertThatThrownBy(() -> service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()))
+			.as("koniec tury poza krokiem końca tury")
+			.isInstanceOf(IllegalMoveException.class)
+			.hasMessage("Ten ruch nie jest teraz dostępny w samouczku");
+		assertThat(store.findCurrent(KEY)).containsSame(match);
+	}
+
+	@Test
+	void computerMatchStillUsesTheComputerOpponent() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+
+		MatchOutcome ended = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
+
+		assertThat(ended.tutorial()).isNull();
+		Match computerTurn = new ComputerOpponent(new MatchEngine(), new PositionEvaluator(), new SplittableRandom(13))
+			.playTurn(ended.replay().getFirst());
+		assertThat(ended.match()).as("turę gra zwykły komputer").isEqualTo(computerTurn);
+	}
+
+	@Test
+	void tutorialDoesNotReplaceAPvpMatchInProgress() {
+		MatchService service = service(true);
+		MatchOutcome pvp = service.startPvp(HOST, "developers", GUEST_PLAYER, "testers");
+
+		assertThatThrownBy(() -> service.startTutorial(HOST)).isInstanceOf(PvpMatchInProgressException.class);
+		assertThat(store.findCurrent(KEY)).containsSame(pvp.match());
 	}
 
 	@Test

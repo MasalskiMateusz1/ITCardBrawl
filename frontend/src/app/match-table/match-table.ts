@@ -24,6 +24,7 @@ import {
   BoardCharacter,
   CardType,
   HandCard,
+  HighlightView,
   MatchError,
   MatchMoveRequest,
   MatchPush,
@@ -38,6 +39,8 @@ import { LanguageService } from '../i18n/language.service';
 import { Messages } from '../i18n/messages';
 import { Card } from '../ui/card/card';
 import { Notice } from '../ui/notice/notice';
+import { TalkingHead } from '../ui/talking-head/talking-head';
+import { TutorialProgress } from '../tutorial/tutorial-progress';
 import { ActiveEventsList } from './active-events-list/active-events-list';
 import { AimArrow } from './aim-arrow/aim-arrow';
 import { BoardOverlay } from './board-overlay/board-overlay';
@@ -213,6 +216,7 @@ type Aim = { from: Point; to: Point; locked: boolean };
     ZoneSide,
     LanguageSwitch,
     Notice,
+    TalkingHead,
   ],
   selector: 'app-match-table',
   styleUrl: './match-table.css',
@@ -237,6 +241,7 @@ export class MatchTable {
   protected readonly fx = inject(FxPlayer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly tutorialProgress = inject(TutorialProgress);
 
   protected readonly texts = this.languageService.texts;
   /**
@@ -328,6 +333,67 @@ export class MatchTable {
   protected readonly myTurn = computed(() => {
     const match = this.match();
     return match !== null && match.status === 'IN_PROGRESS' && match.turn.active === 'PLAYER';
+  });
+  /** The tutorial's current step while its script runs (from the server); `null` otherwise. */
+  private readonly tutorial = computed(() => {
+    const match = this.match();
+    return match?.mode === 'TUTORIAL' ? match.tutorial : null;
+  });
+  /** The current tutorial step allows only its own moves: End turn waits for an end-turn step. */
+  protected readonly endTurnBlocked = computed(() => {
+    const tutorial = this.tutorial();
+    return tutorial !== null && !tutorial.endTurnAllowed;
+  });
+  /** The match whose farewell bubble the player dismissed ("Got it"). */
+  private readonly farewellDismissed = signal<string | null>(null);
+  /**
+   * The mentor's bubble for the current tutorial step: only while the player can act (their turn,
+   * nothing in flight or playing back), so it never talks over a replay. The farewell stays until
+   * dismissed; the server drops the step after the next end of turn anyway.
+   */
+  protected readonly tutorialStep = computed(() => {
+    const tutorial = this.tutorial();
+    if (tutorial === null || !this.myTurn() || this.busy()) {
+      return null;
+    }
+    const farewell = tutorial.step === 'FAREWELL';
+    if (farewell && this.farewellDismissed() === this.match()?.matchId) {
+      return null;
+    }
+    const t = this.texts().tutorial;
+    // A step id this build does not know (a newer server) gets no bubble.
+    const steps: Partial<Messages['tutorial']['steps']> = t.steps;
+    const line = steps[tutorial.step];
+    if (line === undefined) {
+      return null;
+    }
+    const round = tutorial.params['round'];
+    return {
+      heading: t.coachHeading(typeof round === 'number' ? round : undefined),
+      text: line(tutorial.params),
+      farewell,
+    };
+  });
+  /**
+   * The elements the shown step talks about, for the `.tutorial-highlight` class bindings: hand
+   * cards and board characters by instance id, and the fixed elements by kind. Empty while no
+   * bubble shows.
+   */
+  protected readonly highlights = computed(() => {
+    const hand = new Set<number>();
+    const characters = new Set<number>();
+    const kinds = new Set<HighlightView['kind']>();
+    const tutorial = this.tutorialStep() === null ? null : this.tutorial();
+    for (const highlight of tutorial?.highlights ?? []) {
+      if (highlight.kind === 'HAND_CARD' && highlight.instanceId !== null) {
+        hand.add(highlight.instanceId);
+      } else if (highlight.kind === 'CHARACTER' && highlight.instanceId !== null) {
+        characters.add(highlight.instanceId);
+      } else {
+        kinds.add(highlight.kind);
+      }
+    }
+    return { hand, characters, kinds };
   });
   /** The reason of the playback step currently shown, as sent by the backend. */
   private readonly replayReason = signal<string | null>(null);
@@ -625,6 +691,13 @@ export class MatchTable {
       connection = this.transport.connection();
       if (previous === 'down' && connection === 'up' && untracked(this.error) === 'moveFailed') {
         untracked(() => this.error.set(null));
+      }
+    });
+    // The player has seen the tutorial through once its farewell step shows: no more lobby prompt.
+    effect(() => {
+      const match = this.match();
+      if (match?.mode === 'TUTORIAL' && match.tutorial?.step === 'FAREWELL') {
+        untracked(() => this.tutorialProgress.markDone());
       }
     });
     // A target button removed while hovered never fires mouseleave: reset once aiming ends.
@@ -1343,6 +1416,18 @@ export class MatchTable {
     this.targetingHover.set(over && (action === 'attack' || action === 'target'));
   }
 
+  /** "Got it" on the farewell bubble: hides it for this match. */
+  protected dismissFarewell(): void {
+    this.farewellDismissed.set(this.match()?.matchId ?? null);
+  }
+
+  /** Exit to the lobby (the link navigates): leaving a tutorial counts as done with it. */
+  protected exit(): void {
+    if (this.match()?.mode === 'TUTORIAL') {
+      this.tutorialProgress.markDone();
+    }
+  }
+
   protected endTurn(): void {
     const match = this.match();
     if (match === null) {
@@ -1360,6 +1445,10 @@ export class MatchTable {
     const match = this.match();
     if (match === null || match.status !== 'IN_PROGRESS') {
       return;
+    }
+    if (match.mode === 'TUTORIAL') {
+      // Giving up the tutorial counts as done with it: the lobby stops prompting.
+      this.tutorialProgress.markDone();
     }
     this.clearSelection();
     this.move({ kind: 'resign', matchId: match.matchId }, undefined, true);
@@ -1836,11 +1925,18 @@ export class MatchTable {
     this.endTurnIfTimeUp();
   }
 
-  /** Sends the end of turn owed by an expired countdown once nothing is in flight. */
+  /**
+   * Sends the end of turn owed by an expired countdown once nothing is in flight. Not while a
+   * tutorial step blocks End turn, which the server would reject: a safety net, since the server
+   * sends the scripted turns without a time limit (and the farewell, the only timed step, allows
+   * ending the turn).
+   */
   private endTurnIfTimeUp(): void {
     if (this.endTurnWhenIdle && this.countdownTurn !== null && !this.busy()) {
       this.endTurnWhenIdle = false;
-      this.endTurn();
+      if (!this.endTurnBlocked()) {
+        this.endTurn();
+      }
     }
   }
 

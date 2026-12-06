@@ -1,3 +1,4 @@
+import { TutorialParams } from '../game/match';
 import { Messages } from './messages';
 
 /** Polish plural of "tura": 1 tura, 2–4 tury (not 12–14), otherwise tur. */
@@ -57,6 +58,79 @@ export const pl: Messages = {
     logoutFailed: 'Nie udało się wylogować — spróbuj ponownie.',
     inviteExpired: 'Zaproszenie wygasło.',
     inviteCancelled: 'Zaproszenie anulowane.',
+  },
+  tutorial: {
+    promptHeading: 'Pierwszy raz? Pokażę Ci, jak grać',
+    promptBody:
+      'Krótka partia z przewodnikiem przeciwko komputerowi: budżet, zagrywanie kart, atak przez Ochronę, wydarzenia i koniec tury. Samouczek zawsze znajdziesz w menu.',
+    play: 'Zagraj w samouczek',
+    skip: 'Pomiń',
+    menuEntry: 'Samouczek',
+    pvpConflict: 'Najpierw dokończ partię ze znajomym.',
+    startFailed: 'Nie udało się rozpocząć samouczka — spróbuj ponownie.',
+    coachHeading: (round) => (round === undefined ? 'Samouczek' : `Samouczek · runda ${round}`),
+    steps: {
+      BUDGET_AND_RUSH: (p) =>
+        'Każda karta kosztuje budżet: to liczba w jej lewym górnym rogu. ' +
+        (num(p, 'budget') === undefined
+          ? ''
+          : `W tej turze masz do wydania ${num(p, 'budget')}. `) +
+        `Zagraj ${quoted(p, 'card', 'postać z Szarżą')}: z Szarżą zaatakuje jeszcze w turze zagrania.`,
+      ATTACK_GUARD: (p) =>
+        `${quoted(p, 'target', 'Ta postać')} ma Ochronę: dopóki stoi, każdy atak musi trafić najpierw w nią. ` +
+        `Zaatakuj ją postacią ${quoted(p, 'card', 'ze stołu')}, która przetrwa wymianę ciosów.`,
+      TARGETED_EVENT: (p) =>
+        'Wydarzenie działa raz i trafia na cmentarz. ' +
+        `Zagraj ${quoted(p, 'card', 'wydarzenie')} na ${quoted(p, 'target', 'Ochronę')}` +
+        (num(p, 'amount') === undefined ? '.' : `, by zadać ${damage(num(p, 'amount')!)}.`),
+      ATTACK_HERO: (p) =>
+        'Ochrona padła, droga wolna. ' +
+        `Zaatakuj przeciwnika bezpośrednio postacią ${quoted(p, 'card', 'gotową do ataku')}: postać z Szarżą atakuje już w turze zagrania.`,
+      END_TURN: (p) => {
+        const draw = num(p, 'draw');
+        const growth = num(p, 'budgetGrowth');
+        return (
+          'To wszystko w tej rundzie. Zakończ turę: przeciwnik wykona ruch' +
+          (draw === undefined ? '' : `, a potem dobierzesz ${cards(draw)}`) +
+          (growth === undefined ? '' : `, a Twój budżet urośnie o ${growth}`) +
+          '.'
+        );
+      },
+      OPPONENT_KEYWORDS: (p) =>
+        (p['onPlayCard'] === undefined
+          ? ''
+          : `Po zagraniu „${p['onPlayCard']}” od razu zadaje Ci obrażenia (Obrażenia po zagraniu). `) +
+        (p['overtimeCard'] === undefined
+          ? ''
+          : `„${p['overtimeCard']}” zadaje Ci obrażenia na koniec każdej tury przeciwnika (Nadgodziny). `) +
+        `Zacznij od karty ${quoted(p, 'card', 'dodającej budżet')}` +
+        (num(p, 'amount') === undefined
+          ? '.'
+          : `: dodaje ${num(p, 'amount')} do budżetu w tej turze.`),
+      HEAL: (p) =>
+        `Zagraj ${quoted(p, 'card', 'postać, która leczy')}: po zagraniu leczy Cię` +
+        (num(p, 'amount') === undefined ? '.' : ` o ${num(p, 'amount')} HP.`),
+      LASTING_EVENT: (p) =>
+        `Niektóre wydarzenia trwają dłużej. Zagraj ${quoted(p, 'card', 'wydarzenie')}` +
+        (num(p, 'amount') === undefined || num(p, 'turns') === undefined
+          ? '. '
+          : `: Twoje postacie dostają +${num(p, 'amount')} ataku na ${turnsFor(num(p, 'turns')!)}. `) +
+        'Aktywne wydarzenia czekają w kolumnie obok Twojego stołu.',
+      ATTACK_BOOSTED: (p) =>
+        'Twoje postacie biją teraz mocniej. ' +
+        `Zaatakuj przeciwnika postacią ${quoted(p, 'card', 'gotową do ataku')}, a potem każdą, która jeszcze może.`,
+      TRAP: (p) =>
+        (p['trapped'] === undefined
+          ? 'Przeciwnik uwięził Twoją postać'
+          : `Przeciwnik uwięził Twoją postać „${p['trapped']}”`) +
+        ': dopóki trwa pułapka, nie zaatakuje. ' +
+        `Użyj postaci ${quoted(p, 'card', 'gotowej do ataku')} i pokonaj ${quoted(p, 'target', 'postać przeciwnika')}.`,
+      OWN_GUARD: (p) =>
+        `Zagraj ${quoted(p, 'card', 'postać z Ochroną')}: ma Ochronę, więc przeciwnik musi zaatakować najpierw ją.`,
+      FAREWELL: () =>
+        'To koniec lekcji! Od teraz komputer gra naprawdę. Dokończ partię i powodzenia.',
+    },
+    gotIt: 'Rozumiem',
   },
   newMatch: {
     chooseFaction: 'Wybierz frakcję',
@@ -292,4 +366,37 @@ function seconds(n: number): string {
     return `${n} sekundy`;
   }
   return `${n} sekund`;
+}
+
+/**
+ * A tutorial step's card name in Polish quotes (the name stays in the nominative whatever the
+ * sentence's case), or `fallback` (a plain description) when the server left it out.
+ */
+function quoted(params: TutorialParams, key: string, fallback: string): string {
+  const value = params[key];
+  return value === undefined ? fallback : `„${value}”`;
+}
+
+/** A tutorial step's numeric param, if the server sent it. */
+function num(params: TutorialParams, key: string): number | undefined {
+  const value = params[key];
+  return typeof value === 'number' ? value : undefined;
+}
+
+/** Polish plural of "obrażenie" in the accusative: 1 obrażenie, 2–4 obrażenia, otherwise obrażeń. */
+function damage(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (n === 1) {
+    return `${n} obrażenie`;
+  }
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${n} obrażenia`;
+  }
+  return `${n} obrażeń`;
+}
+
+/** "na N tur" in the accusative: 1 turę, otherwise as `turns`. */
+function turnsFor(n: number): string {
+  return n === 1 ? `${n} turę` : turns(n);
 }

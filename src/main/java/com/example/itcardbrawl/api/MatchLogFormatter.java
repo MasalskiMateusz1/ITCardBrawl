@@ -80,8 +80,8 @@ public class MatchLogFormatter {
 	}
 
 	// Computer move reason: a factual sentence prefixed "Przeciwnik:" / "Opponent:", from card, target, number only.
-	// The event's side is not checked: MoveExplained is written only by ComputerOpponent, whose viewer is always the
-	// other side.
+	// The event's side is not checked: MoveExplained is written only for the computer (ComputerOpponent, or the
+	// tutorial's scripted opponent), whose viewer is always the other side.
 	private static String moveExplained(MoveExplained e, Language language) {
 		String card = e.card() != null ? name(e.card(), language) : "";
 		String target = e.target() != null ? name(e.target(), language) : "";

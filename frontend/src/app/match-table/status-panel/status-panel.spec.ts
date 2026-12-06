@@ -22,6 +22,7 @@ import { StatusPanel } from './status-panel';
       [graveyardOpen]="graveyardOpen()"
       [detailed]="detailed()"
       [targetLabel]="targetLabel()"
+      [highlightBudget]="highlightBudget()"
       (targeted)="targetedCount = targetedCount + 1"
       (targetHover)="hovers.push($event)"
       (graveyardToggle)="toggleCount = toggleCount + 1"
@@ -37,6 +38,7 @@ class Host {
   readonly graveyardOpen = signal(false);
   readonly detailed = signal(false);
   readonly targetLabel = signal<string | null>(null);
+  readonly highlightBudget = signal(false);
   targetedCount = 0;
   toggleCount = 0;
   hovers: boolean[] = [];
@@ -106,6 +108,18 @@ describe('StatusPanel', () => {
     expect(text(host.querySelector('.name'))).toBe('Grace');
     expect(host.querySelector('img')).toBeNull();
     expect(host.querySelector('span.avatar')).not.toBeNull();
+  });
+
+  it('marks only its budget stat with the tutorial highlight while asked to', async () => {
+    const fixture = await render();
+    const host = panel(fixture);
+    expect(host.querySelector('.tutorial-highlight')).toBeNull();
+
+    fixture.componentInstance.highlightBudget.set(true);
+    await fixture.whenStable();
+
+    const highlighted = Array.from(host.querySelectorAll('.tutorial-highlight'));
+    expect(highlighted).toEqual([host.querySelector('.budget')]);
   });
 
   it('shows the hand count when given', async () => {

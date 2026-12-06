@@ -32,10 +32,12 @@ import com.example.itcardbrawl.game.Language;
 import com.example.itcardbrawl.game.Match;
 import com.example.itcardbrawl.game.MatchEngine;
 import com.example.itcardbrawl.game.MatchRules;
+import com.example.itcardbrawl.game.MatchService;
 import com.example.itcardbrawl.game.MatchSide;
 import com.example.itcardbrawl.game.MatchStore;
 import com.example.itcardbrawl.game.Move;
 import com.example.itcardbrawl.game.MutableClock;
+import com.example.itcardbrawl.game.Participant;
 
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -75,6 +77,9 @@ class MatchControllerTests {
 
 	@Autowired
 	private MutableClock clock;
+
+	@Autowired
+	private MatchService matchService;
 
 	// A fixed clock moved forward by hand; it only ever advances, so the tests sharing the context stay independent.
 	@TestConfiguration
@@ -373,7 +378,7 @@ class MatchControllerTests {
 		// The start response carries no move of its own: a computer turn played first is in the replay.
 		Map<String, Object> view = match.read("$");
 		assertThat(view).containsOnlyKeys("matchId", "version", "status", "turn", "player", "opponent", "result", "log",
-				"replay", "actions", "fxMs", "mode", "rematch");
+				"replay", "actions", "fxMs", "mode", "rematch", "tutorial");
 		assertThat((Object) match.read("$.rematch")).isNull();
 		assertThat((String) match.read("$.mode")).isEqualTo("COMPUTER");
 		List<?> actions = match.read("$.actions");
@@ -655,6 +660,93 @@ class MatchControllerTests {
 			assertThat((Integer) current.read("$.turn.number")).isEqualTo(turn + 2);
 			assertThat((String) current.read("$.turn.active")).isEqualTo("PLAYER");
 		}
+	}
+
+	// --- Tutorial ---
+
+	private MockHttpServletRequestBuilder startTutorial() throws Exception {
+		return csrfPost("/api/matches/tutorial");
+	}
+
+	@Test
+	void tutorialStartReturns201WithStagedBoard() throws Exception {
+		String json = mockMvc.perform(startTutorial().with(newPlayer()))
+			.andExpect(status().isCreated())
+			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+			.andExpect(jsonPath("$.mode").value("TUTORIAL"))
+			.andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+			.andExpect(jsonPath("$.tutorial").isNotEmpty())
+			.andExpect(jsonPath("$.tutorial.step").value("BUDGET_AND_RUSH"))
+			.andExpect(jsonPath("$.tutorial.highlights[*].kind", contains("BUDGET", "HAND_CARD")))
+			.andExpect(jsonPath("$.tutorial.endTurnAllowed").value(false))
+			.andExpect(jsonPath("$.tutorial.params.card").value("Junior Developer"))
+			.andExpect(jsonPath("$.turn.active").value("PLAYER"))
+			.andExpect(jsonPath("$.turn.number").value(7))
+			.andExpect(jsonPath("$.turn.timeLimitSeconds").value(nullValue()))
+			.andExpect(jsonPath("$.replay", hasSize(0)))
+			.andExpect(jsonPath("$.player.faction.id").value("developers"))
+			.andExpect(jsonPath("$.opponent.faction.id").value("testers"))
+			.andExpect(jsonPath("$.player.hp").value(26))
+			.andExpect(jsonPath("$.opponent.hp").value(24))
+			.andExpect(jsonPath("$.player.budget.current").value(4))
+			.andExpect(jsonPath("$.player.budget.max").value(4))
+			.andExpect(jsonPath("$.player.board[*].cardId", contains("dev-fullstack")))
+			.andExpect(jsonPath("$.player.hand[*].cardId", contains("dev-junior", "dev-force-push", "neu-coffee",
+					"neu-rubber-duck", "dev-friday-hotfix")))
+			.andExpect(jsonPath("$.opponent.board[*].cardId", contains("tst-manual", "tst-automation")))
+			.andExpect(jsonPath("$.opponent.handCount").value(4))
+			.andReturn().getResponse().getContentAsString();
+
+		// The first step allows only the RUSH character: the other affordable cards are not playable.
+		List<Boolean> playable = JsonPath.parse(json).read("$.player.hand[*].playable");
+		assertThat(playable).as("grywalny jest tylko Junior").containsExactly(true, false, false, false, false);
+		List<Boolean> canAttack = JsonPath.parse(json).read("$.player.board[*].canAttack");
+		assertThat(canAttack).as("w pierwszym kroku nikt nie atakuje").containsExactly(false);
+	}
+
+	@Test
+	void tutorialReplacesComputerMatchAndBecomesCurrent() throws Exception {
+		RequestPostProcessor player = newPlayer();
+		DocumentContext computer = start(player, "testers");
+		assertThat((Object) computer.read("$.tutorial")).as("partia z komputerem nie ma samouczka").isNull();
+		String computerId = computer.read("$.matchId");
+
+		String json = mockMvc.perform(startTutorial().with(player))
+			.andExpect(status().isCreated())
+			.andReturn().getResponse().getContentAsString();
+		String tutorialId = JsonPath.parse(json).read("$.matchId");
+
+		assertThat(tutorialId).isNotEqualTo(computerId);
+		mockMvc.perform(get("/api/matches/current").with(player))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.matchId").value(tutorialId))
+			.andExpect(jsonPath("$.mode").value("TUTORIAL"))
+			.andExpect(jsonPath("$.tutorial").isNotEmpty())
+			.andExpect(jsonPath("$.player.faction.id").value("developers"));
+	}
+
+	@Test
+	void tutorialWhileInPvpReturns409() throws Exception {
+		String name = "player-" + UUID.randomUUID();
+		String key = "github:" + name;
+		String matchId = matchService.startPvp(new Participant.Human(key, "Ala", null), "developers",
+				new Participant.Human("github:guest-" + UUID.randomUUID(), "Ola", null), "testers").match().id()
+			.toString();
+
+		mockMvc.perform(startTutorial().with(player(name)))
+			.andExpect(status().isConflict());
+		mockMvc.perform(get("/api/matches/current").with(player(name)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.matchId").value(matchId))
+			.andExpect(jsonPath("$.mode").value("PVP"))
+			.andExpect(jsonPath("$.tutorial").value(nullValue()));
+	}
+
+	@Test
+	void tutorialWithoutSignInReturns401() throws Exception {
+		mockMvc.perform(startTutorial())
+			.andExpect(status().isUnauthorized())
+			.andExpect(header().doesNotExist("Location"));
 	}
 
 }

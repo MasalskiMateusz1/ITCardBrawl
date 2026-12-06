@@ -1,3 +1,4 @@
+import { TutorialParams } from '../game/match';
 import { Messages } from './messages';
 
 /** "3 turns in a row timed out", as in the backend's log. */
@@ -44,6 +45,78 @@ export const en: Messages = {
     logoutFailed: 'Could not sign out — please try again.',
     inviteExpired: 'The invite has expired.',
     inviteCancelled: 'Invite cancelled.',
+  },
+  tutorial: {
+    promptHeading: 'New here? Let me show you around',
+    promptBody:
+      'A short guided match against the computer: the budget, playing cards, attacking through a Guard, events and ending your turn. You can always find it in the menu under “Tutorial”.',
+    play: 'Play the tutorial',
+    skip: 'Skip',
+    menuEntry: 'Tutorial',
+    pvpConflict: 'Finish your match with a friend first.',
+    startFailed: 'Could not start the tutorial — please try again.',
+    coachHeading: (round) => (round === undefined ? 'Tutorial' : `Tutorial · round ${round}`),
+    steps: {
+      BUDGET_AND_RUSH: (p) =>
+        'Every card costs budget: the number in its top-left corner. ' +
+        (num(p, 'budget') === undefined
+          ? ''
+          : `You have ${num(p, 'budget')} to spend this turn. `) +
+        `Play ${param(p, 'card', 'a character with Rush')}: with Rush it can attack in the turn it is played.`,
+      ATTACK_GUARD: (p) =>
+        `${param(p, 'target', 'That character')} has Guard: while it stands, every attack must hit it first. ` +
+        `Attack it with ${param(p, 'card', 'your character')}, which survives the exchange.`,
+      TARGETED_EVENT: (p) =>
+        'An event works once and goes to the graveyard. ' +
+        `Play ${param(p, 'card', 'your event')} on ${param(p, 'target', 'the Guard')}` +
+        (num(p, 'amount') === undefined ? '.' : ` to deal ${num(p, 'amount')} damage.`),
+      ATTACK_HERO: (p) =>
+        'The Guard is gone and the way is clear. ' +
+        `Attack the opponent directly with ${param(p, 'card', 'a ready character')}: a character with Rush attacks in the turn it is played.`,
+      END_TURN: (p) => {
+        const draw = num(p, 'draw');
+        const growth = num(p, 'budgetGrowth');
+        return (
+          "That's it for this round. End your turn: the opponent moves" +
+          (draw === undefined ? '' : `, then you draw ${cardsEn(draw)}`) +
+          (growth === undefined ? '' : ` and your budget grows by ${growth}`) +
+          '.'
+        );
+      },
+      OPPONENT_KEYWORDS: (p) =>
+        (p['onPlayCard'] === undefined
+          ? ''
+          : `${p['onPlayCard']} hurt you the moment it was played (Damage on play). `) +
+        (p['overtimeCard'] === undefined
+          ? ''
+          : `${p['overtimeCard']} hits you at the end of every opponent turn (Overtime). `) +
+        `Start with ${param(p, 'card', 'a card that adds budget')}` +
+        (num(p, 'amount') === undefined
+          ? '.'
+          : `: it adds ${num(p, 'amount')} to your budget this turn.`),
+      HEAL: (p) =>
+        `Play ${param(p, 'card', 'a character that heals')}: it heals you` +
+        (num(p, 'amount') === undefined
+          ? ' when played.'
+          : ` for ${num(p, 'amount')} HP when played.`),
+      LASTING_EVENT: (p) =>
+        `Some events last. Play ${param(p, 'card', 'your event')}` +
+        (num(p, 'amount') === undefined || num(p, 'turns') === undefined
+          ? '. '
+          : `: your characters get +${num(p, 'amount')} attack for ${num(p, 'turns')} ${num(p, 'turns') === 1 ? 'turn' : 'turns'}. `) +
+        'Active events wait in the column next to your board.',
+      ATTACK_BOOSTED: (p) =>
+        'Your characters hit harder now. ' +
+        `Attack the opponent with ${param(p, 'card', 'a ready character')}, then with every character that still can.`,
+      TRAP: (p) =>
+        `The opponent trapped your ${param(p, 'trapped', 'character')}: it cannot attack while the trap holds. ` +
+        `Use ${param(p, 'card', 'another character')} instead and take out ${param(p, 'target', 'an enemy character')}.`,
+      OWN_GUARD: (p) =>
+        `Play ${param(p, 'card', 'a character with Guard')}: with Guard, the opponent must attack it first.`,
+      FAREWELL: () =>
+        "That's the lesson! From now on the computer plays for real. Finish the match, and good luck.",
+    },
+    gotIt: 'Got it',
   },
   newMatch: {
     chooseFaction: 'Choose a faction',
@@ -253,3 +326,19 @@ export const en: Messages = {
       'Character damage clears at the end of each turn — a character dies only if it loses all its HP within one turn.',
   },
 };
+
+/** A tutorial step's param as text, or `fallback` when the server left it out. */
+function param(params: TutorialParams, key: string, fallback: string): string {
+  const value = params[key];
+  return value === undefined ? fallback : String(value);
+}
+
+/** A tutorial step's numeric param, if the server sent it. */
+function num(params: TutorialParams, key: string): number | undefined {
+  const value = params[key];
+  return typeof value === 'number' ? value : undefined;
+}
+
+function cardsEn(n: number): string {
+  return `${n} ${n === 1 ? 'card' : 'cards'}`;
+}

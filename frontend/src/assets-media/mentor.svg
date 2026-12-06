@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <!-- The tutorial mentor (original art): a stylised figure with a hoodie, glasses and a headset.
+       Colours are the design tokens' values, baked in: the developers and testers accents and the
+       attack colour; the developers faction tint as the ground; the on-accent colour for lines.
+       (No double hyphens: they are not allowed inside an XML comment.) -->
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#1e3a5f"/>
+      <stop offset="1" stop-color="#0f1e33"/>
+    </radialGradient>
+  </defs>
+  <rect width="160" height="160" fill="url(#glow)"/>
+  <!-- Hoodie -->
+  <path d="M22 160c2-30 22-46 58-46s56 16 58 46z" fill="#4c9aff"/>
+  <path d="M58 116c6 10 14 15 22 15s16-5 22-15c-6-2-14-3-22-3s-16 1-22 3z" fill="#2f6fc4"/>
+  <path d="M68 140l-6 6 6 6M92 140l6 6-6 6M84 136l-8 20" fill="none" stroke="#0e1116" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Neck and head -->
+  <rect x="71" y="96" width="18" height="20" rx="6" fill="#c98b62"/>
+  <circle cx="80" cy="72" r="30" fill="#e0a77a"/>
+  <!-- Hair -->
+  <path d="M50 70c-2-22 12-36 32-36 18 0 30 12 29 32-6-10-16-14-30-14-12 0-22 6-31 18z" fill="#2a313c"/>
+  <!-- Glasses -->
+  <g fill="none" stroke="#0e1116" stroke-width="3">
+    <rect x="58" y="66" width="18" height="13" rx="5"/>
+    <rect x="84" y="66" width="18" height="13" rx="5"/>
+    <path d="M76 71h8"/>
+  </g>
+  <circle cx="67" cy="72.5" r="2.6" fill="#0e1116"/>
+  <circle cx="93" cy="72.5" r="2.6" fill="#0e1116"/>
+  <!-- Smile -->
+  <path d="M70 87c6 5 14 5 20 0" fill="none" stroke="#7a3f2a" stroke-width="3" stroke-linecap="round"/>
+  <!-- Headset -->
+  <path d="M46 72c0-24 15-40 34-40s34 16 34 40" fill="none" stroke="#ff9f43" stroke-width="6" stroke-linecap="round"/>
+  <rect x="40" y="64" width="12" height="20" rx="5" fill="#ff9f43"/>
+  <rect x="108" y="64" width="12" height="20" rx="5" fill="#ff9f43"/>
+  <path d="M46 84c0 10 8 15 20 14" fill="none" stroke="#ff9f43" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="68" cy="98" r="4" fill="#ffd166"/>
+</svg>

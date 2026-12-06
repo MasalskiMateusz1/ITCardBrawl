@@ -5,12 +5,18 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, Player } from '../auth.service';
 import { FakeMatchTransport } from '../game/fake-match-transport';
+import { GameService } from '../game/game.service';
+import { MatchView } from '../game/match';
 import { MatchTransport } from '../game/match-transport';
 import { RULES } from '../game/rules';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
+import { provideTestDialog } from '../testing/dialog-test-helper';
+import { TUTORIAL_STORAGE_KEY, TutorialProgress } from '../tutorial/tutorial-progress';
 import { Lobby } from './lobby';
 
 describe('Lobby', () => {
+  provideTestDialog();
+
   let httpTesting: HttpTestingController;
   let transport: FakeMatchTransport;
 
@@ -230,6 +236,137 @@ describe('Lobby', () => {
     const last = links[links.length - 1];
     expect(last?.textContent?.trim()).toBe('Zasady gry');
     expect(last?.getAttribute('href')).toBe('/rules');
+  });
+
+  describe('tutorial', () => {
+    const TUTORIAL = { id: 'tutorial-1', mode: 'TUTORIAL' } as unknown as MatchView;
+
+    function prompt(element: HTMLElement): HTMLDialogElement | null {
+      return element.querySelector('app-tutorial-prompt dialog');
+    }
+
+    function menuEntry(element: HTMLElement): HTMLButtonElement {
+      return element.querySelector<HTMLButtonElement>('nav button.tutorial')!;
+    }
+
+    it('prompts a first-timer with nothing to resume', async () => {
+      const dialog = prompt((await render(false)).nativeElement as HTMLElement);
+
+      expect(dialog?.open).toBe(true);
+      expect(dialog?.getAttribute('aria-label')).toBe('Pierwszy raz? Pokażę Ci, jak grać');
+    });
+
+    it('does not prompt once the tutorial is done or skipped', async () => {
+      localStorage.setItem(TUTORIAL_STORAGE_KEY, 'done');
+
+      expect(prompt((await render(false)).nativeElement as HTMLElement)).toBeNull();
+    });
+
+    it('does not prompt a player with a match to resume', async () => {
+      const element = (await render(true)).nativeElement as HTMLElement;
+
+      expect(prompt(element)).toBeNull();
+      expect(element.querySelector('a[href="/match"]')).not.toBeNull();
+    });
+
+    it('marks the tutorial done when the player skips the prompt', async () => {
+      const element = (await render(false)).nativeElement as HTMLElement;
+
+      prompt(element)!.querySelector<HTMLButtonElement>('button.skip')!.click();
+
+      expect(prompt(element)?.open).toBe(false);
+      expect(TestBed.inject(TutorialProgress).done()).toBe(true);
+    });
+
+    it('lists the tutorial in the menu after the match with a friend and before the rules', async () => {
+      localStorage.setItem(TUTORIAL_STORAGE_KEY, 'done');
+      const element = (await render()).nativeElement as HTMLElement;
+
+      const entries = Array.from(element.querySelectorAll('nav > *')).map((entry) =>
+        entry.textContent?.trim(),
+      );
+      expect(entries).toEqual(['Nowa partia', 'Zagraj ze znajomym', 'Samouczek', 'Zasady gry']);
+      expect(menuEntry(element).classList).toContain('btn-secondary');
+      expect(menuEntry(element).classList).toContain('btn-md');
+    });
+
+    it('starts the tutorial from the menu entry and opens it on the table', async () => {
+      localStorage.setItem(TUTORIAL_STORAGE_KEY, 'done');
+      const navigateByUrl = vi
+        .spyOn(TestBed.inject(Router), 'navigateByUrl')
+        .mockResolvedValue(true);
+      const fixture = await render();
+      const element = fixture.nativeElement as HTMLElement;
+
+      menuEntry(element).click();
+      await fixture.whenStable();
+      expect(menuEntry(element).disabled).toBe(true);
+      const request = httpTesting.expectOne({ method: 'POST', url: '/api/matches/tutorial' });
+      request.flush(TUTORIAL);
+      await fixture.whenStable();
+
+      expect(navigateByUrl).toHaveBeenCalledWith('/match');
+      expect(TestBed.inject(GameService).takeStartedMatch()).toEqual(TUTORIAL);
+      expect(menuEntry(element).disabled).toBe(false);
+    });
+
+    it('starts the tutorial from the prompt without marking it done', async () => {
+      const navigateByUrl = vi
+        .spyOn(TestBed.inject(Router), 'navigateByUrl')
+        .mockResolvedValue(true);
+      const element = (await render(false)).nativeElement as HTMLElement;
+
+      prompt(element)!.querySelector<HTMLButtonElement>('button.play')!.click();
+      httpTesting.expectOne({ method: 'POST', url: '/api/matches/tutorial' }).flush(TUTORIAL);
+
+      expect(prompt(element)?.open).toBe(false);
+      expect(navigateByUrl).toHaveBeenCalledWith('/match');
+      expect(TestBed.inject(GameService).takeStartedMatch()).toEqual(TUTORIAL);
+      expect(TestBed.inject(TutorialProgress).done()).toBe(false);
+    });
+
+    it('warns and stays in the lobby while a match with a friend is on (409)', async () => {
+      localStorage.setItem(TUTORIAL_STORAGE_KEY, 'done');
+      const navigateByUrl = vi
+        .spyOn(TestBed.inject(Router), 'navigateByUrl')
+        .mockResolvedValue(true);
+      const fixture = await render();
+      const element = fixture.nativeElement as HTMLElement;
+
+      menuEntry(element).click();
+      httpTesting
+        .expectOne({ method: 'POST', url: '/api/matches/tutorial' })
+        .flush('Gracz jest w trakcie partii z innym graczem', {
+          status: 409,
+          statusText: 'Conflict',
+        });
+      await fixture.whenStable();
+
+      const notice = element.querySelector('app-notice');
+      expect(notice?.classList).toContain('warning');
+      expect(notice?.getAttribute('role')).toBe('alert');
+      expect(notice?.textContent).toContain('Najpierw dokończ partię ze znajomym.');
+      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(menuEntry(element).disabled).toBe(false);
+    });
+
+    it('shows a danger notice when the tutorial fails to start otherwise', async () => {
+      localStorage.setItem(TUTORIAL_STORAGE_KEY, 'done');
+      const fixture = await render();
+      const element = fixture.nativeElement as HTMLElement;
+
+      menuEntry(element).click();
+      httpTesting
+        .expectOne({ method: 'POST', url: '/api/matches/tutorial' })
+        .flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+      await fixture.whenStable();
+
+      const notice = element.querySelector('app-notice');
+      expect(notice?.classList).toContain('danger');
+      expect(notice?.textContent).toContain(
+        'Nie udało się rozpocząć samouczka — spróbuj ponownie.',
+      );
+    });
   });
 
   describe('after the invite screen sent the host back', () => {

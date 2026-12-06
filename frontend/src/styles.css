@@ -172,6 +172,25 @@
 
   /* Card back: deck piles, the opponent's hand and the face-down side of a drawn card. */
   --card-back: url('./assets-media/card-back.svg');
+
+  /*
+   * Tutorial (ui/talking-head, the lobby prompt, the board's highlights): the mentor's portrait,
+   * the speech bubble beside it and the ring around the element a step talks about.
+   */
+  --mentor-portrait: url('./assets-media/mentor.svg');
+  --talking-head-portrait-dialog: 112px;
+  --talking-head-portrait-board: 72px;
+  --color-bubble: var(--color-raised);
+  --color-bubble-border: var(--color-border-strong);
+  /* The side of the square that, turned 45°, makes the bubble's tail toward the portrait. */
+  --bubble-tail: 14px;
+  --layout-talking-head-board: 420px;
+  /* The lobby's first-time prompt: the dialog's width and the dimmed page behind it. */
+  --layout-tutorial-prompt: 640px;
+  --color-backdrop: rgba(11, 13, 17, 0.72);
+  --color-highlight: var(--color-attack);
+  --color-highlight-glow: rgba(255, 209, 102, 0.45);
+  --highlight-ring: 3px;
 }
 
 /*
@@ -368,6 +387,32 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .loading {
+    animation: none;
+  }
+}
+
+/*
+ * Tutorial highlight: the board elements the mentor's current step talks about (hand and board
+ * cards, End turn, the events column, a status panel, the budget). Global, so the match table marks
+ * them with a class binding alone. The glow breathes, and stands still for users who ask for
+ * reduced motion; a component's own radius (and its FX animations) win over this class.
+ */
+.tutorial-highlight {
+  border-radius: var(--radius-card-compact);
+  outline: var(--highlight-ring) solid var(--color-highlight);
+  outline-offset: var(--highlight-ring);
+  box-shadow: 0 0 var(--space-5) var(--color-highlight-glow);
+  animation: tutorial-highlight-glow 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes tutorial-highlight-glow {
+  to {
+    box-shadow: 0 0 var(--space-2) var(--color-highlight-glow);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-highlight {
     animation: none;
   }
 }

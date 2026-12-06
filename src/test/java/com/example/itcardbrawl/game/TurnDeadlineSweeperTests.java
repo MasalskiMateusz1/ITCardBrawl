@@ -40,7 +40,8 @@ class TurnDeadlineSweeperTests {
 
 	// The player (host) always starts; shuffling from a fixed seed.
 	private final MatchService service = new MatchService(new MatchFactory(CATALOG, playerStarts()), new MatchEngine(),
-			new ComputerOpponent(new MatchEngine(), new PositionEvaluator(), new SplittableRandom(13)), store, clock,
+			new ComputerOpponent(new MatchEngine(), new PositionEvaluator(), new SplittableRandom(13)),
+			new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(17)), store, clock,
 			event -> {
 				if (event instanceof TurnTimedOut timeout) {
 					events.add(timeout);

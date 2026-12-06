@@ -1,4 +1,4 @@
-import { AbilityKeyword, CardType } from '../game/match';
+import { AbilityKeyword, CardType, TutorialParams, TutorialStepId } from '../game/match';
 
 /** Every user-visible UI text, grouped per screen. Each language must provide all of them. */
 export interface Messages {
@@ -47,6 +47,28 @@ export interface Messages {
     /** Shown after the waiting screen sent the host back: the invite expired or was cancelled. */
     inviteExpired: string;
     inviteCancelled: string;
+  };
+  /** The guided tutorial: the lobby's first-time prompt and menu entry. */
+  tutorial: {
+    /** The mentor's prompt (a modal dialog on a first lobby visit). */
+    promptHeading: string;
+    promptBody: string;
+    play: string;
+    skip: string;
+    /** The lobby menu entry. */
+    menuEntry: string;
+    /** 409: the player is in a match against another player. */
+    pvpConflict: string;
+    startFailed: string;
+    /** The mentor on the match table: the heading names the lesson's round (none in the farewell). */
+    coachHeading: (round: number | undefined) => string;
+    /**
+     * The mentor's line for each step, built from the step's params (card names and rule numbers
+     * come from the server, never literals here). A param the server left out is talked around.
+     */
+    steps: Record<TutorialStepId, (params: TutorialParams) => string>;
+    /** Hides the farewell bubble. */
+    gotIt: string;
   };
   newMatch: {
     /** Also the legend of the rematch faction picker. */

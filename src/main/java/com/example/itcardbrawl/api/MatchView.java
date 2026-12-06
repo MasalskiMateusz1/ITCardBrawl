@@ -37,15 +37,28 @@ import com.example.itcardbrawl.game.Target;
  * request language; match and card identifiers do not depend on the language. {@code mode} tells a match against the
  * computer from one between two players. {@code version} is the version of the stored match entry the view was rendered
  * from ({@link com.example.itcardbrawl.game.MatchOutcome#version()}), so the SPA can order views from any source (REST
- * responses and STOMP pushes); views built without an outcome carry 0.
+ * responses and STOMP pushes); views built without an outcome carry 0. {@code tutorial} is the current tutorial step
+ * while a {@link MatchMode#TUTORIAL} match's script runs, {@code null} otherwise.
  */
 public record MatchView(UUID matchId, long version, Match.Status status, TurnView turn, PlayerView player,
 		OpponentView opponent, ResultView result, List<LogEntryView> log, List<ReplayStepView> replay, List<ActionView> actions, int fxMs,
-		MatchMode mode, RematchService.View rematch) {
+		MatchMode mode, RematchService.View rematch, TutorialView tutorial) {
 
 	MatchView withRematch(RematchService.View offer) {
 		return new MatchView(matchId, version, status, turn, player, opponent, result, log, replay, actions, fxMs, mode,
-				offer);
+				offer, tutorial);
+	}
+
+	MatchView withTutorial(TutorialView step) {
+		return new MatchView(matchId, version, status, turn, player, opponent, result, log, replay, actions, fxMs, mode,
+				rematch, step);
+	}
+
+	/** The same view with no turn limit (a tutorial's scripted turns are untimed). */
+	MatchView withoutTimeLimit() {
+		TurnView untimed = new TurnView(turn.number(), turn.active(), null, 0);
+		return new MatchView(matchId, version, status, untimed, player, opponent, result, log, replay, actions, fxMs,
+				mode, rematch, tutorial);
 	}
 
 	/** The number of visible log entries sent (FX-only events do not count). */
@@ -105,7 +118,7 @@ public record MatchView(UUID matchId, long version, Match.Status status, TurnVie
 							i == 0 ? replayBaseLogSize : replay.get(i - 1).log().size(), dropped, viewer, humanSides,
 							opponentProfile, catalog, formatter, language))
 					.toList(),
-				actions, actions.stream().mapToInt(ActionView::durationMs).sum(), mode, null);
+				actions, actions.stream().mapToInt(ActionView::durationMs).sum(), mode, null, null);
 	}
 
 	/**
