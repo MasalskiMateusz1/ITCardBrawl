@@ -24,6 +24,7 @@ import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.AbstractSubscribableChannel;
@@ -165,6 +166,24 @@ final class ChannelStompClient implements AutoCloseable {
 		accessor.setDestination(destination);
 		accessor.setSubscriptionId("sub-" + subscriptions++);
 		inbound.send(MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()));
+	}
+
+	/**
+	 * Waits until the broker holds this session's subscription to the user destination {@code userDestination}
+	 * (e.g. {@code /user/queue/match}). SUBSCRIBE frames are handled on the inbound channel's thread pool, so a push
+	 * published right after {@link #subscribe} (e.g. by the deadline sweep, which runs on the test thread) could
+	 * otherwise find no subscriber and be dropped.
+	 */
+	void awaitSubscribed(SimpleBrokerMessageHandler broker, String userDestination) throws InterruptedException {
+		// DefaultUserDestinationResolver: a session's /user/queue/x subscription is /queue/x-user<sessionId>.
+		SimpMessageHeaderAccessor accessor = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+		accessor.setDestination(userDestination.substring("/user".length()) + "-user" + sessionId);
+		Message<byte[]> probe = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+		long deadline = System.nanoTime() + RECEIVE_TIMEOUT.toNanos();
+		while (broker.getSubscriptionRegistry().findSubscriptions(probe).isEmpty()) {
+			assertThat(System.nanoTime() < deadline).as("subskrypcja " + userDestination + " zarejestrowana").isTrue();
+			TimeUnit.MILLISECONDS.sleep(5);
+		}
 	}
 
 	/** A SEND frame with a JSON body and, when not {@code null}, an {@code Accept-Language} header. */

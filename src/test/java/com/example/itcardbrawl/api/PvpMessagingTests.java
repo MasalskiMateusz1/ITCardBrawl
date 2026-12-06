@@ -39,6 +39,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.messaging.simp.SimpMessageType;
+import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.support.AbstractSubscribableChannel;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -61,6 +62,9 @@ class PvpMessagingTests {
 
 	@Autowired
 	private ApplicationEventPublisher events;
+
+	@Autowired
+	private SimpleBrokerMessageHandler broker;
 
 	@Autowired
 	private MatchService matchService;
@@ -478,6 +482,9 @@ class PvpMessagingTests {
 		client.connect("github", "player-" + UUID.randomUUID(), "Gracz");
 		client.subscribe("/user/queue/match");
 		client.subscribe("/user/queue/errors");
+		// Pushes published on the test thread (the deadline sweep) must find both subscriptions in place.
+		client.awaitSubscribed(broker, "/user/queue/match");
+		client.awaitSubscribed(broker, "/user/queue/errors");
 		return client;
 	}
 
