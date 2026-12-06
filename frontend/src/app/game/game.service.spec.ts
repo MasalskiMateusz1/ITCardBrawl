@@ -24,7 +24,7 @@ describe('GameService', () => {
     const view = {
       matchId: 'tutorial-1',
       mode: 'TUTORIAL',
-      tutorial: { step: 'INTRO', highlights: [], endTurnAllowed: true, params: {} },
+      tutorial: { step: 'BUDGET_AND_RUSH', highlights: [], endTurnAllowed: false, params: {} },
     } as unknown as MatchView;
     let received: MatchView | undefined;
 

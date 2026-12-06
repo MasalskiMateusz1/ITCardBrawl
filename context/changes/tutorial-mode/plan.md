@@ -540,31 +540,31 @@ None. The store is in memory, so existing matches disappear on deploy. `MatchVie
 
 #### Automated
 
-- [x] 1.1 Backend tests pass: `./mvnw -B verify`
-- [x] 1.2 Controller tests cover `POST /api/matches/tutorial` (201 staged TUTORIAL view, 409 in PvP, 401 signed out)
-- [x] 1.3 `TutorialScriptTests` checks the staged match (unique ids, deck totals, GUARD and OVERTIME on the opponent board)
-- [x] 1.4 Starting a tutorial replaces a computer match and becomes the current match
-- [x] 1.5 `BackendRoutesTests` still pass
-- [x] 1.6 Frontend tests pass, including `startTutorial` in `game.service.spec.ts`
-- [x] 1.7 Production build passes: `npm run build`
+- [x] 1.1 Backend tests pass: `./mvnw -B verify` — 89a488a
+- [x] 1.2 Controller tests cover `POST /api/matches/tutorial` (201 staged TUTORIAL view, 409 in PvP, 401 signed out) — 89a488a
+- [x] 1.3 `TutorialScriptTests` checks the staged match (unique ids, deck totals, GUARD and OVERTIME on the opponent board) — 89a488a
+- [x] 1.4 Starting a tutorial replaces a computer match and becomes the current match — 89a488a
+- [x] 1.5 `BackendRoutesTests` still pass — 89a488a
+- [x] 1.6 Frontend tests pass, including `startTutorial` in `game.service.spec.ts` — 89a488a
+- [x] 1.7 Production build passes: `npm run build` — 89a488a
 
 #### Manual
 
-- [x] 1.8 `POST /api/matches/tutorial` returns the staged board with mode TUTORIAL
+- [x] 1.8 `POST /api/matches/tutorial` returns the staged board with mode TUTORIAL — 89a488a
 
 ### Phase 2: Scripted lesson
 
 #### Automated
 
-- [ ] 2.1 Backend tests pass: `./mvnw -B verify`
-- [ ] 2.2 `TutorialWalkthroughTests` plays the whole script with keyword coverage, no skipped scripted move, FAREWELL then null, HP lead at the hand-over
-- [ ] 2.3 Timeout mid-round: the opponent passes, the step repeats, three timeouts abandon, an impossible step is skipped
-- [ ] 2.4 Tutorial view legality flags equal the step's allowed moves; `tutorial` is null for COMPUTER and PVP
-- [ ] 2.5 Non-tutorial computer matches still use `ComputerOpponent`
+- [x] 2.1 Backend tests pass: `./mvnw -B verify`
+- [x] 2.2 `TutorialWalkthroughTests` plays the whole script with keyword coverage, no skipped scripted move, FAREWELL then null, HP lead at the hand-over
+- [x] 2.3 Timeout mid-round: the opponent passes, the step repeats, three timeouts abandon, an impossible step is skipped
+- [x] 2.4 Tutorial view legality flags equal the step's allowed moves; `tutorial` is null for COMPUTER and PVP
+- [x] 2.5 Non-tutorial computer matches still use `ComputerOpponent`
 
 #### Manual
 
-- [ ] 2.6 Only the step's moves are playable over STOMP, and the scripted captions read well in PL and EN
+- [x] 2.6 Only the step's moves are playable over STOMP, and the scripted captions read well in PL and EN
 
 ### Phase 3: Lobby offer
 

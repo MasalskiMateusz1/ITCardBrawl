@@ -36,6 +36,11 @@ import org.springframework.stereotype.Component;
  * deadline is published as a {@link TurnTimedOut} event, so the other players of the match can be told. A side whose
  * turns end by the deadline {@link MatchRules#ABANDON_AFTER_TIMEOUTS} times in a row abandons the match; ending a turn
  * itself resets its count.
+ *
+ * <p>In a tutorial ({@link MatchMode#TUTORIAL}) with its script running, only the moves of the current step
+ * ({@link TutorialScript}) are accepted, the end of the turn included; each accepted move moves the script on, and the
+ * opponent plays the scripted rounds until the script hands over to the normal computer. Turns ended by the deadline
+ * are not gated: they keep the step (the opponent only passes), unless the step was the end of the turn.
  */
 @Component
 public class MatchService {
@@ -94,7 +99,7 @@ public class MatchService {
 		Entry entry = Entry.computer(match, player, null);
 		List<Match> replay = List.of();
 		if (!entry.isHuman(match.activeSide())) {
-			List<Match> steps = opponent.playTurnSteps(match);
+			List<Match> steps = opponentTurn(entry.tutorial(), false, match);
 			replay = withFirst(match, steps);
 			match = steps.isEmpty() ? match : steps.getLast();
 		}
@@ -116,7 +121,8 @@ public class MatchService {
 		requireNotInPvp(player.playerKey());
 		Match match = tutorial.start();
 		Entry entry = Entry.tutorial(match, player, null);
-		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()));
+		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()))
+			.withTutorial(tutorial.settle(match, entry.tutorial()));
 		store.save(entry);
 		events.publishEvent(new RematchService.Started(entry.playerKeys()));
 		return outcome(entry, Side.PLAYER, List.of(), 0, NO_MOVE);
@@ -237,16 +243,21 @@ public class MatchService {
 			if (match.turnNumber() != turn) {
 				throw new StaleMoveException("Ruch dotyczy innej tury niż bieżąca");
 			}
+			TutorialProgress progress = current.tutorial();
+			if (progress != null && !tutorial.allows(match, progress, move)) {
+				throw new IllegalMoveException("Ten ruch nie jest teraz dostępny w samouczku");
+			}
 			if (move instanceof Move.EndTurn) {
 				// The side ended its turn itself: its run of turns ended by the deadline is over.
 				return endTurn(current.withTimeouts(side, 0), side, now, replay, replayBase, moveBase);
 			}
 			moveBase.set(match.log().size());
 			Match after = engine.apply(match, side, move);
-			if (!current.isHumanTurn(after)) {
-				return current.nextTurn(after, null);
+			Entry moved = progress == null ? current : current.withTutorial(tutorial.afterMove(after, progress));
+			if (!moved.isHumanTurn(after)) {
+				return moved.nextTurn(after, null);
 			}
-			Entry next = current.withMatch(after);
+			Entry next = moved.withMatch(after);
 			return move instanceof Move.PlayCard ? next.withBonus(cardPlayBonus(next.bonusSeconds())) : next;
 		});
 		if (timedOut.get()) {
@@ -390,20 +401,39 @@ public class MatchService {
 	// the turn finishes the match (the OVERTIME of the side ending it), or the next side is a player (PvP) — the
 	// end-of-turn fragment (OVERTIME, expiring events, the next turn's start) becomes the response's actions instead
 	// (moveBase), so every player's SPA animates it; the next player's deadline allows for its playback.
+	// In a tutorial the end of the turn also moves the script on (TutorialScript.endTurn): a completed round makes the
+	// opponent play its scripted round, and the progress is settled for the player's next turn.
 	private Entry endTurn(Entry entry, Side side, Instant now, AtomicReference<List<Match>> replay,
 			AtomicInteger replayBase, AtomicInteger moveBase) {
 		Match match = entry.match();
 		replayBase.set(match.log().size());
 		Match after = engine.apply(match, side, new Move.EndTurn());
+		TutorialProgress progress = entry.tutorial();
+		boolean roundComplete = false;
+		if (progress != null) {
+			TutorialScript.TurnEnd turnEnd = tutorial.endTurn(progress);
+			progress = turnEnd.progress();
+			roundComplete = turnEnd.roundComplete();
+		}
 		if (after.status() == Status.IN_PROGRESS && !entry.isHuman(after.activeSide())) {
-			List<Match> steps = opponent.playTurnSteps(after);
+			List<Match> steps = opponentTurn(progress, roundComplete, after);
 			replay.set(withFirst(after, steps));
 			after = steps.isEmpty() ? after : steps.getLast();
 		}
 		else {
 			moveBase.set(match.log().size());
 		}
-		return entry.nextTurn(after, deadline(entry, after, replay.get(), replayBase.get(), moveBase.get(), now));
+		Entry next = entry.nextTurn(after, deadline(entry, after, replay.get(), replayBase.get(), moveBase.get(), now));
+		return progress == null ? next : next.withTutorial(tutorial.settle(after, progress));
+	}
+
+	// The computer's turn: the tutorial's scripted round while its script runs (a mere end of the turn when the
+	// player's round is not complete), the normal computer otherwise.
+	private List<Match> opponentTurn(TutorialProgress progress, boolean roundComplete, Match match) {
+		if (tutorial.scriptsOpponent(progress)) {
+			return tutorial.opponentRound(match, progress.completedRounds(), roundComplete);
+		}
+		return opponent.playTurnSteps(match);
 	}
 
 	private static boolean expired(Entry entry, Instant now) {

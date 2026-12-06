@@ -53,7 +53,7 @@ class MatchServiceTests {
 		MatchEngine engine = new MatchEngine();
 		return new MatchService(new MatchFactory(CATALOG, random(11, playerStarts)), engine,
 				new ComputerOpponent(engine, new PositionEvaluator(), new SplittableRandom(13)),
-				new TutorialScript(CATALOG, new SplittableRandom(17)), store, clock);
+				new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(17)), store, clock);
 	}
 
 	@Test
@@ -749,16 +749,45 @@ class MatchServiceTests {
 	}
 
 	@Test
-	void tutorialProgressIsKeptAcrossMoves() {
+	void tutorialMoveAdvancesTheStepAndIsKeptInTheOutcome() {
+		MatchService service = service(true);
+		Match match = service.startTutorial(HOST).match();
+		int junior = match.player().hand().stream().filter(card -> card.card().id().equals("dev-junior")).findFirst()
+			.orElseThrow().instanceId();
+
+		MatchOutcome played = service.move(KEY, match.id(), match.turnNumber(), new Move.PlayCard(junior))
+			.orElseThrow();
+
+		assertThat(played.mode()).isEqualTo(MatchMode.TUTORIAL);
+		assertThat(played.tutorial()).as("zagranie Juniora kończy pierwszy krok")
+			.isEqualTo(TutorialProgress.start().withStep(1));
+		assertThat(played.seenBy(Side.OPPONENT).tutorial()).isEqualTo(played.tutorial());
+		assertThat(store.findByPlayer(KEY).orElseThrow().tutorial()).isEqualTo(played.tutorial());
+	}
+
+	@Test
+	void tutorialRejectsMovesOutsideTheStep() {
 		MatchService service = service(true);
 		Match match = service.startTutorial(HOST).match();
 
+		assertThatThrownBy(() -> service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()))
+			.as("koniec tury poza krokiem końca tury")
+			.isInstanceOf(IllegalMoveException.class)
+			.hasMessage("Ten ruch nie jest teraz dostępny w samouczku");
+		assertThat(store.findCurrent(KEY)).containsSame(match);
+	}
+
+	@Test
+	void computerMatchStillUsesTheComputerOpponent() {
+		MatchService service = service(true);
+		Match match = service.start(KEY, "developers").match();
+
 		MatchOutcome ended = service.move(KEY, match.id(), match.turnNumber(), new Move.EndTurn()).orElseThrow();
 
-		assertThat(ended.mode()).isEqualTo(MatchMode.TUTORIAL);
-		assertThat(ended.tutorial()).as("postęp samouczka przechodzi przez turę komputera")
-			.isEqualTo(TutorialProgress.start());
-		assertThat(ended.seenBy(Side.OPPONENT).tutorial()).isEqualTo(ended.tutorial());
+		assertThat(ended.tutorial()).isNull();
+		Match computerTurn = new ComputerOpponent(new MatchEngine(), new PositionEvaluator(), new SplittableRandom(13))
+			.playTurn(ended.replay().getFirst());
+		assertThat(ended.match()).as("turę gra zwykły komputer").isEqualTo(computerTurn);
 	}
 
 	@Test

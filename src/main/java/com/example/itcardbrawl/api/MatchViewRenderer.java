@@ -47,21 +47,36 @@ public class MatchViewRenderer {
 		boolean scripted = progress != null && progress.running();
 		List<Move> legalMoves = engine.legalMoves(outcome.match(), outcome.viewer());
 		if (scripted) {
-			List<Move> allowed = tutorial.allowedMoves(outcome.match(), progress, legalMoves);
-			legalMoves = legalMoves.stream().filter(allowed::contains).toList();
+			// The same function and inputs as the move gate (TutorialScript.allows): the view offers exactly the step's
+			// moves.
+			legalMoves = tutorial.allowedMoves(outcome.match(), progress, legalMoves);
 		}
 		MatchView view = MatchView.of(outcome.match(), outcome.replay(), outcome.replayBaseLogSize(), outcome.moveBaseLogSize(),
 				outcome.bonusSeconds(), outcome.viewer(), outcome.humanSides(), outcome.mode(),
 				PlayerProfile.of(outcome.participants().get(outcome.viewer().opponent())), outcome.version(), catalog,
 				logFormatter, language, legalMoves);
 		if (scripted) {
-			view = view.withTutorial(new TutorialView(tutorial.step(progress), List.of(),
-					tutorial.endTurnAllowed(progress), Map.of()));
+			view = view.withTutorial(tutorialView(outcome, progress, legalMoves, language));
 		}
 		if (outcome.match().status() != Match.Status.FINISHED) {
 			return view;
 		}
 		return view.withRematch(rematches.view(outcome.match().id(), outcome.playerKeys().get(outcome.viewer())));
+	}
+
+	// The step, with what it highlights and its text's params only on the viewer's turn of a match in progress (the
+	// step talks about the viewer's moves).
+	private TutorialView tutorialView(MatchOutcome outcome, TutorialProgress progress, List<Move> allowed,
+			Language language) {
+		Match match = outcome.match();
+		boolean viewersTurn = match.status() == Match.Status.IN_PROGRESS && match.activeSide() == outcome.viewer();
+		List<TutorialView.HighlightView> highlights = viewersTurn
+				? tutorial.highlights(match, progress, allowed).stream()
+					.map(highlight -> new TutorialView.HighlightView(highlight.kind().name(), highlight.instanceId()))
+					.toList()
+				: List.of();
+		Map<String, Object> params = viewersTurn ? tutorial.params(match, progress, allowed, language) : Map.of();
+		return new TutorialView(tutorial.step(progress).name(), highlights, tutorial.endTurnAllowed(progress), params);
 	}
 
 }

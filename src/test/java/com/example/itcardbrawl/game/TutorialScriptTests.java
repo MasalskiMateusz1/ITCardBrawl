@@ -22,7 +22,7 @@ class TutorialScriptTests {
 	private static final CardCatalog CATALOG = CardCatalogLoader.load(JsonMapper.builder().build(),
 			new ClassPathResource(CardCatalogLoader.CATALOG_LOCATION));
 
-	private final TutorialScript script = new TutorialScript(CATALOG, new SplittableRandom(5));
+	private final TutorialScript script = new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(5));
 
 	private static Stream<CardInstance> cards(MatchSide side) {
 		return Stream.of(side.board().stream().map(BoardCharacter::instance), side.hand().stream(),
@@ -121,9 +121,21 @@ class TutorialScriptTests {
 				List.of("dev-nonexistent"), List.of());
 
 		assertThatIllegalStateException()
-			.isThrownBy(() -> new TutorialScript(CATALOG, new SplittableRandom(5), broken,
-					TutorialScript.OPPONENT_STAGE))
+			.isThrownBy(() -> new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(5), broken,
+					TutorialScript.OPPONENT_STAGE, TutorialScript.ROUNDS))
 			.withMessageContaining("dev-nonexistent");
+	}
+
+	@Test
+	void unknownScriptedCardOrRoundWithoutEndTurnStopsStartup() {
+		List<TutorialScript.Round> broken = List.of(new TutorialScript.Round(List.of(TutorialStep.BUDGET_AND_RUSH),
+				List.of(TutorialScript.ScriptedMove.attackHero("tst-nonexistent", MoveReason.PRESSURE))));
+
+		assertThatIllegalStateException()
+			.isThrownBy(() -> new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(5),
+					TutorialScript.PLAYER_STAGE, TutorialScript.OPPONENT_STAGE, broken))
+			.withMessageContaining("tst-nonexistent")
+			.withMessageContaining("runda 1");
 	}
 
 	@Test
@@ -133,8 +145,8 @@ class TutorialScriptTests {
 				List.of("tst-intern", "dev-junior", "dev-junior", "dev-junior"), List.of());
 
 		assertThatIllegalStateException()
-			.isThrownBy(() -> new TutorialScript(CATALOG, new SplittableRandom(5), broken,
-					TutorialScript.OPPONENT_STAGE))
+			.isThrownBy(() -> new TutorialScript(CATALOG, new MatchEngine(), new SplittableRandom(5), broken,
+					TutorialScript.OPPONENT_STAGE, TutorialScript.ROUNDS))
 			.withMessageContaining("tst-intern")
 			.withMessageContaining("dev-junior");
 	}

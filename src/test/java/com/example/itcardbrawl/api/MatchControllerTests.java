@@ -676,9 +676,10 @@ class MatchControllerTests {
 			.andExpect(jsonPath("$.mode").value("TUTORIAL"))
 			.andExpect(jsonPath("$.status").value("IN_PROGRESS"))
 			.andExpect(jsonPath("$.tutorial").isNotEmpty())
-			.andExpect(jsonPath("$.tutorial.step").isNotEmpty())
-			.andExpect(jsonPath("$.tutorial.highlights").isArray())
-			.andExpect(jsonPath("$.tutorial.endTurnAllowed").value(true))
+			.andExpect(jsonPath("$.tutorial.step").value("BUDGET_AND_RUSH"))
+			.andExpect(jsonPath("$.tutorial.highlights[*].kind", contains("BUDGET", "HAND_CARD")))
+			.andExpect(jsonPath("$.tutorial.endTurnAllowed").value(false))
+			.andExpect(jsonPath("$.tutorial.params.card").value("Junior Developer"))
 			.andExpect(jsonPath("$.turn.active").value("PLAYER"))
 			.andExpect(jsonPath("$.turn.number").value(7))
 			.andExpect(jsonPath("$.turn.timeLimitSeconds").value((int) MatchRules.TURN_LIMIT.toSeconds()))
@@ -690,16 +691,17 @@ class MatchControllerTests {
 			.andExpect(jsonPath("$.player.budget.current").value(4))
 			.andExpect(jsonPath("$.player.budget.max").value(4))
 			.andExpect(jsonPath("$.player.board[*].cardId", contains("dev-fullstack")))
-			.andExpect(jsonPath("$.player.board[0].canAttack").value(true))
 			.andExpect(jsonPath("$.player.hand[*].cardId", contains("dev-junior", "dev-force-push", "neu-coffee",
 					"neu-rubber-duck", "dev-friday-hotfix")))
 			.andExpect(jsonPath("$.opponent.board[*].cardId", contains("tst-manual", "tst-automation")))
 			.andExpect(jsonPath("$.opponent.handCount").value(4))
 			.andReturn().getResponse().getContentAsString();
 
-		// The stub step allows every legal move: the cheap cards in hand are playable.
+		// The first step allows only the RUSH character: the other affordable cards are not playable.
 		List<Boolean> playable = JsonPath.parse(json).read("$.player.hand[*].playable");
-		assertThat(playable).as("karty w ręce, na które stać gracza, są grywalne").contains(true);
+		assertThat(playable).as("grywalny jest tylko Junior").containsExactly(true, false, false, false, false);
+		List<Boolean> canAttack = JsonPath.parse(json).read("$.player.board[*].canAttack");
+		assertThat(canAttack).as("w pierwszym kroku nikt nie atakuje").containsExactly(false);
 	}
 
 	@Test
