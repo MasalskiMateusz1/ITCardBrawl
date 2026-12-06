@@ -19,8 +19,8 @@ ItCardBrawl is a browser card game. It has a Spring Boot 4 / Java 21 JSON API (`
 
 ## Commands
 
-- `./mvnw -B verify` runs the backend tests (CI gate).
-- `./mvnw spring-boot:run` starts the API on :8080. It needs OAuth credentials; see @frontend/README.md.
+- `./mvnw -B verify` runs the backend tests (CI gate). Docker must be running: tests use a Testcontainers PostgreSQL 19.
+- `./mvnw spring-boot:run` starts the API on :8080. Docker must be running: it starts PostgreSQL from the root `compose.yaml`. It needs OAuth credentials; see @frontend/README.md.
 - `cd frontend && npm start` starts the dev server on :4200, proxying `/api` and `/oauth2` (@frontend/proxy.conf.json).
 - `cd frontend && npx ng test --watch=false` runs the frontend tests (CI gate).
 - `cd frontend && npm run build` runs the production build (CI gate).

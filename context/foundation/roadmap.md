@@ -3,7 +3,7 @@ project: ItCardBrawl
 version: 1
 status: draft                    # draft | active | locked
 created: 2026-11-16
-updated: 2026-12-04
+updated: 2026-12-06
 prd_version: 1
 main_goal: learn
 top_blocker: skills
@@ -50,6 +50,7 @@ ItCardBrawl to przeglądarkowa gra karciana dla ludzi z IT na wieczór po pracy:
 | S-05 | sensible-computer-opponent | gracz mierzy się z komputerem, który gra sensownie i pokazuje powód ruchu  | S-03          | FR-003, FR-006, US-01, Guardrails         | done     |
 | S-06 | full-faction-decks-balance | gracz gra jedną z 2 pełnych, zbalansowanych talii po 30 kart z humorem IT  | S-04, S-05    | FR-002, US-01, NFR (≤ 15 min), Guardrails | done        |
 | S-07 | pvp                        | gracz zaprasza znajomego kodem i rozgrywa z nim partię, każdy ze swojej strony | S-06     | FR-009                                    | done        |
+| S-08 | deck-builder               | gracz układa i zapisuje własne talie i zaczyna każdą partię wybraną talią  | S-07          | FR-010, FR-002, FR-009, Access Control    | in-progress |
 
 ## Streams
 
@@ -199,6 +200,19 @@ Foundations below assume these are present and do NOT re-scaffold them.
 - **Risk:** Przejście wszystkich partii (także z komputerem) na STOMP przez WebSocket; restart lub wdrożenie nadal kończy trwające partie.
 - **Status:** done
 
+### S-08: Własne talie (deck builder)
+
+- **Outcome:** zalogowany gracz ma listę własnych talii zapisaną na koncie (na start 2 talie startowe frakcji), tworzy, edytuje i usuwa talie według zasad katalogu (30 kart, 1–2 kopie, karty frakcji i neutralne), a każdą partię — z komputerem, zaproszenie, dołączenie i rewanż — zaczyna wybraną talią.
+- **Change ID:** deck-builder
+- **PRD refs:** FR-010, FR-002, FR-009, Access Control, Non-Goals (bez kolekcji i odblokowań; partie nadal tylko w pamięci)
+- **Prerequisites:** S-07
+- **Parallel with:** —
+- **Blockers:** —
+- **Unknowns:**
+  - Slice dodany po zamknięciu M-1 (odparkowane „budowanie talii” i „trwałe dane gracza” — tylko talie); należy do kolejnego kamienia milowego, którego jeszcze nie otwarto. — Owner: user. Block: no.
+- **Risk:** Pierwsza trwała baza danych (PostgreSQL 19, JPA, Flyway, Testcontainers) w dev, testach, CI i na produkcji; migracje muszą być tylko rozszerzające, bo rollback podmienia sam obraz aplikacji. Talie własne nie przechodzą bramki balansu (dotyczy tylko talii startowych).
+- **Status:** in-progress
+
 ## Backlog Handoff
 
 | Roadmap ID | Change ID                  | Suggested issue title                                         | Ready for `/10x-plan` | Notes |
@@ -212,6 +226,7 @@ Foundations below assume these are present and do NOT re-scaffold them.
 | S-05       | sensible-computer-opponent | Przeciwnik komputerowy grający sensownie, z powodem ruchu     | no                    | Czeka na S-03 |
 | S-06       | full-faction-decks-balance | Pełne talie 2 frakcji (30 kart) i balans                      | no                    | Czeka na S-04 i S-05 |
 | S-07       | pvp                        | Partia ze znajomym przez kod zaproszenia (PvP)                | yes                   | Plan: `context/changes/pvp/plan.md` |
+| S-08       | deck-builder               | Własne talie: edytor, zapis w bazie i wybór talii przy starcie partii | yes           | Plan: `context/changes/deck-builder/plan.md` |
 
 This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Include one row for every `F-NN` and `S-NN`. It should be compact enough to copy into issues, but it must not duplicate the detailed roadmap body.
 
@@ -224,12 +239,12 @@ This table is the clean handoff to Jira/Linear or any MCP-backed backlog. Includ
 ## Parked
 
 - **Publiczny matchmaking (kolejka, lista graczy online, znajomi)** — Why parked: PRD §Non-Goals; PvP przez kod zaproszenia przeniesione do S-07 (`pvp`).
-- **Budowanie talii, kolekcja kart i odblokowania / system progresu** — Why parked: PRD §Non-Goals; shape-notes Forward (po pierwszej wersji).
+- **Kolekcja kart i odblokowania / system progresu** — Why parked: PRD §Non-Goals; shape-notes Forward (po pierwszej wersji). Budowanie talii odparkowane 2026-12-06 → S-08 (`deck-builder`).
 - **Wersja mobilna i tryb offline** — Why parked: PRD §Non-Goals; shape-notes Forward.
 - **Mikropłatności, reklamy i panel admina** — Why parked: PRD §Non-Goals (karty i zasady autor zmienia poza aplikacją).
 - **Dług techniczny jako mechanika** — Why parked: PRD §Business Logic (w v1 jedynym zasobem przegranej jest stres); shape-notes Forward.
 - **Nowe karty i frakcje, w tym frakcja neutralna** — Why parked: shape-notes Forward (po pierwszej wersji).
-- **Trwałe przechowywanie danych gracza** — Why parked: PRD §Access Control (v1 bez zapisywanego postępu); Baseline: data absent i niepotrzebne w M-1.
+- **Trwałe przechowywanie pozostałych danych gracza (postęp, historia partii)** — Why parked: PRD §Access Control (bez zapisywanego postępu). Talie gracza odparkowane 2026-12-06 → S-08 (`deck-builder`), które wprowadza bazę PostgreSQL.
 - **Obserwowalność produkcyjna (śledzenie błędów, metryki)** — Why parked: brak NFR, który by jej wymagał; cel `learn` + blokada `skills` — wrócić po F-02, gdy wdrożona gra trafi do znajomych.
 
 ## Milestone History

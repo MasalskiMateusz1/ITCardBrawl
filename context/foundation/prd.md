@@ -105,6 +105,9 @@ Pierwszy przepływ MVP (zablokowany):
 ### Gra z innym graczem
 - FR-009: Zalogowany gracz może zaprosić znajomego do partii kodem lub linkiem zaproszenia; znajomy po zalogowaniu wybiera własną frakcję i dołącza, a obaj rozgrywają jedną partię przeciwko sobie — każdy widzi stół ze swojej strony (tylko swoją rękę), ruchy przeciwnika na bieżąco i odliczanie tury obu stron. Partię kończy HP, pusta talia, poddanie się albo porzucenie (3 kolejne własne tury zakończone upływem limitu czasu). Priority: should-have
 
+### Własne talie
+- FR-010: Zalogowany gracz ma własne talie, zapisane trwale na jego koncie: może je przeglądać, tworzyć, edytować (nazwa, karty) i usuwać. Talia należy do jednej frakcji i liczy dokładnie 30 kart z kart tej frakcji i kart neutralnych, najwyżej 2 kopie każdej karty; nazwa ma 1–40 znaków i jest unikalna u gracza; gracz ma najwyżej 20 talii i nie może usunąć ostatniej. Przy pierwszym wejściu na listę talii gracz dostaje 2 gotowe talie startowe frakcji jako własne, edytowalne talie. Każdy start partii (z komputerem, zaproszenie PvP, dołączenie, rewanż) zaczyna się od wyboru talii z tej listy; talia, która po zmianie katalogu kart łamie zasady, jest oznaczona jako niepoprawna i nie startuje partii, dopóki gracz jej nie poprawi. Zasady sprawdza serwer; gracz widzi i edytuje wyłącznie swoje talie. Priority: should-have
+
 ## Non-Functional Requirements
 
 - Jedna partia trwa ≤ 15 minut.
@@ -127,15 +130,15 @@ W v1 jedynym licznikiem przegranej jest HP; dług techniczny nie jest częścią
 
 - Logowanie wymagane — bez konta nie da się grać (brak trybu gościa).
 - Płaski model: jedna rola „gracz”; wszyscy zalogowani mają te same możliwości. Brak roli admina w aplikacji — karty i zasady autor zmienia poza grą.
-- W pierwszej wersji konto służy do logowania; gracz gra gotowymi taliami frakcji, bez zapisywanego postępu. System progresu (odblokowywanie kart za granie) — później.
+- Konto służy do logowania i przechowuje własne talie gracza (FR-010) — to jedyne trwale zapisywane dane gracza; bez zapisywanego postępu. System progresu (odblokowywanie kart za granie) — później.
 - Niezalogowany użytkownik wchodzący do gry jest kierowany do logowania / rejestracji.
 - Metoda logowania: wyłącznie przez zewnętrzne konto (bez własnych haseł w grze).
 
 ## Non-Goals
 
 - **Brak publicznego matchmakingu, listy graczy online i znajomych** — gracze łączą się w pary wyłącznie kodem zaproszenia (FR-009); nie ma kolejki do losowego przeciwnika ani gry na jednym ekranie.
-- **Brak trwałego zapisu partii** — partie (także PvP) żyją w pamięci serwera; restart lub wdrożenie kończy wszystkie trwające partie.
-- **Brak budowania talii, kolekcji kart i odblokowań** — tylko gotowe talie 2 frakcji; progres przez odblokowywanie kart przyjdzie później.
+- **Brak trwałego zapisu partii** — partie (także PvP), zaproszenia i oferty rewanżu żyją w pamięci serwera; restart lub wdrożenie kończy wszystkie trwające partie. Trwale (w bazie danych) zapisywane są tylko talie graczy (FR-010).
+- **Brak kolekcji kart i odblokowań** — do budowania talii (FR-010) dostępny jest od razu cały katalog kart; progres przez odblokowywanie kart przyjdzie później.
 - **Brak wersji mobilnej i trybu offline** — v1 to gra w przeglądarce na komputerze, wymagająca internetu.
 - **Brak mikropłatności, reklam i panelu admina** — karty i zasady autor zmienia poza aplikacją; brak monetyzacji.
 

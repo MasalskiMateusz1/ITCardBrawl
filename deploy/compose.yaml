@@ -1,7 +1,9 @@
-# Production: the app (Spring + SPA in one image) behind the Caddy reverse proxy with TLS (Let's Encrypt).
+# Production: the app (Spring + SPA in one image) behind the Caddy reverse proxy with TLS (Let's Encrypt),
+# and PostgreSQL for player decks.
 # On the server in /opt/itcardbrawl next to this file (not in the repo, see deploy/README.md):
 #   .env    - APP_TAG (set by deploy.sh) and APP_DOMAIN
-#   app.env - SPRING_PROFILES_ACTIVE=prod and the OAuth2 secrets (chmod 600)
+#   app.env - SPRING_PROFILES_ACTIVE=prod, the OAuth2 secrets and SPRING_DATASOURCE_* (chmod 600)
+#   db.env  - POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD (chmod 600, see db.env.example)
 name: itcardbrawl
 
 services:
@@ -9,8 +11,29 @@ services:
     image: ghcr.io/masalskimateusz1/itcardbrawl:${APP_TAG:?APP_TAG nie ustawiony w .env}
     env_file: app.env
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
     # Healthcheck from the image (HEALTHCHECK in the Dockerfile, /api/ping). No published ports:
     # outside traffic only through Caddy on the compose network (app:8080).
+
+  postgres:
+    # Pinned major version: deploy.sh pulls only app, Postgres is updated by hand (see
+    # deploy/README.md). A new major version needs a dump and restore, not just a new tag.
+    image: postgres:19
+    env_file: db.env
+    restart: unless-stopped
+    # Default Postgres settings. No published ports: only the app reaches it on the compose network
+    # (postgres:5432). The data lives in the named volume, so it survives app deploys, rollbacks and
+    # recreating this container; removing the volumes (down with -v) deletes every deck.
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
 
   caddy:
     # Pinned version (minor line): deploy.sh pulls only app, Caddy is updated by hand
@@ -29,5 +52,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  pgdata:
   caddy_data:
   caddy_config:
