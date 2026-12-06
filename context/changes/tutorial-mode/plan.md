@@ -556,32 +556,32 @@ None. The store is in memory, so existing matches disappear on deploy. `MatchVie
 
 #### Automated
 
-- [x] 2.1 Backend tests pass: `./mvnw -B verify`
-- [x] 2.2 `TutorialWalkthroughTests` plays the whole script with keyword coverage, no skipped scripted move, FAREWELL then null, HP lead at the hand-over
-- [x] 2.3 Timeout mid-round: the opponent passes, the step repeats, three timeouts abandon, an impossible step is skipped
-- [x] 2.4 Tutorial view legality flags equal the step's allowed moves; `tutorial` is null for COMPUTER and PVP
-- [x] 2.5 Non-tutorial computer matches still use `ComputerOpponent`
+- [x] 2.1 Backend tests pass: `./mvnw -B verify` — db6dae4
+- [x] 2.2 `TutorialWalkthroughTests` plays the whole script with keyword coverage, no skipped scripted move, FAREWELL then null, HP lead at the hand-over — db6dae4
+- [x] 2.3 Timeout mid-round: the opponent passes, the step repeats, three timeouts abandon, an impossible step is skipped — db6dae4
+- [x] 2.4 Tutorial view legality flags equal the step's allowed moves; `tutorial` is null for COMPUTER and PVP — db6dae4
+- [x] 2.5 Non-tutorial computer matches still use `ComputerOpponent` — db6dae4
 
 #### Manual
 
-- [x] 2.6 Only the step's moves are playable over STOMP, and the scripted captions read well in PL and EN
+- [x] 2.6 Only the step's moves are playable over STOMP, and the scripted captions read well in PL and EN — db6dae4
 
 ### Phase 3: Lobby offer
 
 #### Automated
 
-- [ ] 3.1 Frontend tests pass: `npx ng test --watch=false`
-- [ ] 3.2 `tutorial-progress.spec.ts` round trip and storage failure
-- [ ] 3.3 Prompt and lobby specs: prompt only without the flag or a resumable match, Skip/Esc set it, Play and menu start the tutorial, 409 notice
-- [ ] 3.4 `talking-head` spec
-- [ ] 3.5 Production build passes without a new style-budget warning
-- [ ] 3.6 Playwright screens suite passes on regenerated Linux baselines
+- [x] 3.1 Frontend tests pass: `npx ng test --watch=false`
+- [x] 3.2 `tutorial-progress.spec.ts` round trip and storage failure
+- [x] 3.3 Prompt and lobby specs: prompt only without the flag or a resumable match, Skip/Esc set it, Play and menu start the tutorial, 409 notice
+- [x] 3.4 `talking-head` spec
+- [x] 3.5 Production build passes without a new style-budget warning
+- [x] 3.6 Playwright screens suite passes on regenerated Linux baselines
 
 #### Manual
 
-- [ ] 3.7 Fresh profile: the prompt appears with focus inside, Esc closes it, no prompt after reload
-- [ ] 3.8 The menu entry starts the tutorial; the language switch changes the prompt text
-- [ ] 3.9 Portrait and bubble fit the dark design system
+- [x] 3.7 Fresh profile: the prompt appears with focus inside, Esc closes it, no prompt after reload
+- [x] 3.8 The menu entry starts the tutorial; the language switch changes the prompt text
+- [x] 3.9 Portrait and bubble fit the dark design system
 
 ### Phase 4: Board coaching
 

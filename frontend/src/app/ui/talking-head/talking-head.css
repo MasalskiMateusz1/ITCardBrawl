@@ -1,0 +1,115 @@
+/*
+ * The tutorial mentor: the round portrait, and the speech bubble whose tail points at it. Only
+ * tokens; the placement picks the portrait size and the type scale. Enters with a short rise,
+ * which is off for users who ask for reduced motion.
+ */
+:host {
+  --portrait-size: var(--talking-head-portrait-dialog);
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--bubble-tail) / 2 + var(--space-3));
+  color: var(--color-text);
+  animation: talking-head-enter 0.3s ease-out;
+}
+
+:host(.board) {
+  --portrait-size: var(--talking-head-portrait-board);
+  max-width: var(--layout-talking-head-board);
+}
+
+.portrait {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--portrait-size);
+  height: var(--portrait-size);
+  border: var(--border-divider) solid var(--color-accent-developers);
+  border-radius: 50%;
+  background: var(--mentor-portrait) center / cover no-repeat;
+  box-shadow: var(--shadow-card);
+}
+
+.bubble {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  padding: var(--space-6) var(--space-7);
+  border: var(--border-thin) solid var(--color-bubble-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-bubble);
+  box-shadow: var(--shadow-card);
+}
+
+/* The tail: a square turned 45°, its left and bottom borders drawn outside the bubble's edge. */
+.bubble::before {
+  position: absolute;
+  top: calc(var(--portrait-size) / 2 - var(--bubble-tail) / 2);
+  left: calc(var(--bubble-tail) / -2 - var(--border-thin));
+  box-sizing: border-box;
+  width: var(--bubble-tail);
+  height: var(--bubble-tail);
+  border-bottom: var(--border-thin) solid var(--color-bubble-border);
+  border-left: var(--border-thin) solid var(--color-bubble-border);
+  background-color: var(--color-bubble);
+  transform: rotate(45deg);
+  content: '';
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.heading {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: var(--tracking-snug);
+}
+
+.body {
+  color: var(--color-text-secondary);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+:host(.board) .bubble {
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-control-lg);
+}
+
+:host(.board) .heading {
+  font-size: var(--text-lg);
+}
+
+:host(.board) .body {
+  font-size: var(--text-md);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.actions:empty {
+  display: none;
+}
+
+@keyframes talking-head-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    animation: none;
+  }
+}

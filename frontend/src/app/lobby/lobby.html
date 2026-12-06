@@ -78,8 +78,25 @@
         <a class="btn btn-secondary btn-md" routerLink="/play-friend">{{
           texts().lobby.playFriend
         }}</a>
+        <button
+          type="button"
+          class="btn btn-secondary btn-md tutorial"
+          [disabled]="startingTutorial()"
+          (click)="startTutorial()"
+        >
+          {{ texts().tutorial.menuEntry }}
+        </button>
         <a class="btn btn-secondary btn-md" routerLink="/rules">{{ texts().lobby.rules }}</a>
       </nav>
+
+      @switch (tutorialError()) {
+        @case ('pvp') {
+          <app-notice kind="warning">{{ texts().tutorial.pvpConflict }}</app-notice>
+        }
+        @case ('failed') {
+          <app-notice kind="danger">{{ texts().tutorial.startFailed }}</app-notice>
+        }
+      }
 
       @if (logoutFailed()) {
         <app-notice kind="danger">{{ texts().lobby.logoutFailed }}</app-notice>
@@ -87,3 +104,7 @@
     </section>
   </main>
 </div>
+
+@if (offerTutorial()) {
+  <app-tutorial-prompt (play)="startTutorial()" />
+}

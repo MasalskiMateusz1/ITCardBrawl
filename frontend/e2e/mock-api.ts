@@ -31,12 +31,30 @@ export async function mockApi<T>(
   });
 }
 
+/** The SPA's "tutorial done or skipped" flag (src/app/tutorial/tutorial-progress.ts). */
+const TUTORIAL_STORAGE_KEY = 'itcardbrawl.tutorial';
+
+export interface MockSignedInOptions {
+  /**
+   * Stores the tutorial flag before the page loads, so the lobby shows its menu without the
+   * first-time tutorial prompt; `true` by default. `false` leaves the storage empty: the prompt opens.
+   */
+  tutorialDone?: boolean;
+}
+
 /**
  * Signs the page in for the screens outside the board: `/api/me` answers `player`, and the lobby's
  * "is there a match to resume?" check answers no. The match socket is refused, so no screen waits
  * on it.
  */
-export async function mockSignedIn(page: Page, player: Player = signedInPlayer): Promise<void> {
+export async function mockSignedIn(
+  page: Page,
+  player: Player = signedInPlayer,
+  { tutorialDone = true }: MockSignedInOptions = {},
+): Promise<void> {
+  if (tutorialDone) {
+    await page.addInitScript((key) => localStorage.setItem(key, 'done'), TUTORIAL_STORAGE_KEY);
+  }
   await mockApi(page, '**/api/me', player);
   await mockApi(page, '**/api/matches/current/active', false);
   await page.routeWebSocket('**/api/ws', (socket) => socket.close());

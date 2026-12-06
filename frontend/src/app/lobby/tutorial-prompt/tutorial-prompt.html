@@ -1,0 +1,17 @@
+<dialog #dialog [attr.aria-label]="texts().tutorial.promptHeading" (cancel)="onCancel()">
+  <app-talking-head placement="dialog" [heading]="texts().tutorial.promptHeading">
+    {{ texts().tutorial.promptBody }}
+    <button
+      type="button"
+      class="btn btn-primary btn-md play"
+      data-faction="developers"
+      talkingHeadActions
+      (click)="onPlay()"
+    >
+      {{ texts().tutorial.play }}
+    </button>
+    <button type="button" class="btn btn-ghost btn-md skip" talkingHeadActions (click)="skip()">
+      {{ texts().tutorial.skip }}
+    </button>
+  </app-talking-head>
+</dialog>

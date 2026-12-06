@@ -58,6 +58,16 @@ export const pl: Messages = {
     inviteExpired: 'Zaproszenie wygasło.',
     inviteCancelled: 'Zaproszenie anulowane.',
   },
+  tutorial: {
+    promptHeading: 'Pierwszy raz? Pokażę Ci, jak grać',
+    promptBody:
+      'Krótka partia z przewodnikiem przeciwko komputerowi: budżet, zagrywanie kart, atak przez Ochronę, wydarzenia i koniec tury. Samouczek zawsze znajdziesz w menu.',
+    play: 'Zagraj w samouczek',
+    skip: 'Pomiń',
+    menuEntry: 'Samouczek',
+    pvpConflict: 'Najpierw dokończ partię ze znajomym.',
+    startFailed: 'Nie udało się rozpocząć samouczka — spróbuj ponownie.',
+  },
   newMatch: {
     chooseFaction: 'Wybierz frakcję',
     loadFactionsFailed: 'Nie udało się wczytać frakcji — odśwież stronę.',

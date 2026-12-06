@@ -95,6 +95,28 @@ test.describe('lobby', () => {
     await snap(page, 'lobby-no-avatar.png');
   });
 
+  test('tutorial done or skipped: the menu entry, no prompt', async ({ page }) => {
+    await mockSignedIn(page);
+    await page.goto('/');
+
+    await expect(page.getByRole('button', { name: 'Samouczek' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // The menu with its tutorial entry is pinned by lobby.png and lobby-no-avatar.png.
+  });
+
+  test('first visit: the tutorial prompt over the lobby', async ({ page }) => {
+    await mockSignedIn(page, signedInPlayer, { tutorialDone: false });
+    await page.goto('/');
+
+    const prompt = page.getByRole('dialog', { name: 'Pierwszy raz? Pokażę Ci, jak grać' });
+    await expect(prompt).toBeVisible();
+    // The modal takes focus: its first button.
+    await expect(prompt.getByRole('button', { name: 'Zagraj w samouczek' })).toBeFocused();
+    await expect(prompt.getByRole('button', { name: 'Pomiń' })).toBeVisible();
+
+    await snap(page, 'lobby-tutorial-prompt.png');
+  });
+
   test('logout error: a danger alert, the button enabled again', async ({ page }) => {
     await mockSignedIn(page);
     await mockApi(page, '**/api/logout', { status: 500 }, 'POST');

@@ -48,6 +48,19 @@ export interface Messages {
     inviteExpired: string;
     inviteCancelled: string;
   };
+  /** The guided tutorial: the lobby's first-time prompt and menu entry. */
+  tutorial: {
+    /** The mentor's prompt (a modal dialog on a first lobby visit). */
+    promptHeading: string;
+    promptBody: string;
+    play: string;
+    skip: string;
+    /** The lobby menu entry. */
+    menuEntry: string;
+    /** 409: the player is in a match against another player. */
+    pvpConflict: string;
+    startFailed: string;
+  };
   newMatch: {
     /** Also the legend of the rematch faction picker. */
     chooseFaction: string;

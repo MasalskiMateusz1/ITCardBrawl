@@ -172,6 +172,24 @@
 
   /* Card back: deck piles, the opponent's hand and the face-down side of a drawn card. */
   --card-back: url('./assets-media/card-back.svg');
+
+  /*
+   * Tutorial (ui/talking-head, the lobby prompt, the board's highlights): the mentor's portrait,
+   * the speech bubble beside it and the ring around the element a step talks about.
+   */
+  --mentor-portrait: url('./assets-media/mentor.svg');
+  --talking-head-portrait-dialog: 112px;
+  --talking-head-portrait-board: 72px;
+  --color-bubble: var(--color-raised);
+  --color-bubble-border: var(--color-border-strong);
+  /* The side of the square that, turned 45°, makes the bubble's tail toward the portrait. */
+  --bubble-tail: 14px;
+  --layout-talking-head-board: 420px;
+  /* The lobby's first-time prompt: the dialog's width and the dimmed page behind it. */
+  --layout-tutorial-prompt: 640px;
+  --color-backdrop: rgba(11, 13, 17, 0.72);
+  --color-highlight: var(--color-attack);
+  --highlight-ring: 3px;
 }
 
 /*

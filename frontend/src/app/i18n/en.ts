@@ -45,6 +45,16 @@ export const en: Messages = {
     inviteExpired: 'The invite has expired.',
     inviteCancelled: 'Invite cancelled.',
   },
+  tutorial: {
+    promptHeading: 'New here? Let me show you around',
+    promptBody:
+      'A short guided match against the computer: the budget, playing cards, attacking through a Guard, events and ending your turn. You can always find it in the menu under “Tutorial”.',
+    play: 'Play the tutorial',
+    skip: 'Skip',
+    menuEntry: 'Tutorial',
+    pvpConflict: 'Finish your match with a friend first.',
+    startFailed: 'Could not start the tutorial — please try again.',
+  },
   newMatch: {
     chooseFaction: 'Choose a faction',
     loadFactionsFailed: 'Could not load factions — refresh the page.',

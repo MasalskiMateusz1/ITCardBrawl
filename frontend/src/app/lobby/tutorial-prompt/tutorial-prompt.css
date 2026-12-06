@@ -1,0 +1,14 @@
+/* The first-time prompt: a bare native dialog around the talking head, over a dimmed lobby. Only tokens. */
+dialog {
+  box-sizing: border-box;
+  width: var(--layout-tutorial-prompt);
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--color-text);
+  overflow: visible;
+}
+
+dialog::backdrop {
+  background-color: var(--color-backdrop);
+}
