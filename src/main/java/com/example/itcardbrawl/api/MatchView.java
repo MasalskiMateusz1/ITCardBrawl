@@ -54,6 +54,13 @@ public record MatchView(UUID matchId, long version, Match.Status status, TurnVie
 				rematch, step);
 	}
 
+	/** The same view with no turn limit (a tutorial's scripted turns are untimed). */
+	MatchView withoutTimeLimit() {
+		TurnView untimed = new TurnView(turn.number(), turn.active(), null, 0);
+		return new MatchView(matchId, version, status, untimed, player, opponent, result, log, replay, actions, fxMs,
+				mode, rematch, tutorial);
+	}
+
 	/** The number of visible log entries sent (FX-only events do not count). */
 	static final int LOG_LIMIT = 100;
 

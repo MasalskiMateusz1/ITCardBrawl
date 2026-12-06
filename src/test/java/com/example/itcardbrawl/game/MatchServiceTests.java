@@ -740,7 +740,7 @@ class MatchServiceTests {
 		assertThat(outcome.viewer()).isEqualTo(Side.PLAYER);
 		assertThat(outcome.match().activeSide()).isEqualTo(Side.PLAYER);
 		assertThat(outcome.replay()).as("gracz zaczyna, bez tury komputera").isEmpty();
-		assertThat(outcome.turnDeadline()).isEqualTo(deadlineAfter(0));
+		assertThat(outcome.turnDeadline()).as("tury ze scenariusza samouczka nie mają terminu").isNull();
 		assertThat(outcome.participants()).containsEntry(Side.PLAYER, HOST)
 			.containsEntry(Side.OPPONENT, new Participant.Computer());
 		assertThat(store.findCurrent(KEY)).containsSame(outcome.match());

@@ -236,48 +236,39 @@ class TutorialWalkthroughTests {
 	}
 
 	@Test
-	void timedOutTurnMakesTheOpponentPassAndRepeatsTheStepUntilAbandoned() {
+	void scriptedTurnsHaveNoDeadlineSoTheLessonCannotBeLostByWaiting() {
 		MatchOutcome started = service.startTutorial(PLAYER);
 		MatchOutcome outcome = move(started, new Move.PlayCard(handCard(started.match(), "dev-junior")));
 		TutorialProgress midRound = outcome.tutorial();
 		assertThat(script.step(midRound)).isEqualTo(TutorialStep.ATTACK_GUARD);
+		assertThat(outcome.turnDeadline()).as("tura ze scenariusza nie ma terminu").isNull();
+		assertThat(view(outcome).turn().timeLimitSeconds()).as("ani odliczania w widoku").isNull();
 
-		for (int timeout = 1; timeout < MatchRules.ABANDON_AFTER_TIMEOUTS; timeout++) {
+		for (int wait = 0; wait <= MatchRules.ABANDON_AFTER_TIMEOUTS; wait++) {
 			clock.advance(PAST_DEADLINE);
-			outcome = service.expire(outcome.match().id()).orElseThrow();
-
-			assertThat(opponentReasons(outcome)).as("przeciwnik tylko kończy turę")
-				.containsExactly(MoveReason.END_NO_GAIN.name());
-			assertThat(outcome.match().log().subList(outcome.replayBaseLogSize(), outcome.match().log().size()))
-				.as("przeciwnik niczego nie zagrywa ani nie atakuje")
-				.noneMatch(event -> event.side() == Side.OPPONENT
-						&& (event instanceof MatchEvent.CardPlayed || event instanceof MatchEvent.Attacked));
-			assertThat(outcome.match().activeSide()).isEqualTo(Side.PLAYER);
-			assertThat(outcome.tutorial()).as("ten sam krok wraca").isEqualTo(midRound);
-			assertThat(view(outcome).tutorial().step()).isEqualTo(TutorialStep.ATTACK_GUARD.name());
+			assertThat(service.expire(outcome.match().id())).as("czekanie nie kończy tury").isEmpty();
 		}
 
-		clock.advance(PAST_DEADLINE);
-		outcome = service.expire(outcome.match().id()).orElseThrow();
-
-		assertThat(outcome.match().status()).isEqualTo(Status.FINISHED);
-		assertThat(outcome.match().result())
-			.isEqualTo(new MatchResult(Side.OPPONENT, MatchResult.EndReason.ABANDONED));
+		MatchOutcome current = service.current(KEY).orElseThrow();
+		assertThat(current.match().status()).isEqualTo(Status.IN_PROGRESS);
+		assertThat(current.match().activeSide()).isEqualTo(Side.PLAYER);
+		assertThat(current.match().player().hp()).as("bez tur przeciwnika nie ma obrażeń")
+			.isEqualTo(outcome.match().player().hp());
+		assertThat(current.tutorial()).as("ten sam krok czeka").isEqualTo(midRound);
 	}
 
 	@Test
-	void timeoutOnTheEndTurnStepCompletesTheRound() {
+	void turnLimitReturnsWithTheFarewell() {
 		MatchOutcome outcome = service.startTutorial(PLAYER);
-		while (script.step(outcome.tutorial()) != TutorialStep.END_TURN) {
-			outcome = move(outcome, offered(view(outcome)).getFirst());
+		for (int guard = 0; guard < 40 && script.step(outcome.tutorial()) != TutorialStep.FAREWELL; guard++) {
+			assertThat(outcome.turnDeadline()).as("krok %s bez terminu", script.step(outcome.tutorial())).isNull();
+			List<Move> moves = offered(view(outcome));
+			outcome = move(outcome, moves.isEmpty() ? new Move.EndTurn() : moves.getFirst());
 		}
 
-		clock.advance(PAST_DEADLINE);
-		outcome = service.expire(outcome.match().id()).orElseThrow();
-
-		assertThat(opponentReasons(outcome)).as("przeciwnik gra rundę ze scenariusza").isEqualTo(scripted(1));
-		assertThat(outcome.tutorial().completedRounds()).isEqualTo(1);
-		assertThat(script.step(outcome.tutorial())).isEqualTo(TutorialStep.OPPONENT_KEYWORDS);
+		assertThat(script.step(outcome.tutorial())).isEqualTo(TutorialStep.FAREWELL);
+		assertThat(outcome.turnDeadline()).as("pożegnanie: gra jest już prawdziwa").isNotNull();
+		assertThat(view(outcome).turn().timeLimitSeconds()).isEqualTo((int) MatchRules.TURN_LIMIT.toSeconds());
 	}
 
 	@Test

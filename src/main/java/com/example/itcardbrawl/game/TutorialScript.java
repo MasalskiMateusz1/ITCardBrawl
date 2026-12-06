@@ -188,6 +188,15 @@ public class TutorialScript {
 		return steps.get(Math.min(progress.step(), steps.size() - 1));
 	}
 
+	/**
+	 * Whether the player's turns have the turn limit: not while the script's lesson runs, so a tutorial cannot be lost
+	 * by letting turns run out (the opponent's OVERTIME on every passed turn, abandonment after the timeouts); again
+	 * from {@link TutorialStep#FAREWELL} on, when the match becomes a real one. Always outside a tutorial.
+	 */
+	public boolean timed(TutorialProgress progress) {
+		return progress == null || !progress.running() || step(progress) == TutorialStep.FAREWELL;
+	}
+
 	/** The number of scripted rounds. */
 	public int rounds() {
 		return rounds.size();

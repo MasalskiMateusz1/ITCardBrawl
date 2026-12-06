@@ -39,8 +39,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>In a tutorial ({@link MatchMode#TUTORIAL}) with its script running, only the moves of the current step
  * ({@link TutorialScript}) are accepted, the end of the turn included; each accepted move moves the script on, and the
- * opponent plays the scripted rounds until the script hands over to the normal computer. Turns ended by the deadline
- * are not gated: they keep the step (the opponent only passes), unless the step was the end of the turn.
+ * opponent plays the scripted rounds until the script hands over to the normal computer. The scripted turns have no
+ * deadline ({@link TutorialScript#timed}), so the lesson cannot be lost by letting turns run out; the turn limit
+ * returns with the farewell step.
  */
 @Component
 public class MatchService {
@@ -121,8 +122,8 @@ public class MatchService {
 		requireNotInPvp(player.playerKey());
 		Match match = tutorial.start();
 		Entry entry = Entry.tutorial(match, player, null);
-		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()))
-			.withTutorial(tutorial.settle(match, entry.tutorial()));
+		entry = entry.withTutorial(tutorial.settle(match, entry.tutorial()));
+		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()));
 		store.save(entry);
 		events.publishEvent(new RematchService.Started(entry.playerKeys()));
 		return outcome(entry, Side.PLAYER, List.of(), 0, NO_MOVE);
@@ -423,8 +424,10 @@ public class MatchService {
 		else {
 			moveBase.set(match.log().size());
 		}
-		Entry next = entry.nextTurn(after, deadline(entry, after, replay.get(), replayBase.get(), moveBase.get(), now));
-		return progress == null ? next : next.withTutorial(tutorial.settle(after, progress));
+		// The progress is settled first: whether the player's next turn is timed depends on its step.
+		Entry settled = progress == null ? entry : entry.withTutorial(tutorial.settle(after, progress));
+		return settled.nextTurn(after,
+				deadline(settled, after, replay.get(), replayBase.get(), moveBase.get(), now));
 	}
 
 	// The computer's turn: the tutorial's scripted round while its script runs (a mere end of the turn when the
@@ -443,9 +446,10 @@ public class MatchService {
 	// The SPA starts counting the turn limit after the replay, or after the end-of-turn actions that start the turn
 	// (moveBase, PvP), so the server allows for their playback on the active player's screen (the same FxTimings the
 	// view reports) and for a grace period.
-	private static Instant deadline(Entry entry, Match match, List<Match> replay, int replayBase, int moveBase,
+	// A tutorial's scripted turns have no deadline (TutorialScript.timed).
+	private Instant deadline(Entry entry, Match match, List<Match> replay, int replayBase, int moveBase,
 			Instant now) {
-		if (!entry.isHumanTurn(match)) {
+		if (!entry.isHumanTurn(match) || !tutorial.timed(entry.tutorial())) {
 			return null;
 		}
 		Side active = match.activeSide();

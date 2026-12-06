@@ -446,14 +446,41 @@ export type HighlightView = {
 };
 
 /**
+ * The tutorial's steps, in script order: the names of the backend's `TutorialStep` enum, and the
+ * keys of the mentor's texts (`Messages.tutorial.steps`).
+ */
+export const TUTORIAL_STEPS = [
+  'BUDGET_AND_RUSH',
+  'ATTACK_GUARD',
+  'TARGETED_EVENT',
+  'ATTACK_HERO',
+  'END_TURN',
+  'OPPONENT_KEYWORDS',
+  'HEAL',
+  'LASTING_EVENT',
+  'ATTACK_BOOSTED',
+  'TRAP',
+  'OWN_GUARD',
+  'FAREWELL',
+] as const;
+
+export type TutorialStepId = (typeof TUTORIAL_STEPS)[number];
+
+/**
+ * The numbers and card names a step's text needs, already in the request language. A value the
+ * board lacks (e.g. a card no longer in play) is left out by the server.
+ */
+export type TutorialParams = Partial<Record<string, string | number>>;
+
+/**
  * The current tutorial step: its id (the key of its text), what to highlight, whether the turn may
  * end, and the numbers and card names its text needs (already in the request language).
  */
 export type TutorialView = {
-  step: string;
+  step: TutorialStepId;
   highlights: HighlightView[];
   endTurnAllowed: boolean;
-  params: Record<string, string | number>;
+  params: TutorialParams;
 };
 
 export type MatchView = {

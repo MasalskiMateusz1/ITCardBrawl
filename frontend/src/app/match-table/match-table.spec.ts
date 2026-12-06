@@ -19,9 +19,12 @@ import {
   ReplayStep,
   Side,
   Target,
+  TutorialStepId,
+  TutorialView,
 } from '../game/match';
 import { MatchTransport } from '../game/match-transport';
 import { LANGUAGE_STORAGE_KEY, LanguageService } from '../i18n/language.service';
+import { TutorialProgress } from '../tutorial/tutorial-progress';
 import { FxPlayer } from './fx/fx-player';
 import { MatchTable } from './match-table';
 
@@ -4689,6 +4692,260 @@ describe('MatchTable', () => {
     it("keeps the player zone undimmed on the player's turn", async () => {
       const element = await renderWithMatch(matchView('PLAYER'));
       expect(element.querySelector('main.opponent-turn')).toBeNull();
+    });
+  });
+
+  describe('tutorial coaching', () => {
+    const LIMIT = 45;
+
+    /** boardView() as a tutorial at `step`, with the step's highlights, End turn and params. */
+    function tutorialView(
+      step: TutorialStepId,
+      {
+        highlights = [],
+        endTurnAllowed = false,
+        params = {},
+      }: Partial<Pick<TutorialView, 'highlights' | 'endTurnAllowed' | 'params'>> = {},
+    ): MatchView {
+      return {
+        ...boardView(),
+        mode: 'TUTORIAL',
+        tutorial: { step, highlights, endTurnAllowed, params },
+      };
+    }
+
+    const BUDGET_STEP = tutorialView('BUDGET_AND_RUSH', {
+      highlights: [
+        { kind: 'BUDGET', instanceId: null },
+        { kind: 'HAND_CARD', instanceId: 1 },
+      ],
+      params: { round: 1, card: 'Junior Dev', budget: 3 },
+    });
+
+    function coach(element: HTMLElement): Element | null {
+      return element.querySelector('app-talking-head');
+    }
+
+    function highlighted(element: HTMLElement): Element[] {
+      return Array.from(element.querySelectorAll('.tutorial-highlight'));
+    }
+
+    function done(): boolean {
+      return TestBed.inject(TutorialProgress).done();
+    }
+
+    /** Shows a match handed over by the lobby under the fake clock, without a resync. */
+    function renderStarted(match: MatchView): ComponentFixture<MatchTable> {
+      TestBed.inject(GameService).setStartedMatch(match);
+      vi.useFakeTimers();
+      const fixture = TestBed.createComponent(MatchTable);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    function advance(fixture: ComponentFixture<MatchTable>, ms: number): void {
+      vi.advanceTimersByTime(ms);
+      fixture.detectChanges();
+    }
+
+    async function resign(fixture: ComponentFixture<MatchTable>): Promise<void> {
+      const element = fixture.nativeElement as HTMLElement;
+      button(element, '.aside.right .resign').click();
+      await fixture.whenStable();
+      button(element, '.resign-confirm').click();
+    }
+
+    it("shows the step's text with the round in the mentor's bubble at the left edge", async () => {
+      const element = await renderWithMatch(BUDGET_STEP);
+
+      const head = coach(element);
+      expect(head).not.toBeNull();
+      expect(head!.closest('.aside.left')).not.toBeNull();
+      expect(head!.classList).toContain('board');
+      expect(text(head!.querySelector('.heading'))).toBe('Samouczek · runda 1');
+      expect(text(head!.querySelector('.body'))).toBe(
+        'Każda karta kosztuje budżet: to liczba w jej lewym górnym rogu. ' +
+          'W tej turze masz do wydania 3. ' +
+          'Zagraj „Junior Dev”: z Szarżą zaatakuje jeszcze w turze zagrania.',
+      );
+      expect(head!.querySelector('.text')?.getAttribute('role')).toBe('status');
+      // Only the farewell has an action.
+      expect(head!.querySelector('button')).toBeNull();
+    });
+
+    it('shows the step in English when English is chosen', async () => {
+      TestBed.inject(LanguageService).setLanguage('en');
+      const element = await renderWithMatch(BUDGET_STEP);
+
+      expect(text(coach(element)!.querySelector('.heading'))).toBe('Tutorial · round 1');
+      expect(text(coach(element)!.querySelector('.body'))).toContain(
+        'You have 3 to spend this turn. Play Junior Dev',
+      );
+    });
+
+    it("hides the bubble while the opponent's round is played back, and shows it after", () => {
+      const fixture = renderStarted({
+        ...endTurnResponse(),
+        mode: 'TUTORIAL',
+        tutorial: BUDGET_STEP.tutorial,
+      });
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(element.querySelector('.opponent-moving')).not.toBeNull();
+      expect(coach(element)).toBeNull();
+      expect(highlighted(element)).toEqual([]);
+
+      advance(fixture, PLAYBACK_MS);
+      expect(element.querySelector('.opponent-moving')).toBeNull();
+      expect(coach(element)).not.toBeNull();
+      expect(highlighted(element).length).toBeGreaterThan(0);
+    });
+
+    it('hides the bubble while a move is in flight', async () => {
+      const fixture = await renderFixture(BUDGET_STEP);
+      const element = fixture.nativeElement as HTMLElement;
+
+      playButtons(element)[0].click();
+      await fixture.whenStable();
+      expect(coach(element)).toBeNull();
+
+      transport.expectSend('play').reply({ ...BUDGET_STEP, version: 1 });
+      await fixture.whenStable();
+      expect(coach(element)).not.toBeNull();
+    });
+
+    it('marks every highlighted element, the budget through the status panel', async () => {
+      const element = await renderWithMatch(
+        tutorialView('END_TURN', {
+          endTurnAllowed: true,
+          highlights: [
+            { kind: 'HAND_CARD', instanceId: 1 },
+            { kind: 'CHARACTER', instanceId: 10 },
+            { kind: 'CHARACTER', instanceId: 21 },
+            { kind: 'BUDGET', instanceId: null },
+            { kind: 'END_TURN', instanceId: null },
+            { kind: 'EVENTS', instanceId: null },
+            { kind: 'OPPONENT_HERO', instanceId: null },
+          ],
+        }),
+      );
+
+      expect(highlighted(element)).toEqual([
+        element.querySelector('.zone.opponent .character[data-instance-id="21"]'),
+        element.querySelector('.end-turn'),
+        element.querySelector('.zone.player .character[data-instance-id="10"]'),
+        element.querySelector('.zone.player app-zone-side'),
+        element.querySelector('.hand > li[data-instance-id="1"]'),
+        element.querySelector('app-status-panel.status.opponent'),
+        element.querySelector('.status.player .budget'),
+      ]);
+    });
+
+    it('disables End turn on a step that does not allow it, and enables it on one that does', async () => {
+      const fixture = await renderFixture(BUDGET_STEP);
+      const element = fixture.nativeElement as HTMLElement;
+      expect(button(element, '.end-turn').disabled).toBe(true);
+      // The step's own move stays playable.
+      expect(playButtons(element)[0].disabled).toBe(false);
+
+      transport.emit({
+        ...tutorialView('END_TURN', {
+          endTurnAllowed: true,
+          highlights: [{ kind: 'END_TURN', instanceId: null }],
+        }),
+        version: 1,
+      });
+      await fixture.whenStable();
+
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      expect(element.querySelector('.end-turn.tutorial-highlight')).not.toBeNull();
+      button(element, '.end-turn').click();
+      transport.expectSend('end-turn');
+    });
+
+    it('sends no end turn at countdown zero while the step blocks it, leaving it to the server', () => {
+      const fixture = renderStarted({
+        ...BUDGET_STEP,
+        turn: { ...BUDGET_STEP.turn, timeLimitSeconds: LIMIT },
+      });
+      const element = fixture.nativeElement as HTMLElement;
+      characterButtons(element, 'player')[0].click();
+      fixture.detectChanges();
+      expect(element.querySelector('.cancel-attack')).not.toBeNull();
+
+      advance(fixture, LIMIT * 1000);
+
+      expect(text(element.querySelector('.turn-timer'))).toBe('Pozostało: 0 s');
+      // The selection is still dropped at zero, as in any match.
+      expect(element.querySelector('.cancel-attack')).toBeNull();
+      transport.expectNoSend('end-turn');
+    });
+
+    it('ends the turn at countdown zero on a step that allows it', () => {
+      const view = tutorialView('END_TURN', { endTurnAllowed: true });
+      const fixture = renderStarted({ ...view, turn: { ...view.turn, timeLimitSeconds: LIMIT } });
+
+      advance(fixture, LIMIT * 1000);
+
+      transport.expectSend('end-turn');
+    });
+
+    it('marks the tutorial done on the farewell, whose "Got it" hides the bubble', async () => {
+      const fixture = await renderFixture(BUDGET_STEP);
+      const element = fixture.nativeElement as HTMLElement;
+      expect(done()).toBe(false);
+
+      transport.emit({ ...tutorialView('FAREWELL', { endTurnAllowed: true }), version: 1 });
+      await fixture.whenStable();
+
+      expect(done()).toBe(true);
+      expect(text(coach(element)!.querySelector('.heading'))).toBe('Samouczek');
+      expect(button(element, '.end-turn').disabled).toBe(false);
+      const gotIt = button(coach(element)!, '.actions button.btn.btn-ghost');
+      expect(text(gotIt)).toBe('Rozumiem');
+
+      gotIt.click();
+      await fixture.whenStable();
+      expect(coach(element)).toBeNull();
+    });
+
+    it('marks the tutorial done when the player resigns it', async () => {
+      const fixture = await renderFixture(BUDGET_STEP);
+
+      await resign(fixture);
+
+      expect(done()).toBe(true);
+      transport
+        .expectSend('resign')
+        .reply({ ...finishedView('OPPONENT', 'RESIGNED'), mode: 'TUTORIAL', version: 1 });
+      await fixture.whenStable();
+    });
+
+    it('marks the tutorial done when the player exits to the lobby', async () => {
+      const fixture = await renderFixture(BUDGET_STEP);
+      const element = fixture.nativeElement as HTMLElement;
+
+      button(element, '.aside-top a.exit').click();
+      await fixture.whenStable();
+
+      expect(done()).toBe(true);
+    });
+
+    it('shows no bubble or highlight in a computer match, and leaves the flag alone', async () => {
+      const fixture = await renderFixture(boardView());
+      const element = fixture.nativeElement as HTMLElement;
+
+      expect(coach(element)).toBeNull();
+      expect(highlighted(element)).toEqual([]);
+      expect(button(element, '.end-turn').disabled).toBe(false);
+
+      await resign(fixture);
+      transport.expectSend('resign').reply({ ...finishedView('OPPONENT', 'RESIGNED'), version: 1 });
+      await fixture.whenStable();
+      button(element, '.aside-top a.exit').click();
+      await fixture.whenStable();
+
+      expect(done()).toBe(false);
     });
   });
 });

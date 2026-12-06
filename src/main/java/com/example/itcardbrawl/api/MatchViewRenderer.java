@@ -57,6 +57,10 @@ public class MatchViewRenderer {
 				logFormatter, language, legalMoves);
 		if (scripted) {
 			view = view.withTutorial(tutorialView(outcome, progress, legalMoves, language));
+			if (!tutorial.timed(progress)) {
+				// The server sets no deadline for the scripted turns (MatchService): no countdown either.
+				view = view.withoutTimeLimit();
+			}
 		}
 		if (outcome.match().status() != Match.Status.FINISHED) {
 			return view;

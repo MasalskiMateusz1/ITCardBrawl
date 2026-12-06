@@ -570,33 +570,33 @@ None. The store is in memory, so existing matches disappear on deploy. `MatchVie
 
 #### Automated
 
-- [x] 3.1 Frontend tests pass: `npx ng test --watch=false`
-- [x] 3.2 `tutorial-progress.spec.ts` round trip and storage failure
-- [x] 3.3 Prompt and lobby specs: prompt only without the flag or a resumable match, Skip/Esc set it, Play and menu start the tutorial, 409 notice
-- [x] 3.4 `talking-head` spec
-- [x] 3.5 Production build passes without a new style-budget warning
-- [x] 3.6 Playwright screens suite passes on regenerated Linux baselines
+- [x] 3.1 Frontend tests pass: `npx ng test --watch=false` — 6f00bf4
+- [x] 3.2 `tutorial-progress.spec.ts` round trip and storage failure — 6f00bf4
+- [x] 3.3 Prompt and lobby specs: prompt only without the flag or a resumable match, Skip/Esc set it, Play and menu start the tutorial, 409 notice — 6f00bf4
+- [x] 3.4 `talking-head` spec — 6f00bf4
+- [x] 3.5 Production build passes without a new style-budget warning — 6f00bf4
+- [x] 3.6 Playwright screens suite passes on regenerated Linux baselines — 6f00bf4
 
 #### Manual
 
-- [x] 3.7 Fresh profile: the prompt appears with focus inside, Esc closes it, no prompt after reload
-- [x] 3.8 The menu entry starts the tutorial; the language switch changes the prompt text
-- [x] 3.9 Portrait and bubble fit the dark design system
+- [x] 3.7 Fresh profile: the prompt appears with focus inside, Esc closes it, no prompt after reload — 6f00bf4
+- [x] 3.8 The menu entry starts the tutorial; the language switch changes the prompt text — 6f00bf4
+- [x] 3.9 Portrait and bubble fit the dark design system — 6f00bf4
 
 ### Phase 4: Board coaching
 
 #### Automated
 
-- [ ] 4.1 Frontend tests pass: `npx ng test --watch=false`
-- [ ] 4.2 `match-table.spec.ts` tutorial cases (bubble when idle, highlights, End turn gating and countdown zero, done flag, COMPUTER unchanged)
-- [ ] 4.3 Every TutorialStep id has PL and EN text
-- [ ] 4.4 Production build passes without new style-budget warnings
-- [ ] 4.5 Playwright board suite passes on new Linux baselines
-- [ ] 4.6 Backend still green: `./mvnw -B verify`
+- [x] 4.1 Frontend tests pass: `npx ng test --watch=false`
+- [x] 4.2 `match-table.spec.ts` tutorial cases (bubble when idle, highlights, End turn gating and countdown zero, done flag, COMPUTER unchanged)
+- [x] 4.3 Every TutorialStep id has PL and EN text
+- [x] 4.4 Production build passes without new style-budget warnings
+- [x] 4.5 Playwright board suite passes on new Linux baselines
+- [x] 4.6 Backend still green: `./mvnw -B verify`
 
 #### Manual
 
-- [ ] 4.7 Full tutorial in PL and EN: bubbles match the highlights; only the step's moves are possible
-- [ ] 4.8 A timed-out turn mid-step: the opponent passes, the step returns, the countdown behaves as usual
-- [ ] 4.9 After the farewell, the match plays to a result; the overlay offers a new match and the lobby; no prompt afterwards
-- [ ] 4.10 Keyboard-only and reduced motion: readable bubble, no stolen focus, no animated highlights
+- [x] 4.7 Full tutorial in PL and EN: bubbles match the highlights; only the step's moves are possible
+- [x] 4.8 A timed-out turn mid-step: the opponent passes, the step returns, the countdown behaves as usual
+- [x] 4.9 After the farewell, the match plays to a result; the overlay offers a new match and the lobby; no prompt afterwards
+- [x] 4.10 Keyboard-only and reduced motion: readable bubble, no stolen focus, no animated highlights

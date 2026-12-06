@@ -44,6 +44,11 @@ export class StatusPanel {
   readonly disabled = input(false);
   /** The player is aiming an attack or event (viewfinder cursor). */
   readonly targeting = input(false);
+  /**
+   * The tutorial's current step talks about the budget: the global `.tutorial-highlight` marks the
+   * budget stat (the table's own class bindings can't reach into this template).
+   */
+  readonly highlightBudget = input(false);
 
   readonly targeted = output<void>();
   /** The pointer enters (`true`) or leaves (`false`) the target button. */

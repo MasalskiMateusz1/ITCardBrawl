@@ -682,7 +682,7 @@ class MatchControllerTests {
 			.andExpect(jsonPath("$.tutorial.params.card").value("Junior Developer"))
 			.andExpect(jsonPath("$.turn.active").value("PLAYER"))
 			.andExpect(jsonPath("$.turn.number").value(7))
-			.andExpect(jsonPath("$.turn.timeLimitSeconds").value((int) MatchRules.TURN_LIMIT.toSeconds()))
+			.andExpect(jsonPath("$.turn.timeLimitSeconds").value(nullValue()))
 			.andExpect(jsonPath("$.replay", hasSize(0)))
 			.andExpect(jsonPath("$.player.faction.id").value("developers"))
 			.andExpect(jsonPath("$.opponent.faction.id").value("testers"))

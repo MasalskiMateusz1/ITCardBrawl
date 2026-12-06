@@ -6,6 +6,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MatchView } from '../src/app/game/match';
 import { eventStack, gameOverWin, opponentReplay } from './fixtures/board-states';
 import { midGame } from './fixtures/mid-game';
+import { tutorialBudgetStep, tutorialEndTurnStep } from './fixtures/tutorial';
 import { mockMatch, type MockMatchOptions } from './mock-match';
 
 /**
@@ -281,6 +282,29 @@ test('game over: the player won', async ({ page }) => {
 
   await expect(page.getByRole('heading', { name: 'Wygrana' })).toBeVisible();
   await snap(page, 'game-over-win.png');
+});
+
+// tutorial-mode Phase 4: the mentor at the left edge, the step's elements highlighted.
+test('tutorial step: the mentor, the highlighted hand card and budget, End turn disabled', async ({
+  page,
+}) => {
+  await openBoard(page, tutorialBudgetStep);
+
+  await expect(page.getByRole('status').filter({ hasText: 'Samouczek · runda 1' })).toBeVisible();
+  await expect(page.locator('.tutorial-highlight')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Zagraj: Junior Developer' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Zakończ turę' })).toBeDisabled();
+  await snap(page, 'tutorial-budget-step.png');
+});
+
+test('tutorial end-turn step: End turn highlighted and enabled', async ({ page }) => {
+  await openBoard(page, tutorialEndTurnStep);
+
+  await expect(page.getByRole('status').filter({ hasText: 'Zakończ turę' })).toBeVisible();
+  const endTurn = page.getByRole('button', { name: 'Zakończ turę' });
+  await expect(endTurn).toBeEnabled();
+  await expect(endTurn).toHaveClass(/tutorial-highlight/);
+  await snap(page, 'tutorial-end-turn-step.png');
 });
 
 test('loading: the board skeleton while the match is fetched', async ({ page }) => {
