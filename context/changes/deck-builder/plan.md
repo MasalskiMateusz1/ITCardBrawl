@@ -573,5 +573,5 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Manual
 
-- [ ] 5.5 Full flow on production after deploy: sign in → seeded decks → create/edit → play vs computer → PvP invite/join with own decks → rematch with a different deck → delete
-- [ ] 5.6 New and changed screenshots reviewed by eye
+- [x] 5.5 Full flow on production after deploy: sign in → seeded decks → create/edit → play vs computer → PvP invite/join with own decks → rematch with a different deck → delete
+- [x] 5.6 New and changed screenshots reviewed by eye
