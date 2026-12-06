@@ -587,16 +587,16 @@ None. The store is in memory, so existing matches disappear on deploy. `MatchVie
 
 #### Automated
 
-- [x] 4.1 Frontend tests pass: `npx ng test --watch=false`
-- [x] 4.2 `match-table.spec.ts` tutorial cases (bubble when idle, highlights, End turn gating and countdown zero, done flag, COMPUTER unchanged)
-- [x] 4.3 Every TutorialStep id has PL and EN text
-- [x] 4.4 Production build passes without new style-budget warnings
-- [x] 4.5 Playwright board suite passes on new Linux baselines
-- [x] 4.6 Backend still green: `./mvnw -B verify`
+- [x] 4.1 Frontend tests pass: `npx ng test --watch=false` — dad37c7
+- [x] 4.2 `match-table.spec.ts` tutorial cases (bubble when idle, highlights, End turn gating and countdown zero, done flag, COMPUTER unchanged) — dad37c7
+- [x] 4.3 Every TutorialStep id has PL and EN text — dad37c7
+- [x] 4.4 Production build passes without new style-budget warnings — dad37c7
+- [x] 4.5 Playwright board suite passes on new Linux baselines — dad37c7
+- [x] 4.6 Backend still green: `./mvnw -B verify` — dad37c7
 
 #### Manual
 
-- [x] 4.7 Full tutorial in PL and EN: bubbles match the highlights; only the step's moves are possible
-- [x] 4.8 A timed-out turn mid-step: the opponent passes, the step returns, the countdown behaves as usual
-- [x] 4.9 After the farewell, the match plays to a result; the overlay offers a new match and the lobby; no prompt afterwards
-- [x] 4.10 Keyboard-only and reduced motion: readable bubble, no stolen focus, no animated highlights
+- [x] 4.7 Full tutorial in PL and EN: bubbles match the highlights; only the step's moves are possible — dad37c7
+- [x] 4.8 A timed-out turn mid-step: the opponent passes, the step returns, the countdown behaves as usual — dad37c7
+- [x] 4.9 After the farewell, the match plays to a result; the overlay offers a new match and the lobby; no prompt afterwards — dad37c7
+- [x] 4.10 Keyboard-only and reduced motion: readable bubble, no stolen focus, no animated highlights — dad37c7
