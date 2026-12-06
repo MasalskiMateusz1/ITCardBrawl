@@ -1,31 +1,29 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription, finalize, switchMap } from 'rxjs';
-import { firstValidDeckOf, isDeckUnavailable } from '../game/deck';
+import { finalize } from 'rxjs';
+import { DeckSummary, isDeckUnavailable } from '../game/deck';
 import { DeckService } from '../game/deck.service';
 import { GameService } from '../game/game.service';
 import { LanguageSwitch } from '../i18n/language-switch';
-import { FactionSummary } from '../game/match';
 import { LanguageService } from '../i18n/language.service';
-import { FactionTile } from '../ui/faction-tile/faction-tile';
+import { DeckList } from '../ui/deck-list/deck-list';
 import { Notice } from '../ui/notice/notice';
 
-type NewMatchError = 'loadFactions' | 'startMatch' | 'noDeck';
+type NewMatchError = 'loadDecks' | 'startMatch' | 'deckUnavailable';
 
 /**
- * Where the factions request stands. Explicit, because an empty list alone can't tell a request
+ * Where the deck list request stands. Explicit, because an empty list alone can't tell a request
  * still on the way from a server that answered `[]`.
  */
-type FactionsState = 'loading' | 'loaded' | 'failed';
+type DecksState = 'loading' | 'loaded' | 'failed';
 
 /**
- * The faction select screen (FactionSelect.dc.html): each faction is a tile that starts a match
- * against the computer on one click, with the player's first valid deck of that faction (until the
- * screen gets its own deck pick).
+ * The deck select screen (on the FactionSelect.dc.html layout): the player's decks, and a click on
+ * one starts a match against the computer with it.
  */
 @Component({
-  imports: [RouterLink, FactionTile, LanguageSwitch, Notice],
+  imports: [RouterLink, DeckList, LanguageSwitch, Notice],
   selector: 'app-new-match',
   styleUrl: './new-match.css',
   templateUrl: './new-match.html',
@@ -37,74 +35,52 @@ export class NewMatch {
   private readonly languageService = inject(LanguageService);
 
   protected readonly texts = this.languageService.texts;
-  protected readonly factions = signal<FactionSummary[]>([]);
-  /**
-   * `loading` only until the first answer: a refetch after a language change keeps the current
-   * tiles (or error) on screen until its answer replaces them.
-   */
-  protected readonly factionsState = signal<FactionsState>('loading');
-  /** The faction whose match is starting; `null` when no start is in flight. */
-  protected readonly startingFactionId = signal<string | null>(null);
-  protected readonly starting = computed(() => this.startingFactionId() !== null);
+  protected readonly decks = signal<DeckSummary[]>([]);
+  protected readonly decksState = signal<DecksState>('loading');
+  /** The deck whose match is starting; `null` when no start is in flight. */
+  protected readonly startingDeckId = signal<string | null>(null);
   /** A key, not text — the message is taken from the dictionary at render time. */
   protected readonly error = signal<NewMatchError | null>(null);
   protected readonly errorText = computed(() => {
     switch (this.error()) {
-      case 'loadFactions':
-        return this.texts().newMatch.loadFactionsFailed;
+      case 'loadDecks':
+        return this.texts().deckList.loadFailed;
       case 'startMatch':
         return this.texts().newMatch.startFailed;
-      case 'noDeck':
-        return this.texts().decks.noValidDeck;
+      case 'deckUnavailable':
+        return this.texts().deckList.unavailable;
       default:
         return null;
     }
   });
 
   constructor() {
-    // The first run is the entry request; each later run follows a language change.
-    // Cleanup cancels a request still in flight, so a stale response cannot overwrite a newer one.
-    effect((onCleanup) => {
-      this.languageService.language();
-      const request = untracked(() => this.loadFactions());
-      onCleanup(() => request.unsubscribe());
-    });
-  }
-
-  private loadFactions(): Subscription {
-    return this.gameService.factions().subscribe({
-      next: (factions) => {
-        this.factions.set(factions);
-        this.factionsState.set('loaded');
-        if (this.error() === 'loadFactions') {
-          this.error.set(null);
-        }
+    // Deck names are the player's own and faction names come from the dictionary, so a language
+    // change needs no refetch.
+    this.deckService.list().subscribe({
+      next: (decks) => {
+        this.decks.set(decks);
+        this.decksState.set('loaded');
       },
       error: (error: unknown) => {
         // A 401 is handled by authInterceptor, which redirects to /sign-in.
         if (!(error instanceof HttpErrorResponse && error.status === 401)) {
-          // Drop factions from an earlier load so they aren't shown in the old language next to the error.
-          this.factions.set([]);
-          this.factionsState.set('failed');
-          this.error.set('loadFactions');
+          this.decksState.set('failed');
+          this.error.set('loadDecks');
         }
       },
     });
   }
 
-  protected start(factionId: string): void {
-    if (this.starting()) {
+  protected start(deckId: string): void {
+    if (this.startingDeckId() !== null) {
       return;
     }
     this.error.set(null);
-    this.startingFactionId.set(factionId);
-    this.deckService
-      .list()
-      .pipe(
-        firstValidDeckOf(factionId),
-        switchMap((deckId) => this.gameService.startMatch(deckId)),
-        finalize(() => this.startingFactionId.set(null)),
-      )
+    this.startingDeckId.set(deckId);
+    this.gameService
+      .startMatch(deckId)
+      .pipe(finalize(() => this.startingDeckId.set(null)))
       .subscribe({
         next: (match) => {
           // The table takes this response instead of its first GET /current.
@@ -114,7 +90,7 @@ export class NewMatch {
         error: (error: unknown) => {
           // A 401 is handled by authInterceptor, which redirects to /sign-in.
           if (isDeckUnavailable(error)) {
-            this.error.set('noDeck');
+            this.error.set('deckUnavailable');
           } else if (!(error instanceof HttpErrorResponse && error.status === 401)) {
             this.error.set('startMatch');
           }

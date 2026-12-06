@@ -1,35 +1,34 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription, finalize, switchMap } from 'rxjs';
-import { firstValidDeckOf, isDeckUnavailable } from '../game/deck';
+import { finalize } from 'rxjs';
+import { DeckSummary, isDeckUnavailable } from '../game/deck';
 import { DeckService } from '../game/deck.service';
 import { GameService } from '../game/game.service';
 import { Invite, InviteService } from '../game/invite.service';
-import { FactionSummary, MatchView } from '../game/match';
+import { MatchView } from '../game/match';
 import { MatchTransport } from '../game/match-transport';
 import { LanguageSwitch } from '../i18n/language-switch';
 import { LanguageService } from '../i18n/language.service';
-import { FactionTile } from '../ui/faction-tile/faction-tile';
+import { DeckList } from '../ui/deck-list/deck-list';
 import { Notice } from '../ui/notice/notice';
 
-type PlayFriendError = 'loadFactions' | 'create' | 'cancel' | 'busy' | 'noDeck';
+type PlayFriendError = 'loadDecks' | 'create' | 'cancel' | 'busy' | 'deckUnavailable';
 
 /** Where the lobby's message about the end of an invite comes from (`/?invite=…`). */
 export type InviteEnd = 'expired' | 'cancelled';
 
 /**
- * The host's side of a match against a friend, laid out like the faction select screen: clicking a
- * faction tile creates the invite with the player's first valid deck of that faction (a code and a
- * `/join/<code>` link; until the screen gets its own deck pick), then the
+ * The host's side of a match against a friend, laid out like the deck select screen: clicking one
+ * of the player's decks creates the invite with it (a code and a `/join/<code>` link), then the
  * screen shows the invite and waits. A reload restores the live invite (GET /api/invites/current).
  * While waiting the screen listens on the match transport: the push of the new match, once the
  * friend joins, opens the table. The invite's expiry or a cancel returns to the lobby with a message.
  */
 @Component({
-  imports: [FactionTile, LanguageSwitch, Notice, RouterLink],
+  imports: [DeckList, LanguageSwitch, Notice, RouterLink],
   selector: 'app-play-friend',
   styleUrl: './play-friend.css',
   templateUrl: './play-friend.html',
@@ -44,28 +43,22 @@ export class PlayFriend {
   private readonly document = inject(DOCUMENT);
 
   protected readonly texts = this.languageService.texts;
-  protected readonly factions = signal<FactionSummary[]>([]);
-  /** No answer to the first factions request yet (loading differs from a loaded empty list). */
-  protected readonly loadingFactions = signal(true);
+  protected readonly decks = signal<DeckSummary[]>([]);
+  /** No answer to the deck list request yet (loading differs from a loaded empty list). */
+  protected readonly loadingDecks = signal(true);
   protected readonly invite = signal<Invite | null>(null);
   /**
-   * The faction the invite is played with (also after a reload: the restored invite carries it).
-   * Its name is looked up in the current factions, so it follows the language; until they load (or
-   * if they fail) the id stands in.
+   * The faction name of the invite's deck (also after a reload: the restored invite carries the
+   * faction id), from the dictionary, so it follows the language.
    */
-  protected readonly inviteFaction = computed(() => {
+  protected readonly inviteFactionName = computed(() => {
     const invite = this.invite();
-    if (invite === null) {
-      return null;
-    }
-    const faction = this.factions().find((candidate) => candidate.id === invite.factionId);
-    return { id: invite.factionId, name: faction?.name ?? invite.factionId };
+    return invite === null ? '' : (this.texts().card.faction[invite.factionId] ?? invite.factionId);
   });
   /** The host's live invite is being looked up (on entry): nothing to choose yet. */
   protected readonly restoring = signal(true);
-  /** The faction whose invite is being created; `null` when no create is in flight. */
-  protected readonly creatingFactionId = signal<string | null>(null);
-  protected readonly creating = computed(() => this.creatingFactionId() !== null);
+  /** The deck the invite is being created with; `null` when no create is in flight. */
+  protected readonly creatingDeckId = signal<string | null>(null);
   /** A cancel request is in flight. */
   protected readonly working = signal(false);
   protected readonly copied = signal(false);
@@ -74,16 +67,16 @@ export class PlayFriend {
   protected readonly errorText = computed(() => {
     const t = this.texts().playFriend;
     switch (this.error()) {
-      case 'loadFactions':
-        return t.loadFactionsFailed;
+      case 'loadDecks':
+        return this.texts().deckList.loadFailed;
       case 'create':
         return t.createFailed;
       case 'cancel':
         return t.cancelFailed;
       case 'busy':
         return t.busy;
-      case 'noDeck':
-        return this.texts().decks.noValidDeck;
+      case 'deckUnavailable':
+        return this.texts().deckList.unavailable;
       default:
         return null;
     }
@@ -118,35 +111,28 @@ export class PlayFriend {
     // The friend's join pushes the new match to the host: open the table with it.
     this.transport.views.pipe(takeUntilDestroyed()).subscribe(({ view }) => this.onView(view));
     this.restore();
-    // The first run is the entry request; each later run follows a language change.
-    effect((onCleanup) => {
-      this.languageService.language();
-      const request = untracked(() => this.loadFactions());
-      onCleanup(() => request.unsubscribe());
-    });
+    this.loadDecks();
     this.destroyRef.onDestroy(() => this.clearExpiry());
   }
 
-  /** A tile click: creates the invite with a deck of that faction straight away. */
-  protected create(factionId: string): void {
-    if (this.creating()) {
+  /** A deck pick: creates the invite with that deck straight away. */
+  protected create(deckId: string): void {
+    if (this.creatingDeckId() !== null) {
       return;
     }
     this.error.set(null);
-    this.creatingFactionId.set(factionId);
-    this.deckService
-      .list()
+    this.creatingDeckId.set(deckId);
+    this.inviteService
+      .create(deckId)
       .pipe(
-        firstValidDeckOf(factionId),
-        switchMap((deckId) => this.inviteService.create(deckId)),
-        finalize(() => this.creatingFactionId.set(null)),
+        finalize(() => this.creatingDeckId.set(null)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: (invite) => this.waitFor(invite),
         error: (error: unknown) => {
           if (isDeckUnavailable(error)) {
-            this.error.set('noDeck');
+            this.error.set('deckUnavailable');
           } else if (isStatus(error, 409)) {
             this.error.set('busy');
           } else if (!isStatus(error, 401)) {
@@ -202,7 +188,7 @@ export class PlayFriend {
     }
   }
 
-  /** A reload while waiting restores the live invite; without one the faction tiles show. */
+  /** A reload while waiting restores the live invite; without one the deck list shows. */
   private restore(): void {
     this.inviteService
       .current()
@@ -237,24 +223,22 @@ export class PlayFriend {
     }
   }
 
-  private loadFactions(): Subscription {
-    return this.gameService.factions().subscribe({
-      next: (factions) => {
-        this.factions.set(factions);
-        this.loadingFactions.set(false);
-        if (this.error() === 'loadFactions') {
-          this.error.set(null);
-        }
-      },
-      error: (error: unknown) => {
-        this.loadingFactions.set(false);
-        if (!isStatus(error, 401)) {
-          // Drop factions from an earlier load so they aren't shown in the old language next to the error.
-          this.factions.set([]);
-          this.error.set('loadFactions');
-        }
-      },
-    });
+  private loadDecks(): void {
+    this.deckService
+      .list()
+      .pipe(
+        finalize(() => this.loadingDecks.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (decks) => this.decks.set(decks),
+        error: (error: unknown) => {
+          // A 401 is handled by authInterceptor, which redirects to /sign-in.
+          if (!isStatus(error, 401)) {
+            this.error.set('loadDecks');
+          }
+        },
+      });
   }
 }
 

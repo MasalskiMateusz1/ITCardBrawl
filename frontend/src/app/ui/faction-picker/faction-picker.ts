@@ -2,10 +2,9 @@ import { Component, input, output } from '@angular/core';
 import { FactionSummary } from '../../game/match';
 
 /**
- * The rematch faction choice on the result screen: one radio per faction with its name and
- * description. (New match, invite and join use `ui/faction-tile` instead.) Presentational: the
- * rematch panel owns the factions and the choice; covered by `rematch.spec.ts` and
- * `match-table.spec.ts`.
+ * The faction choice of a new deck on My decks: one radio per faction with its name and
+ * description. (The match starts pick a deck with `ui/deck-list` instead.) Presentational: the
+ * screen owns the factions and the choice; covered by `decks.spec.ts`.
  */
 @Component({
   selector: 'app-faction-picker',

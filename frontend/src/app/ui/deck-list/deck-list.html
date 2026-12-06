@@ -1,0 +1,36 @@
+@let t = texts().deckList;
+@if (decks().length === 0) {
+  <p class="empty">{{ t.empty }}</p>
+} @else {
+  <ul class="list" [attr.aria-label]="t.label">
+    @for (deck of decks(); track deck.id) {
+      <li>
+        <button
+          type="button"
+          class="deck"
+          [attr.data-faction]="deck.factionId"
+          [class.invalid]="!deck.valid"
+          [disabled]="!deck.valid || busy()"
+          [attr.aria-label]="t.pick(pillText(deck), deck.name)"
+          [attr.aria-describedby]="deck.valid ? null : 'deck-list-hint-' + deck.id"
+          (click)="pick(deck)"
+        >
+          <span class="info">
+            <span class="name">{{ deck.name }}</span>
+            <span class="faction">{{ factionName(deck.factionId) }}</span>
+            @if (!deck.valid) {
+              <span class="hint" [id]="'deck-list-hint-' + deck.id">{{ t.invalidHint }}</span>
+            }
+          </span>
+          <span class="count" [class.short]="deck.cardCount !== deckSize">{{
+            texts().decks.cardCount(deck.cardCount, deckSize)
+          }}</span>
+          @if (deck.valid) {
+            <span class="pill">{{ pillText(deck) }}</span>
+          }
+        </button>
+      </li>
+    }
+  </ul>
+}
+<a class="btn btn-ghost manage" routerLink="/decks">{{ t.manage }}</a>

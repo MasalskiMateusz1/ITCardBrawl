@@ -1,6 +1,6 @@
 /*
- * Join a friend's match, on the shared faction screen layout (styles.css: header, tile grid,
- * footer). Only the host line and the loading status are the screen's own. Only tokens.
+ * Join a friend's match, on the shared faction screen layout (styles.css: header, footer). Only the
+ * host line, the list's placement and the loading status are the screen's own. Only tokens.
  */
 .host {
   display: flex;
@@ -37,4 +37,8 @@ img {
   flex: 1;
   margin: 0;
   color: var(--color-text-muted);
+}
+
+.decks {
+  flex: 1;
 }

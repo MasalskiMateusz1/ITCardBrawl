@@ -1,19 +1,12 @@
 /*
- * Faction select (FactionSelect.dc.html F:18-73). The layout (header, tile grid, footer, ground) is
- * the shared faction screen layout in styles.css; only screen-specific rules belong here.
+ * Deck select, on the faction screen layout (styles.css: header, footer, ground). Only the list's
+ * placement and the loading state are the screen's own.
  */
 
-/* States (no artboard): loading and loaded-empty take the grid's place; with no grid (a failed
-   load) the footer still sits at the bottom. */
+/* The loading line and the list take the space between the header and the footer. */
 .loading,
-.empty {
+.decks {
   flex: 1;
-}
-
-.empty {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-lg);
 }
 
 .faction-screen-footer {

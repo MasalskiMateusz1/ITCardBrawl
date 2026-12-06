@@ -524,8 +524,8 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 #### Manual
 
 - [x] 1.4 `./mvnw spring-boot:run` starts Postgres from the root `compose.yaml` and the app connects
-- [ ] 1.5 After deploy, `docker compose ps` on the server shows `postgres` healthy, `/api/ping` is OK and free memory is acceptable
-- [ ] 1.6 A second app deploy (and one rollback) leaves the `pgdata` volume and its tables intact
+- [x] 1.5 After deploy, `docker compose ps` on the server shows `postgres` healthy, `/api/ping` is OK and free memory is acceptable
+- [x] 1.6 A second app deploy (and one rollback) leaves the `pgdata` volume and its tables intact
 
 ### Phase 2: Deck rules and CRUD API
 
@@ -536,7 +536,7 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Manual
 
-- [ ] 2.3 With the app running, `GET /api/decks` in the browser (signed in) returns the 2 seeded decks
+- [x] 2.3 With the app running, `GET /api/decks` in the browser (signed in) returns the 2 seeded decks
 
 ### Phase 3: Decks in matches
 
@@ -548,7 +548,7 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Manual
 
-- [ ] 3.4 Locally: start a match vs computer and a PvP invite/join between two browsers; both use the player's own decks
+- [x] 3.4 Locally: start a match vs computer and a PvP invite/join between two browsers; both use the player's own decks — 775940d
 
 ### Phase 4: SPA deck screens
 
@@ -559,17 +559,17 @@ deck list (default, busy, invalid deck). `pvp.spec.ts` adapted to the deck list.
 
 #### Manual
 
-- [ ] 4.3 In PL and EN: create a deck, rename it, swap cards, delete it; limits and errors read correctly
-- [ ] 4.4 Editor layout works at 1280×720 and 1440×900
+- [x] 4.3 In PL and EN: create a deck, rename it, swap cards, delete it; limits and errors read correctly
+- [x] 4.4 Editor layout works at 1280×720 and 1440×900
 
 ### Phase 5: Deck pick at match start and verification
 
 #### Automated
 
-- [ ] 5.1 `cd frontend && npx ng test --watch=false` passes
-- [ ] 5.2 `cd frontend && npm run build` passes
-- [ ] 5.3 `npm run e2e:linux` passes (new `decks.spec.ts`, updated `screens.spec.ts` and `pvp.spec.ts`)
-- [ ] 5.4 `./mvnw -B verify` passes
+- [x] 5.1 `cd frontend && npx ng test --watch=false` passes — 775940d
+- [x] 5.2 `cd frontend && npm run build` passes — 775940d
+- [x] 5.3 `npm run e2e:linux` passes (new `decks.spec.ts`, updated `screens.spec.ts` and `pvp.spec.ts`) — 775940d
+- [x] 5.4 `./mvnw -B verify` passes — 775940d
 
 #### Manual
 

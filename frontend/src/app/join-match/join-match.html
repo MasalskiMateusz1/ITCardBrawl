@@ -49,22 +49,17 @@
 
   @if (gone()) {
     <!-- The code is gone: nothing to join, only the way back. -->
-  } @else if (loadingInvite() || loadingFactions()) {
+  } @else if (loadingInvite() || loadingDecks()) {
     <p class="loading" role="status">{{ texts().joinMatch.loading }}</p>
-  } @else if (invite() !== null && factions().length > 0) {
-    <nav class="tile-grid" [attr.aria-label]="texts().joinMatch.factionsLabel">
-      @for (faction of factions(); track faction.id) {
-        <button
-          appFactionTile
-          [faction]="faction"
-          [pillLabel]="texts().joinMatch.join"
-          [accessibleName]="texts().joinMatch.joinAs(faction.name)"
-          [disabled]="joining()"
-          [busyLabel]="joiningFactionId() === faction.id ? texts().joinMatch.joining : null"
-          (click)="join(faction.id)"
-        ></button>
-      }
-    </nav>
+  } @else if (invite() !== null && error() !== 'loadDecks') {
+    <app-deck-list
+      class="decks"
+      [decks]="decks()"
+      [busyDeckId]="joiningDeckId()"
+      [action]="texts().joinMatch.join"
+      [busyLabel]="texts().joinMatch.joining"
+      (picked)="join($event)"
+    />
   }
 
   <footer class="faction-screen-footer">

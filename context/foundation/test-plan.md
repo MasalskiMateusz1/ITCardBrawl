@@ -6,7 +6,7 @@
 >
 > Refresh: re-run `/10x-test-plan --refresh` when stale (see §8).
 >
-> Last updated: 2026-12-05
+> Last updated: 2026-12-06
 
 ## 1. Strategy
 
@@ -45,6 +45,7 @@ research's job, see §1 principle #3).
 | 4 | Time-driven endings go wrong: the turn deadline, abandonment after 3 consecutive timeouts, or resign makes the wrong side lose, or does not end the match for both players | High | Medium | PRD FR-009 (abandonment rule, resign); archive `2026-12-03-pvp` Phase 5; hot-spot dir `src/main/java/.../game/` (208) |
 | 5 | Reconnect leaves a stale or stuck board: after the socket drops, the table does not resync to the server state without a page reload | Medium | Medium | interview Q1 (freeze); archive `2026-12-03-pvp` manual check 4.8 (reconnect + resync) never verified |
 | 6 | A rules change silently breaks some cards: HP clamping, budget growth, draw/burn on a full hand, empty-deck loss or an event effect stops holding for cards the examples do not cover | High | Medium | PRD §Business Logic; archive `2026-11-21-full-faction-decks-balance`, `2026-11-20-event-cards`; hot-spot dir `src/main/java/.../game/` (208) |
+| 7 | A player sees, edits or plays someone else's deck, or starts a match with a deck that breaks the rules | High | Medium | change `deck-builder` (the first persistent, user-owned resource: decks in PostgreSQL, picked by id on every match start); PRD FR for own decks |
 
 High-impact × low-likelihood scenarios that are deliberately not in this map: all in-memory matches ending on deploy or restart (PRD Non-Goals accepts it).
 
@@ -58,6 +59,7 @@ High-impact × low-likelihood scenarios that are deliberately not in this map: a
 | #4 | At the deadline the turn ends for both; on the 3rd consecutive timeout the right side loses and both are told why; resign works on either turn and ends it for both | "A green service-level abandonment test means both players are told why" (that real time has to pass is already refuted: game time is an injected clock) | The time source and deadline sweep; the timeout counter and its reset; how endings are pushed to both members | Backend with a controllable clock: counter and deadline rules at service level, "both told why" over the two-session STOMP channel | Wall-clock waits or sleeps; checking only one side's notification |
 | #5 | After a dropped socket the table resyncs to the server state with no reload, and a stale answer cannot overwrite the newer view | "The mocked socket in e2e proves reconnect works" | The reconnect trigger, resync request and its cancellation; what happens to a move in flight when the connection drops | SPA transport spec (reconnect + resync); one e2e socket-drop scenario | Mocking the resync itself |
 | #6 | Each PRD rule holds for every card in the catalog, not just the hand-picked example cards | "The existing game tests already cover the rules" | Where the catalog is loaded for tests; which rules are enforced centrally vs. per card; existing game test fixtures | Parametrized backend tests over the whole catalog | Expected values computed with the engine's own helpers |
+| #7 | A second player gets 404 for the first player's deck on every read, write and match start (vs computer, invite, join, rematch) and never sees it in their list; a deck that breaks the rules is refused on save (400) and on every match start (409), and the match deals exactly the chosen deck's cards | "The SPA only shows the player's own decks, so the API is safe"; "a deck valid when saved stays valid" | Where the player key comes from (session, never the request body); how a deck id is resolved and checked on each match-start path; what happens when the catalog changes under a saved deck | Backend integration on real PostgreSQL (Testcontainers + MockMvc, two signed-in players); one mocked-API Playwright flow for the SPA side | Mocking the repository or the database; asserting only the creator's own requests; building the expected deck with the code under test |
 
 ## 3. Phased Rollout
 
@@ -82,6 +84,7 @@ The classic test base for this project (test-base profile: meaningful). AI-nativ
 | backend unit + integration | JUnit 5 + MockMvc (Spring Boot test starters) | Spring Boot 4.1.2 | 26 `*Tests.java` classes (`game/` 12, `api/` 8, `config/` 3, `web/` 2); `./mvnw -B verify` is the CI gate |
 | SPA unit + component | Vitest via `ng test` (jsdom) | Vitest ^5.0, Angular ^22.2 | 31 co-located `*.spec.ts` (`match-table/` 12); fake transport in `game/` for the match socket |
 | e2e + visual diff | Playwright Test | 1.65.1 | mocked API and STOMP socket, 2 viewports, Linux-only screenshot baselines (`npm run e2e:linux`); see `test-stack.md` |
+| database (backend tests) | Testcontainers PostgreSQL (`jdbc:tc:postgresql:19`) + Flyway | Boot BOM | one container per JVM shared by every cached `@SpringBootTest` context; schema from the Flyway migrations only; Docker must run; see §6.6 |
 | STOMP two-session integration | `ChannelStompClient` (`api/`, test sources) | — | two signed-in sessions on the real broker channel; used by `PvpMessagingTests` and `PvpSyncContractTests`; see §6.1 |
 | controllable clock (backend) | `MutableClock` (`game/`, test sources) | — | replaces the game `Clock` bean (`@Primary` in a nested `@TestConfiguration`, or passed to the constructors in service tests) in 9 test classes; the scheduled sweep is off in tests (`itcardbrawl.deadline-sweep.enabled=false`), tests call `TurnDeadlineSweeper.sweep()` by hand; see §6.4 |
 
@@ -242,7 +245,27 @@ Reference tests (all in `src/test/java/com/example/itcardbrawl/game/`): `CardRul
 - **Card conservation:** each side's deck + hand + board + graveyard + active events stays 30 (31 for the side with the bonus card); a burned card goes to the graveyard. Instance ids are unique across both sides.
 - **A check the numbers can't see:** after a killing hit the remaining effects of the card stop. With today's catalog only the log shows it (it ends with exactly one `MatchEnded`), because the only later effect, DRAW, already stops on a finished match.
 
-### 6.6 Per-rollout-phase notes
+### 6.6 Adding a Testcontainers-backed MockMvc test (decks, ownership, persistence)
+
+Reference tests: `src/test/java/com/example/itcardbrawl/api/DeckControllerTests.java` (deck CRUD, two-player ownership, rules, limits, a deck the catalog broke, seeding once under a race), `api/MatchControllerTests.java` and `api/InviteControllerTests.java` (the chosen deck on every match start, snapshots, 404/409) with the shared helpers in `api/MatchDecks.java`. Risk #7.
+
+**Recipe: a new two-player ownership or persistence test**
+
+1. **Context.** Plain `@SpringBootTest` + `@AutoConfigureMockMvc`; nothing else to wire. `src/test/resources/config/application.properties` points the datasource at `jdbc:tc:postgresql:19:///itcardbrawl`, so the first context starts one PostgreSQL container for the whole JVM and Flyway migrates it as in production (`ddl-auto=validate`). Docker must be running. Do not add `@Testcontainers`/`@Container` or a second container: every cached context shares this one, within the Hikari cap of 5 connections each.
+2. **Isolate by player, not by cleanup.** The database is shared by every test and context and never reset. Give each test fresh players (`Player.fresh()`: `player-<uuid>`, key `github:<name>`) and assert only on their rows, never on table-wide counts. No `@Transactional` rollback on MockMvc tests: the request runs in its own transaction.
+3. **Sign in and CSRF.** `login(player)` is `oauth2Login()` with the `github` registration and the player's `sub`; writes need `withCsrf(request)` (the `XSRF-TOKEN` cookie as the `X-XSRF-TOKEN` header, as the SPA sends it). Copy both helpers from `DeckControllerTests` or `InviteControllerTests`.
+4. **Arrange through the API or the service.** `list(player)` seeds the 2 starter decks on a first read; `deckService.create(key, Language.PL, name, factionId, entries)` makes a specific deck (e.g. `MatchDecks.edited(catalog, factionId)`, one card swapped). Build expected decks from `catalog.deckEntries(...)` plus a literal swap, never from the code under test.
+5. **Break a saved deck with SQL only.** A deck the catalog no longer allows cannot be made through the API: `jdbc.update(...)` on `deck_cards` (e.g. replace `neu-coffee` with an unknown `neu-retired`), then expect `valid: false` with its `problems`, and 409 `DECK_INVALID` on a match start.
+6. **Assert both sides.** The owner's request succeeds; the other player's GET/PUT/DELETE and every match start with that id answer 404 `DECK_NOT_FOUND` and change nothing (re-read as the owner). For "the match plays this deck" compare `MatchDecks.heldCardIds(store, key)` (hand + deck) with `MatchDecks.cardIds(deck)`.
+
+**Other patterns:**
+
+- **Races on first use.** Call the service from two threads behind a `CyclicBarrier` with a timeout (`parallelFirstListsSeedOnce`); assert the end state (exactly 2 starter decks, no error), not the interleaving.
+- **Snapshots.** An invite or a rematch offer keeps the deck as it was when picked: edit or delete the deck after creating the invite, then join and compare the host's cards with the original deck (`inviteKeepsTheHostsDeckAsItWasWhenCreated`).
+- **Mapping is part of the contract.** Assert the stable `$.code` (`DECK_NOT_FOUND`, `DECK_INVALID`, `DECK_NAME_TAKEN`, `DECK_LIMIT`, `LAST_DECK`) and `$.problems[*].code`; never the Polish `message`.
+- **SPA side.** `frontend/e2e/decks.spec.ts` drives My decks → editor → new match → delete against a stateful in-test deck store (mocked API) and checks the `deckId` the match start sends; the screens and `ui/deck-list` have their own component specs.
+
+### 6.7 Per-rollout-phase notes
 
 (Appended by each rollout phase's final sub-phase: 2–3 lines on anything surprising it taught.)
 
@@ -260,7 +283,8 @@ Exclusions agreed during the rollout (Phase 2 interview, Q5). Future
 contributors should respect these unless the underlying assumption changes.
 
 - **OAuth sign-in itself (GitHub/Google round trip)** — handled by Spring Security, hard to exercise locally; existing security config tests stay as they are. Re-evaluate if a custom login step is added. (Source: Phase 2 interview Q5.)
-- **Matches surviving a deploy or restart** — in-memory by design. Re-evaluate when persistence lands (`pvp-stats`). (Source: PRD Non-Goals.)
+- **Matches surviving a deploy or restart** — in-memory by design. Re-evaluate when persistence lands (`pvp-stats`). (Source: PRD Non-Goals.) Decks persist since `deck-builder`; matches, invites and rematch offers still do not.
+- **The real backend in e2e** — Playwright mocks the API; deck ownership and rules are proven by the Testcontainers-backed backend tests (§6.6). (Source: `deck-builder` plan, What We're NOT Doing.)
 
 ## 8. Freshness Ledger
 
