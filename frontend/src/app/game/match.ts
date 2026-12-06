@@ -80,8 +80,8 @@ export type EndReason = 'HP_DEPLETED' | 'EMPTY_DECK' | 'RESIGNED' | 'ABANDONED';
 /** Timed-out turns in a row after which a player abandons the match (`MatchRules`). */
 export const ABANDON_AFTER_TIMEOUTS = 3;
 
-/** Against the computer, or between two signed-in players. */
-export type MatchMode = 'COMPUTER' | 'PVP';
+/** Against the computer, between two signed-in players, or the guided tutorial (against the computer). */
+export type MatchMode = 'COMPUTER' | 'PVP' | 'TUTORIAL';
 
 /** The other player's name and avatar (PvP only). */
 export type PlayerProfile = {
@@ -439,6 +439,23 @@ export type RematchOffer = {
   reason: 'LEFT' | 'WITHDRAWN' | 'EXPIRED' | null;
 };
 
+/** A board element the current tutorial step talks about; `instanceId` only for cards. */
+export type HighlightView = {
+  kind: 'HAND_CARD' | 'CHARACTER' | 'BUDGET' | 'END_TURN' | 'EVENTS' | 'OPPONENT_HERO';
+  instanceId: number | null;
+};
+
+/**
+ * The current tutorial step: its id (the key of its text), what to highlight, whether the turn may
+ * end, and the numbers and card names its text needs (already in the request language).
+ */
+export type TutorialView = {
+  step: string;
+  highlights: HighlightView[];
+  endTurnAllowed: boolean;
+  params: Record<string, string | number>;
+};
+
 export type MatchView = {
   rematch?: RematchOffer | null;
   matchId: string;
@@ -454,6 +471,8 @@ export type MatchView = {
   actions: Action[];
   fxMs: number;
   mode: MatchMode;
+  /** The current step while a tutorial's script runs; null otherwise. */
+  tutorial: TutorialView | null;
 };
 
 /**

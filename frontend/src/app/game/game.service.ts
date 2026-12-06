@@ -34,6 +34,11 @@ export class GameService {
     return this.http.post<MatchView>('/api/matches', { factionId });
   }
 
+  /** Starts the guided tutorial; replaces a computer match, 409 while in a match with a friend. */
+  startTutorial(): Observable<MatchView> {
+    return this.http.post<MatchView>('/api/matches/tutorial', null);
+  }
+
   rematch(id: string, factionId: string, accept: boolean): Observable<MatchView> {
     return this.http.post<MatchView>(`/api/matches/${id}/rematch${accept ? '/accept' : ''}`, {
       factionId,

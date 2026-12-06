@@ -48,6 +48,8 @@ public class MatchService {
 
 	private final ComputerOpponent opponent;
 
+	private final TutorialScript tutorial;
+
 	private final MatchStore store;
 
 	private final Clock clock;
@@ -55,18 +57,19 @@ public class MatchService {
 	private final ApplicationEventPublisher events;
 
 	/** Without anyone listening for {@link TurnTimedOut} (unit tests). */
-	public MatchService(MatchFactory factory, MatchEngine engine, ComputerOpponent opponent, MatchStore store,
-			Clock clock) {
-		this(factory, engine, opponent, store, clock, event -> {
+	public MatchService(MatchFactory factory, MatchEngine engine, ComputerOpponent opponent, TutorialScript tutorial,
+			MatchStore store, Clock clock) {
+		this(factory, engine, opponent, tutorial, store, clock, event -> {
 		});
 	}
 
 	@Autowired
-	public MatchService(MatchFactory factory, MatchEngine engine, ComputerOpponent opponent, MatchStore store,
-			Clock clock, ApplicationEventPublisher events) {
+	public MatchService(MatchFactory factory, MatchEngine engine, ComputerOpponent opponent, TutorialScript tutorial,
+			MatchStore store, Clock clock, ApplicationEventPublisher events) {
 		this.factory = factory;
 		this.engine = engine;
 		this.opponent = opponent;
+		this.tutorial = tutorial;
 		this.store = store;
 		this.clock = clock;
 		this.events = events;
@@ -100,6 +103,23 @@ public class MatchService {
 		store.save(entry);
 		events.publishEvent(new RematchService.Started(entry.playerKeys()));
 		return outcome(entry, Side.PLAYER, replay, 0, NO_MOVE);
+	}
+
+	/**
+	 * Starts the tutorial ({@link MatchMode#TUTORIAL}) from the staged position of {@link TutorialScript#start()},
+	 * replacing the player's previous computer match or tutorial; the player controls {@link Side#PLAYER} and is to
+	 * move, so there is no replay and the turn limit starts now.
+	 *
+	 * @throws PvpMatchInProgressException when the player is in a PvP match in progress
+	 */
+	public synchronized MatchOutcome startTutorial(Participant.Human player) {
+		requireNotInPvp(player.playerKey());
+		Match match = tutorial.start();
+		Entry entry = Entry.tutorial(match, player, null);
+		entry = entry.nextTurn(match, deadline(entry, match, List.of(), 0, NO_MOVE, clock.instant()));
+		store.save(entry);
+		events.publishEvent(new RematchService.Started(entry.playerKeys()));
+		return outcome(entry, Side.PLAYER, List.of(), 0, NO_MOVE);
 	}
 
 	/**
@@ -416,7 +436,7 @@ public class MatchService {
 		return new MatchOutcome(entry.match(), viewer, entry.mode(), entry.sides(), entry.humanSides(), replay,
 				entry.turnDeadline(),
 				replay.isEmpty() ? 0 : replayBase, moveBase == NO_MOVE ? entry.match().log().size() : moveBase,
-				entry.isHumanTurn() ? entry.bonusSeconds() : 0, entry.version());
+				entry.isHumanTurn() ? entry.bonusSeconds() : 0, entry.version(), entry.tutorial());
 	}
 
 	private static List<Match> withFirst(Match first, List<Match> rest) {

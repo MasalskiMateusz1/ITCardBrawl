@@ -214,6 +214,7 @@ function matchView(active: Side = 'PLAYER'): MatchView {
     actions: [],
     fxMs: 0,
     mode: 'COMPUTER',
+    tutorial: null,
   };
 }
 

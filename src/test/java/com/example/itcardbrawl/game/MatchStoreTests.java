@@ -194,6 +194,35 @@ class MatchStoreTests {
 	}
 
 	@Test
+	void tutorialEntryCarriesItsProgressThroughEveryCopy() {
+		Entry entry = Entry.tutorial(match(1), human(KEY), null);
+		TutorialProgress moved = TutorialProgress.start().withStep(2).withCompletedRounds(1);
+
+		assertThat(entry.mode()).isEqualTo(MatchMode.TUTORIAL);
+		assertThat(entry.humanSides()).containsExactly(Side.PLAYER);
+		assertThat(entry.tutorial()).isEqualTo(TutorialProgress.start());
+		Entry changed = entry.withTutorial(moved);
+		assertThat(List.of(changed.withMatch(match(1)), changed.nextTurn(match(2), null),
+				changed.withPendingReplay(Side.PLAYER, new PendingReplay(List.of(), 0, PendingReplay.NO_PENDING_MOVE)),
+				changed.withTimeouts(Side.PLAYER, 1), changed.withBonus(7)))
+			.as("każda kopia zachowuje postęp samouczka")
+			.extracting(Entry::tutorial)
+			.containsOnly(moved);
+		assertThat(entry(match(1)).tutorial()).as("partia z komputerem nie ma postępu samouczka").isNull();
+	}
+
+	@Test
+	void tutorialProgressIsRequiredExactlyInATutorial() {
+		assertThatThrownBy(() -> Entry.of(match(1), MatchMode.TUTORIAL,
+				Map.of(Side.PLAYER, human(KEY), Side.OPPONENT, new Participant.Computer()), null))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> entry(match(1)).withTutorial(TutorialProgress.start()))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> Entry.tutorial(match(1), human(KEY), null).withTutorial(null))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
 	void newMatchReplacesThePlayersPreviousOne() {
 		MatchStore store = new MatchStore();
 		Match first = match(1);

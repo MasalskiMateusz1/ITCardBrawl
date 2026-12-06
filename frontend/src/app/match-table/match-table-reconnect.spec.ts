@@ -56,6 +56,7 @@ function matchView(version: number, turn: number, active: Side = 'PLAYER'): Matc
     actions: [],
     fxMs: 0,
     mode: 'PVP',
+    tutorial: null,
   };
 }
 

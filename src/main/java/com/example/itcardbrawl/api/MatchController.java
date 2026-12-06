@@ -84,6 +84,21 @@ public class MatchController {
 		return view(outcome, locale);
 	}
 
+	/** Starts the guided tutorial from its staged position, replacing the player's computer match or tutorial. */
+	@PostMapping("/matches/tutorial")
+	@ResponseStatus(HttpStatus.CREATED)
+	public MatchView startTutorial(OAuth2AuthenticationToken authentication, Locale locale) {
+		MatchOutcome outcome;
+		try {
+			outcome = matchService.startTutorial(PlayerProfile.participant(authentication));
+		}
+		catch (PvpMatchInProgressException ex) {
+			// As in start: a match against another player is not replaced by the tutorial.
+			throw new ResponseStatusException(HttpStatus.CONFLICT, ex.getMessage(), ex);
+		}
+		return view(outcome, locale);
+	}
+
 	@GetMapping("/matches/current/active")
 	public boolean hasActiveMatch(OAuth2AuthenticationToken authentication) {
 		return matchService.hasActiveMatch(playerKey(authentication));

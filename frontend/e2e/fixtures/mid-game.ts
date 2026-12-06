@@ -386,4 +386,5 @@ export const midGame: MatchView = {
   actions: [],
   fxMs: 0,
   mode: 'COMPUTER',
+  tutorial: null,
 };
